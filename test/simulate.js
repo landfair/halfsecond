@@ -345,6 +345,14 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   const screen2 = io(URL, { forceNew: true });
   assert.ok((await new Promise((r) => screen2.emit('watch', { code: code4 }, r))).ok);
   assert.equal((await new Promise((r) => screen2.emit('watch', { code: 'ZZZZ' }, r))).ok, false);
+  // EWP mode: only the big screen or the game master can switch the whole game's look.
+  M.s.emit('setTheme', { theme: 'ewp' }); // a player can't
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(M.state.theme, 'fun');
+  screen.emit('setTheme', { theme: 'ewp' });
+  st = await M.until((s) => s.theme === 'ewp');
+  L.s.emit('setTheme', { theme: 'fun' }); // Lu is game master now
+  st = await M.until((s) => s.theme === 'fun');
   console.log('Big screen works.');
   [screen, screen2, K, L, M].forEach((p) => (p.s ?? p).close());
 

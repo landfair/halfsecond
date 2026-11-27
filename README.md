@@ -10,6 +10,14 @@ During the game, the big screen shows the leaderboard (rows slide as scores chan
 
 Without a big screen, a game can still be started from a phone with *Start a new game*, as before.
 
+## EWP mode (hidden)
+
+Type the Konami code (↑ ↑ ↓ ↓ ← → ← → B A) to switch to a plain, professional look for class: NYU Expository Writing Program branding, NYU purple, Montserrat and simple white cards. On a phone, swipe up, up, down, down, left, right, left, right anywhere outside the buzzer or drawing pad, then tap twice. Do it again to switch back.
+
+- On the **big screen** or the **game master's phone**, the switch applies to the whole game, and every player's phone follows. The QR code and invite link then carry `&theme=ewp`, so students land on the EWP version.
+- On anyone else's phone, it changes only that phone when it isn't in a game.
+- A link with `?theme=ewp` also turns it on for that device.
+
 ## How a game works
 
 A game has three rounds. Before each round, the game master picks how players buzz in:

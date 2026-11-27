@@ -87,6 +87,7 @@ function createRoom() {
     timer: null,
     cleanupTimer: null,
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
+    theme: 'fun', // fun | ewp (the NYU Expository Writing Program look, unlocked with the Konami code)
   };
   rooms.set(room.code, room);
   return room;
@@ -293,6 +294,7 @@ function viewFor(room, token) {
   return {
     code: room.code,
     phase: room.phase,
+    theme: room.theme,
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -395,6 +397,17 @@ io.on('connection', (socket) => {
     const room = rooms.get(String(code ?? '').trim().toUpperCase());
     if (!room) return ack?.({ ok: false, error: 'That game has ended.' });
     watch(room, ack);
+  });
+
+  // The big screen or the game master can switch the whole game's look (everyone's phone follows).
+  socket.on('setTheme', ({ theme } = {}) => {
+    if (!['fun', 'ewp'].includes(theme)) return;
+    const room = rooms.get(socket.data.display) ?? ctx().room;
+    if (!room) return;
+    const isScreen = room.displays.has(socket.id);
+    if (!isScreen && room.gm !== ctx().player?.token) return;
+    room.theme = theme;
+    broadcast(room);
   });
 
   // In the lobby, the game master can hand the role to another player.

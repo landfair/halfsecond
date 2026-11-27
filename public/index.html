@@ -7,7 +7,7 @@
 <title>Half Second</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   /* A party-game look: bright paper colors, chunky rounded type, thick ink outlines and
      hard "sticker" shadows, so everything feels drawn and pressable. */
@@ -220,11 +220,107 @@
   .step-3 .block { height: 64px; background: var(--tomato); }
   body.screen .step .av.big { width: 120px; height: 120px; font-size: 52px; margin-bottom: 4px; border-radius: 24px; }
   .tag.handoff { font: inherit; font-size: 12px; font-weight: 600; padding: 1px 9px; box-shadow: none; cursor: pointer; }
+  /* ---------- toast ---------- */
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 200%); opacity: 0; background: var(--ink); color: white; padding: 10px 18px;
+    border-radius: 99px; font-weight: 600; z-index: 10; transition: transform .25s; pointer-events: none; }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+  .toast { transition: transform .25s, opacity .25s; }
+
+  /* ---------- EWP mode (Konami code): NYU Expository Writing Program look ----------
+     Same layout; NYU purple, Montserrat, plain white cards with thin gray borders, no doodles. */
+  .ewp-bar { display: none; }
+  body.ewp {
+    --ink: #1a1a1a; --ink-soft: #666; --page: #f8f8f8; --paper: #fff;
+    --nyu: #57068c; --nyu-dark: #330662; --nyu-bright: #8900e1; --nyu-light: #f3eaf9; --coral: #fb4d42;
+    --tomato: var(--nyu); --sunny: var(--nyu-light); --mint: #e6f2e7; --sky: var(--nyu-light); --grape: var(--nyu);
+    --tomato-soft: #fdecea; --sunny-soft: var(--nyu-light); --mint-soft: #edf6ee; --grape-soft: var(--nyu-light);
+    --stroke: 1.5px solid #ddd; --pop: 0 1px 3px rgba(0, 0, 0, .06); --radius: 10px;
+    background: var(--page); background-image: none;
+    font: 400 16px/1.6 "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  body.ewp .ewp-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--nyu); color: white; padding: 12px 24px; }
+  body.ewp .ewp-bar img { height: 34px; width: auto; display: block; }
+  body.ewp .ewp-bar span { font-weight: 700; font-size: 15px; letter-spacing: .02em; white-space: nowrap; }
+  @media (max-width: 440px) { body.ewp .ewp-bar span { display: none; } body.ewp .ewp-bar img { height: 30px; } }
+  body.ewp .buzzer, body.ewp .chip, body.ewp .ink { border-radius: 50%; }
+  body.ewp h1, body.ewp .screen-logo { transform: none; text-shadow: none; -webkit-text-stroke: 0; color: var(--nyu); font-weight: 800; font-size: 40px; letter-spacing: -.01em; }
+  body.ewp h1 span, body.ewp .screen-logo span { color: var(--nyu-dark); }
+  body.ewp .screen-logo { display: none; }
+  body.ewp label { font-size: 12px; font-weight: 700; color: var(--ink-soft); letter-spacing: .08em; }
+  body.ewp .card { box-shadow: 0 1px 3px rgba(0, 0, 0, .06); }
+  body.ewp input { border: 1.5px solid #ddd; border-radius: 8px; font-size: 20px; }
+  body.ewp input:focus { border-color: var(--nyu); box-shadow: 0 0 0 3px rgba(87, 6, 140, .15); }
+  body.ewp button { font-family: "Montserrat", sans-serif; font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    background: var(--nyu); color: white; border: 1.5px solid var(--nyu); border-radius: 8px; box-shadow: none; padding: 12px 18px; }
+  body.ewp button:hover:not(:disabled) { background: var(--nyu-dark); border-color: var(--nyu-dark); }
+  body.ewp button:active:not(:disabled) { transform: none; box-shadow: none; }
+  body.ewp button.secondary, body.ewp .style-opt { background: white; color: var(--nyu); border-color: var(--nyu); }
+  body.ewp button.secondary:hover:not(:disabled), body.ewp .style-opt:hover { background: var(--nyu-light); }
+  body.ewp .link { background: none; border: 0; color: var(--nyu); text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 14px; }
+  body.ewp .link:hover { background: none; color: var(--nyu-dark); }
+  body.ewp .divider::before, body.ewp .divider::after { height: 1px; background: #ddd; opacity: 1; }
+  body.ewp .room-code { color: var(--nyu); -webkit-text-stroke: 0; text-shadow: none; font-weight: 800; }
+  body.ewp .round-tag { border: 1.5px solid var(--nyu); color: var(--nyu); background: white; }
+  body.ewp .podium { filter: none; }
+  body.ewp .big .who { color: var(--nyu); }
+  body.ewp .players li { border: 1.5px solid #e4e4e4; border-radius: 8px; }
+  body.ewp .players li.me { background: var(--nyu-light); border-color: #d9c4ec; }
+  body.ewp .players li.buzzed { background: var(--nyu-light); box-shadow: inset 4px 0 0 var(--nyu); border-color: var(--nyu); }
+  body.ewp .tag { border: 1px solid #ccc; text-transform: none; letter-spacing: 0; }
+  body.ewp .tag.done { background: #e6f2e7; border-color: #2e7d32; color: #2e7d32; }
+  body.ewp .tag.warn { background: #fff4e5; border-color: #e65100; color: #e65100; }
+  body.ewp .tag.handoff { background: white; color: var(--nyu); border-color: var(--nyu); padding: 1px 9px; font-size: 11px; }
+  body.ewp .av { border: 1px solid #ddd; border-radius: 8px; }
+  body.ewp .av.blank { background: var(--nyu-light); color: var(--nyu); }
+  body.ewp .av.big { border: 1.5px solid #ddd; box-shadow: 0 4px 14px rgba(0, 0, 0, .08); transform: none; border-radius: 16px; }
+  body.ewp .buzzer { background: var(--nyu); color: white; border: 0; box-shadow: 0 10px 0 var(--nyu-dark), 0 18px 30px rgba(87, 6, 140, .25);
+    -webkit-text-stroke: 0; text-shadow: none; font-family: "Montserrat", sans-serif; font-weight: 800; letter-spacing: .06em; text-transform: none; font-size: 40px; padding: 0; }
+  body.ewp .buzzer:hover:not(:disabled) { background: var(--nyu); }
+  body.ewp .buzzer:active:not(:disabled) { transform: translateY(8px); box-shadow: 0 2px 0 var(--nyu-dark); }
+  body.ewp .buzzer.primed { background: var(--coral); color: white; box-shadow: 0 10px 0 #b8322a, 0 18px 30px rgba(251, 77, 66, .25); text-shadow: none; }
+  body.ewp .buzzer.off { background: var(--nyu-light); color: var(--nyu); border: 2px dashed #c9a8e3; box-shadow: none; font-size: 24px; }
+  @keyframes ewp-flash { 50% { box-shadow: 0 10px 0 #b8322a, 0 0 0 16px rgba(251, 77, 66, .3); } }
+  body.ewp .buzzer.flash { animation: ewp-flash 1s ease-in-out infinite; }
+  body.ewp .yes { background: #2e7d32; border-color: #2e7d32; font-size: 18px; }
+  body.ewp .no { background: #c62828; border-color: #c62828; text-shadow: none; font-size: 18px; }
+  body.ewp .chip { background: white; color: var(--nyu); border: 2px solid var(--nyu); box-shadow: none; font-size: 22px; text-transform: none; padding: 0; }
+  body.ewp .chip:hover:not(:disabled) { background: var(--nyu-light); }
+  body.ewp .chip.used { border: 2px dashed #ccc; color: #bbb; background: transparent; }
+  body.ewp .banner { border: 0; border-left: 4px solid var(--nyu); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, .06); background: white; font-weight: 600; }
+  body.ewp .banner.good { border-left-color: #2e7d32; background: #f3f9f3; }
+  body.ewp .banner.bad { border-left-color: #c62828; background: #fdf3f2; }
+  body.ewp .banner.warn { border-left-color: #e65100; background: #fff8ef; }
+  body.ewp .taps { border: 1.5px solid #e4e4e4; border-radius: 10px; }
+  body.ewp .math li { border: 1.5px solid #e4e4e4; border-radius: 10px; box-shadow: none; }
+  body.ewp .math li.win { background: var(--nyu-light); border-color: var(--nyu); transform: none; }
+  body.ewp .circ { border: 1px solid #ddd; }
+  body.ewp .pad { border: 1.5px solid #ddd; box-shadow: none; border-radius: 10px; }
+  body.ewp .ink { border: 2px solid #ccc; box-shadow: inset 0 0 0 3px white; }
+  body.ewp .ink.on { box-shadow: inset 0 0 0 3px white, 0 0 0 3px var(--nyu); }
+  body.ewp .style-opt { text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 600; }
+  body.ewp .style-opt.on { background: var(--nyu-light); border-width: 2px; }
+  body.ewp .style-opt small { color: var(--ink-soft); }
+  body.ewp .screen-big { color: var(--nyu); -webkit-text-stroke: 0; text-shadow: none; font-weight: 800; letter-spacing: -.02em; }
+  body.ewp .screen-big.go { color: var(--coral); animation: none; }
+  body.ewp .screen-url { color: var(--nyu); }
+  body.ewp .qr { border: 1.5px solid #ddd; }
+  body.ewp .step .block { background: var(--nyu); color: white; border: 0; box-shadow: none; border-radius: 8px 8px 0 0; }
+  body.ewp .step-2 .block { background: #7b3fa8; }
+  body.ewp .step-3 .block { background: #a274c4; }
+  body.ewp .toast { background: var(--nyu); }
+  body.ewp .tile .av.big, body.ewp .tile:nth-child(even) .av.big { transform: none; }
+  body.ewp.screen .ewp-bar { padding: 14px 32px; }
+  body.ewp.screen .ewp-bar img { height: 44px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<header class="ewp-bar">
+  <img src="brand/ewp-logo-white.png" alt="NYU Expository Writing Program">
+  <span>Half Second</span>
+</header>
 <main id="app"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
 <script src="vendor/socket.io.min.js"></script>
 <script src="vendor/qrcode.js"></script>
@@ -609,7 +705,7 @@
     const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
     switch (s.phase) {
       case 'lobby': {
-        const url = `${location.origin}${location.pathname}?code=${s.code}`;
+        const url = `${location.origin}${location.pathname}?code=${s.code}${s.theme === 'ewp' ? '&theme=ewp' : ''}`;
         const tiles = s.players.map((p) => `<div class="tile">${avatar(p.name, true)}<span>${esc(p.name)}</span></div>`).join('');
         return `<div class="screen-join card">
             <div class="qr">${qrSvg(url)}</div>
@@ -689,7 +785,65 @@
     });
   }
 
+  // ---------- EWP mode: the Konami code switches to an NYU Expository Writing Program look ----------
+  // In a game, the game's theme wins (the big screen or game master sets it for everyone);
+  // otherwise this device's own choice, which a ?theme=ewp link can preset.
+  const urlTheme = new URLSearchParams(location.search).get('theme');
+  if (urlTheme === 'ewp' || urlTheme === 'fun') localStorage.setItem('theme', urlTheme);
+  const currentTheme = () => state?.theme ?? localStorage.getItem('theme') ?? 'fun';
+  function applyTheme() {
+    const ewp = currentTheme() === 'ewp';
+    document.body.classList.toggle('ewp', ewp);
+    document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : '#3ec9b6';
+    document.title = ewp ? 'Half Second · NYU Expository Writing Program' : 'Half Second';
+  }
+  function toast(text) {
+    const el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+  function toggleTheme() {
+    const next = currentTheme() === 'ewp' ? 'fun' : 'ewp';
+    localStorage.setItem('theme', next);
+    const runsGame = state && (!state.me || state.me.isGM); // the big screen or the game master
+    if (runsGame) {
+      state.theme = next;
+      socket.emit('setTheme', { theme: next });
+    }
+    render();
+    toast(next === 'ewp' ? 'NYU Expository Writing Program mode' : 'Party mode');
+  }
+
+  // ↑ ↑ ↓ ↓ ← → ← → B A on a keyboard. On a phone: swipe those directions, then tap twice.
+  const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+  let konamiAt = 0;
+  function konami(key) {
+    if (key === KONAMI[konamiAt]) {
+      if (++konamiAt === KONAMI.length) { konamiAt = 0; toggleTheme(); }
+    } else {
+      konamiAt = key === KONAMI[0] ? 1 : 0;
+    }
+  }
+  document.addEventListener('keydown', (e) => konami(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  let swipeFrom = null;
+  document.addEventListener('touchstart', (e) => {
+    swipeFrom = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (!swipeFrom) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - swipeFrom[0];
+    const dy = t.clientY - swipeFrom[1];
+    swipeFrom = null;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 12) return konami(KONAMI[konamiAt] === 'b' || KONAMI[konamiAt] === 'a' ? KONAMI[konamiAt] : 'tap');
+    if (dist > 40) konami(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp'));
+  }, { passive: true });
+
   function render() {
+    applyTheme();
     if (displayCode && state && !state.me) return renderDisplay();
     document.body.classList.remove('screen');
     if (!state) return renderHome();
@@ -710,7 +864,7 @@
     const code = (params.get('code') || '').toUpperCase();
     app.innerHTML = `
       <h1>Half<span>Second</span></h1>
-      <p class="sub">A party buzzer with three ways to buzz in. Your friends judge the answers.</p>
+      <p class="sub">${currentTheme() === 'ewp' ? 'A classroom buzzer: be first to buzz in, then the class judges the answer.' : 'A party buzzer with three ways to buzz in. Your friends judge the answers.'}</p>
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
@@ -781,7 +935,7 @@
 
   function renderLobby() {
     const count = state.players.filter((p) => p.connected).length;
-    const shareUrl = `${location.origin}${location.pathname}?code=${state.code}`;
+    const shareUrl = `${location.origin}${location.pathname}?code=${state.code}${state.theme === 'ewp' ? '&theme=ewp' : ''}`;
     app.innerHTML = `
       <div class="topbar"><span>Game code</span><button class="link" id="leave">Leave</button></div>
       <p class="room-code">${state.code}</p>
