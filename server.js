@@ -86,6 +86,7 @@ function createRoom() {
     notes: [], // bad-sport warnings and penalties from the latest vote
     timer: null,
     cleanupTimer: null,
+    displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
   };
   rooms.set(room.code, room);
   return room;
@@ -286,12 +287,13 @@ function resetGame(room) {
 
 // ---------- what each phone sees ----------
 
+/** What one phone sees. With no token, it's the big screen's view: everything public, no "me". */
 function viewFor(room, token) {
-  const me = find(room, token);
+  const me = token ? find(room, token) : null;
   return {
     code: room.code,
     phase: room.phase,
-    me: {
+    me: me && {
       name: me.name,
       isGM: room.gm === token,
       isBuzzer: room.buzzer === token,
@@ -310,7 +312,7 @@ function viewFor(room, token) {
       badVotes: p.badVotes,
       connected: p.connected,
       isGM: room.gm === p.token,
-      isMe: p.token === token,
+      isMe: !!token && p.token === token,
       isBuzzer: room.buzzer === p.token,
       voted: p.token in room.votes,
       spent: p.token in room.spends,
@@ -337,6 +339,22 @@ function broadcast(room) {
   for (const p of room.players) {
     if (p.connected && p.socketId) io.to(p.socketId).emit('state', viewFor(room, p.token));
   }
+  if (room.displays.size) {
+    const view = viewFor(room, null);
+    for (const id of room.displays) io.to(id).emit('state', view);
+  }
+}
+
+const avatarsOf = (room) => Object.fromEntries(room.players.map((p) => [p.name, p.avatar]));
+
+/** Forget a room once nobody (no player, no big screen) has been around for a while. */
+function scheduleCleanup(room) {
+  clearTimeout(room.cleanupTimer);
+  room.cleanupTimer = setTimeout(() => {
+    if (room.displays.size || room.players.some((p) => p.connected)) return;
+    clearTimeout(room.timer);
+    rooms.delete(room.code);
+  }, EMPTY_ROOM_TTL_MS);
 }
 
 // ---------- sockets ----------
@@ -355,9 +373,39 @@ io.on('connection', (socket) => {
     socket.join(room.code);
     ack?.({ ok: true, code: room.code });
     // Drawings are sent once per join, not with every game update, to keep updates small.
-    io.to(room.code).emit('avatars', Object.fromEntries(room.players.map((p) => [p.name, p.avatar])));
+    io.to(room.code).emit('avatars', avatarsOf(room));
     broadcast(room);
   }
+
+  // A big screen opens a room: it shows the code, the leaderboard and who got in, but doesn't play.
+  // The first phone to join becomes the game master.
+  function watch(room, ack) {
+    clearTimeout(room.cleanupTimer);
+    room.displays.add(socket.id);
+    socket.data.display = room.code;
+    socket.join(room.code);
+    ack?.({ ok: true, code: room.code });
+    socket.emit('avatars', avatarsOf(room));
+    socket.emit('state', viewFor(room, null));
+  }
+
+  socket.on('host-screen', (_ = {}, ack) => watch(createRoom(), ack));
+
+  socket.on('watch', ({ code } = {}, ack) => {
+    const room = rooms.get(String(code ?? '').trim().toUpperCase());
+    if (!room) return ack?.({ ok: false, error: 'That game has ended.' });
+    watch(room, ack);
+  });
+
+  // In the lobby, the game master can hand the role to another player.
+  socket.on('makeGM', ({ name } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
+    const next = room.players.find((p) => p.name === name && p.connected && p.token !== room.gm);
+    if (!next) return;
+    room.gm = next.token;
+    broadcast(room);
+  });
 
   socket.on('create', ({ name, token, avatar } = {}, ack) => {
     name = cleanName(name);
@@ -401,7 +449,7 @@ io.on('connection', (socket) => {
     }
     const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
     room.players.push(player);
-    if (!room.gm) room.gm = token;
+    if (!room.gm || !find(room, room.gm)) room.gm = token; // first phone in (e.g. after a big screen) is game master
     enter(room, player, ack);
   });
 
@@ -541,6 +589,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    if (socket.data.display) {
+      const screenRoom = rooms.get(socket.data.display);
+      screenRoom?.displays.delete(socket.id);
+      if (screenRoom && !screenRoom.displays.size && !screenRoom.players.some((p) => p.connected)) scheduleCleanup(screenRoom);
+      return;
+    }
     const { room, player } = ctx();
     if (!room) return;
     clearTimeout(player.dropTimer);
@@ -555,11 +609,8 @@ io.on('connection', (socket) => {
 function afterDeparture(room) {
   const connected = room.players.filter((p) => p.connected);
   if (!connected.length) {
-    clearTimeout(room.cleanupTimer);
-    room.cleanupTimer = setTimeout(() => {
-      clearTimeout(room.timer);
-      rooms.delete(room.code);
-    }, EMPTY_ROOM_TTL_MS);
+    if (!room.displays.size) scheduleCleanup(room);
+    broadcast(room); // the big screen still shows who's here
     return;
   }
   // If the host is gone for good, the next player takes over hosting (and stops playing).

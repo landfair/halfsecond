@@ -312,6 +312,42 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   console.log('Next question and Void work.');
   [P, Q, R, S, T].forEach((p) => p.s.close());
 
+  // A big screen opens the room; the first phone in is game master; the screen sees everything but plays nothing.
+  const screen = io(URL, { forceNew: true });
+  const screenStates = [];
+  let screenAvatars = {};
+  screen.on('state', (v) => screenStates.push(v));
+  screen.on('avatars', (m) => (screenAvatars = m));
+  const { code: code4 } = await new Promise((r) => screen.emit('host-screen', {}, r));
+  assert.match(code4, /^[A-Z]{4}$/);
+  const [K, L, M] = ['Kai', 'Lu', 'Mo'].map(player);
+  for (const p of [K, L, M]) assert.ok((await p.call('join', { code: code4, name: p.name })).ok);
+  st = await K.until((s) => s.players.length === 2);
+  assert.ok(st.me.isGM, 'first phone in becomes game master');
+  await new Promise((r) => setTimeout(r, 100));
+  let view = screenStates.at(-1);
+  assert.equal(view.me, null, 'the screen has no seat');
+  assert.equal(view.host.name, 'Kai');
+  assert.deepEqual(view.players.map((p) => p.name), ['Lu', 'Mo']);
+  assert.equal(screenAvatars.Mo, DOT, 'the screen gets the drawings');
+  L.s.emit('makeGM', { name: 'Mo' }); // only the game master can hand it over
+  K.s.emit('makeGM', { name: 'Lu' });
+  st = await L.until((s) => s.me.isGM);
+  assert.ok(!st.players.some((p) => p.name === 'Lu') && st.players.some((p) => p.name === 'Kai'), 'Kai plays now, Lu hosts');
+  const screenBuzz = new Promise((r) => screen.on('state', (v) => v.phase === 'voting' && r(v)));
+  L.s.emit('start', { style: 'classic' });
+  await K.until(phase('armed'));
+  screen.emit('buzz', {}); // the screen can't buzz
+  M.s.emit('buzz', {});
+  view = await screenBuzz;
+  assert.equal(view.buzzerName, 'Mo', 'the screen shows who got in');
+  // A second screen can watch the same game, and a refreshed screen rejoins by code.
+  const screen2 = io(URL, { forceNew: true });
+  assert.ok((await new Promise((r) => screen2.emit('watch', { code: code4 }, r))).ok);
+  assert.equal((await new Promise((r) => screen2.emit('watch', { code: 'ZZZZ' }, r))).ok, false);
+  console.log('Big screen works.');
+  [screen, screen2, K, L, M].forEach((p) => (p.s ?? p).close());
+
   console.log('All checks passed.');
   srv.kill();
 })().catch((e) => { console.error(e); srv.kill(); process.exit(1); });

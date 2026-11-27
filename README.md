@@ -2,6 +2,14 @@
 
 A party buzzer for phones. Buzz in by being first, by holding the button for exactly half a second, or by drawing the most perfect circle. The winner answers, and the other players judge the answer.
 
+## Big screen (optional)
+
+Like Drawful, a game can run on a shared screen that everyone watches. On a laptop or TV, open the site and tap **📺 Host on a big screen**. The screen shows a QR code, the join address and the game code. Players join on their phones, and **the first phone in becomes the game master**, who can hand the role to someone else in the lobby.
+
+During the game, the big screen shows the leaderboard (rows slide as scores change), whether the buzzer is open, everyone's results, who got in, judging and chip progress, round breaks and a final podium. It plays sounds: the buzzer opening, someone getting in, right and wrong answers, and a fanfare at the end of a round. Click **Turn on sound** once, since browsers keep pages silent until you click. The screen doesn't play. More than one screen can watch the same game, and a refreshed screen reconnects on its own.
+
+Without a big screen, a game can still be started from a phone with *Start a new game*, as before.
+
 ## How a game works
 
 A game has three rounds. Before each round, the game master picks how players buzz in:

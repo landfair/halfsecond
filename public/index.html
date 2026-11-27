@@ -163,6 +163,63 @@
   .style-opt.on { background: var(--sunny); }
   .style-opt.on small { color: var(--ink); }
 
+  /* ---------- the big screen (laptop or TV) ---------- */
+  body.screen main { max-width: 1280px; padding: 24px 32px; gap: 20px; }
+  .screen-offer { margin-top: 4px; }
+  .screen-top { display: flex; align-items: center; gap: 20px; }
+  .screen-logo { font-size: 40px; font-weight: 700; color: var(--grape); -webkit-text-stroke: 1.5px var(--ink); text-shadow: 3px 3px 0 var(--ink); transform: rotate(-2deg); }
+  .screen-logo span { color: var(--sunny); }
+  .screen-info { flex: 1; display: flex; gap: 16px; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; flex-wrap: wrap; }
+  .screen-info b { letter-spacing: .08em; }
+  .screen-actions { display: flex; gap: 8px; align-items: center; }
+  button.small { font-size: 16px; padding: 8px 14px; }
+  .screen-body { display: grid; grid-template-columns: 1fr 400px; gap: 28px; align-items: start; }
+  .screen-body.solo { grid-template-columns: 1fr; }
+  .screen-stage { display: flex; flex-direction: column; gap: 20px; justify-content: center; min-height: 70vh; }
+  .screen-big { font-size: clamp(56px, 9vw, 120px); font-weight: 700; text-align: center; margin: 0; line-height: 1;
+    color: var(--paper); -webkit-text-stroke: 3px var(--ink); text-shadow: 6px 6px 0 var(--ink); }
+  .screen-big.go { color: var(--sunny); animation: pop .7s ease-in-out infinite alternate; }
+  @keyframes pop { from { transform: scale(1) rotate(-2deg); } to { transform: scale(1.08) rotate(2deg); } }
+  @media (prefers-reduced-motion: reduce) { .screen-big.go { animation: none; } }
+  .screen-say { font-size: 26px; text-align: center; margin: 0; }
+  body.screen .big { font-size: 64px; }
+  body.screen .av.big { width: 200px; height: 200px; border-radius: 36px; font-size: 90px; }
+  body.screen .banner { font-size: 28px; }
+  body.screen .banner small { font-size: 20px; }
+  body.screen .taps { font-size: 22px; max-width: 640px; width: 100%; margin: 0 auto; }
+  body.screen .math { max-width: 720px; width: 100%; margin: 0 auto; }
+  body.screen .math li { font-size: 28px; padding: 14px 18px; }
+  body.screen .math .circ { width: 96px; height: 96px; }
+  body.screen .math .av { width: 56px; height: 56px; }
+  .screen-board { position: sticky; top: 16px; }
+  .screen-board .players { counter-reset: rank; }
+  .screen-board .players li { font-size: 22px; padding: 10px 14px; }
+  .screen-board .players li::before { counter-increment: rank; content: counter(rank); font-weight: 700; width: 1.4em; text-align: center; }
+  .screen-board .players .score { font-size: 28px; }
+  .screen-board .av { width: 44px; height: 44px; }
+  .screen-join { flex-direction: row; align-items: center; gap: 32px; padding: 28px 36px; max-width: 860px; margin: 0 auto; width: 100%; }
+  .qr { width: 240px; flex: none; background: white; border: var(--stroke); border-radius: 16px; padding: 8px; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .join-text { display: flex; flex-direction: column; gap: 4px; }
+  .join-text .label { margin: 0; font-size: 22px; color: var(--ink-soft); }
+  .screen-url { margin: 0 0 8px; font-size: 44px; font-weight: 700; }
+  .join-text .room-code { text-align: left; font-size: 96px; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 22px; justify-content: center; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 24px; font-weight: 700; animation: drop-in .4s ease-out; }
+  .tile .av.big { width: 130px; height: 130px; font-size: 56px; }
+  .tile:nth-child(even) .av.big { transform: rotate(4deg); }
+  @keyframes drop-in { from { transform: translateY(-30px) scale(.8); opacity: 0; } }
+  .podium-row { display: flex; justify-content: center; align-items: flex-end; gap: 24px; }
+  .step { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .step-name { font-size: 26px; font-weight: 700; line-height: 1; }
+  .step-score { font-size: 22px; line-height: 1; }
+  .step .block { width: 170px; display: flex; align-items: flex-start; justify-content: center; padding-top: 10px; font-size: 56px; font-weight: 700;
+    background: var(--sunny); border: var(--stroke); border-bottom: 0; border-radius: 18px 18px 0 0; box-shadow: 6px 0 0 var(--ink); }
+  .step-1 .block { height: 150px; }
+  .step-2 .block { height: 100px; background: var(--sky); }
+  .step-3 .block { height: 64px; background: var(--tomato); }
+  body.screen .step .av.big { width: 120px; height: 120px; font-size: 52px; margin-bottom: 4px; border-radius: 24px; }
+  .tag.handoff { font: inherit; font-size: 12px; font-weight: 600; padding: 1px 9px; box-shadow: none; cursor: pointer; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -170,6 +227,7 @@
 <main id="app"></main>
 <script src="config.js"></script>
 <script src="vendor/socket.io.min.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script>
   // ---------- identity: one token per browser tab, so a refresh rejoins the same seat ----------
   const store = sessionStorage;
@@ -183,7 +241,15 @@
   let homeError = '';
 
   // Auto-rejoin the room this tab was in (after refresh or a dropped connection).
+  // A big screen (laptop or TV) shows the game to everyone but doesn't play.
+  let displayCode = store.getItem('display');
   socket.on('connect', () => {
+    if (displayCode) {
+      socket.emit('watch', { code: displayCode }, (res) => {
+        if (!res.ok) { store.removeItem('display'); displayCode = null; state = null; homeError = res.error; render(); }
+      });
+      return;
+    }
     const code = store.getItem('code');
     if (code) socket.emit('join', { code, token, name: store.getItem('name') }, (res) => {
       if (!res.ok) { store.removeItem('code'); state = null; homeError = res.error; render(); }
@@ -196,12 +262,16 @@
   let myCircle = null; // the stroke you sent, to show while others finish
   socket.on('state', (s) => {
     if (s.phase !== 'armed') { holdStart = null; myCircle = null; }
-    if (s.phase === 'reveal' && lastPhase === 'armed') navigator.vibrate?.(40);
-    if (s.phase === 'voting' && lastPhase === 'armed') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60); // classic
-    if (s.phase === 'voting' && lastPhase === 'reveal') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
+    if (s.me) {
+      // Phones buzz in your hand at the big moments. (The big screen has no seat, so no vibration.)
+      if (s.phase === 'reveal' && lastPhase === 'armed') navigator.vibrate?.(40);
+      if (s.phase === 'voting' && (lastPhase === 'armed' || lastPhase === 'reveal')) navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
+      if (s.phase === 'armed' && lastPhase !== 'armed') navigator.vibrate?.(20);
+    } else if (displayCode) {
+      playCues(state, s);
+    }
     if (circleDrawing && s.phase === 'armed') { state = s; return; }
     circleDrawing = false;
-    if (s.phase === 'armed' && lastPhase !== 'armed') navigator.vibrate?.(20);
     lastPhase = s.phase;
     state = s;
     render();
@@ -345,7 +415,7 @@
     const foot = rv.winnerName
       ? `<p class="sub"><b>${esc(rv.winnerName)}</b> answers. Judging starts in a moment…</p>`
       : `<p class="sub">Nobody counted. The buzzer reopens in a moment…</p>`;
-    const skip = state.me.isGM ? `<button class="secondary" id="continue">${rv.winnerName ? 'Skip to judging' : 'Skip'}</button>` : '';
+    const skip = state.me?.isGM ? `<button class="secondary" id="continue">${rv.winnerName ? 'Skip to judging' : 'Skip'}</button>` : '';
     return `<ul class="math">${items.join('')}</ul>${foot}${skip}`;
   }
 
@@ -481,7 +551,147 @@
   }
 
   // ---------- screens ----------
+  // ---------- the big screen ----------
+  let audio = null;
+  let soundOn = false;
+  function tone(freq, at, dur, type = 'triangle', gain = 0.12) {
+    const t = audio.currentTime + at;
+    const osc = audio.createOscillator();
+    const amp = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    amp.gain.setValueAtTime(gain, t);
+    amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(amp).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+  const SOUNDS = {
+    open: () => [523, 784].forEach((f, i) => tone(f, i * 0.09, 0.18)),
+    buzz: () => { tone(110, 0, 0.45, 'sawtooth', 0.1); tone(165, 0, 0.45, 'square', 0.05); },
+    right: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.22)),
+    wrong: () => [330, 233].forEach((f, i) => tone(f, i * 0.22, 0.3, 'square', 0.07)),
+    miss: () => tone(196, 0, 0.4, 'triangle', 0.1),
+    void: () => tone(262, 0, 0.2, 'sine', 0.08),
+    fanfare: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.13, i === 6 ? 0.6 : 0.2, 'square', 0.06)),
+  };
+  function play(name) { if (soundOn && audio) SOUNDS[name]?.(); }
+  function toggleSound() {
+    // Browsers only allow sound after a click, so the big screen starts muted.
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    soundOn = !soundOn;
+    if (soundOn) { audio.resume(); SOUNDS.open(); }
+    render();
+  }
+
+  /** Sounds for what just happened, worked out by comparing the old and new game state. */
+  function playCues(prev, next) {
+    if (!prev || prev.phase === next.phase && JSON.stringify(prev.lastResult) === JSON.stringify(next.lastResult)) return;
+    if (next.phase === 'armed' && prev.phase !== 'armed') return play('open');
+    if ((next.phase === 'reveal' || next.phase === 'voting') && prev.phase === 'armed') return play('buzz');
+    if (next.phase === 'spending' && prev.phase !== 'spending') return play('right');
+    if (next.phase === 'roundover' || next.phase === 'over') return play('fanfare');
+    const kind = next.lastResult?.kind;
+    if (kind && JSON.stringify(prev.lastResult) !== JSON.stringify(next.lastResult)) play({ wrong: 'wrong', miss: 'miss', void: 'void' }[kind]);
+  }
+
+  function qrSvg(text) {
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  }
+
+  function screenStage() {
+    const s = state;
+    const st = STYLES[s.style];
+    const who = `<span class="who">${esc(s.buzzerName)}</span>`;
+    const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
+    switch (s.phase) {
+      case 'lobby': {
+        const url = `${location.origin}${location.pathname}?code=${s.code}`;
+        const tiles = s.players.map((p) => `<div class="tile">${avatar(p.name, true)}<span>${esc(p.name)}</span></div>`).join('');
+        return `<div class="screen-join card">
+            <div class="qr">${qrSvg(url)}</div>
+            <div class="join-text">
+              <p class="label">Join on your phone at</p>
+              <p class="screen-url">${esc(location.host)}</p>
+              <p class="label">with the code</p>
+              <p class="room-code">${s.code}</p>
+            </div>
+          </div>
+          <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is the game master and starts the game when everyone's in.` : 'The first player to join becomes the game master 👑.'}</p>
+          <div class="tiles">${s.host ? `<div class="tile gm">${avatar(s.host.name, true)}<span>👑 ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
+      }
+      case 'ready':
+        return `${resultBanner()}${badSportBanners()}<p class="screen-big">Listen…</p>
+          <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is reading the question.` : ''} ${st.icon} ${st.name}: ${st.how}</p>`;
+      case 'armed': {
+        const players = s.players.filter((p) => p.connected);
+        const call = { classic: 'BUZZ!', half: 'HOLD!', circle: 'DRAW!' }[s.style];
+        return `<p class="screen-big go">${call}</p><p class="screen-say">${st.how}</p>
+          ${s.style === 'classic' ? '' : `<p class="screen-say"><b>${players.filter((p) => p.tapped).length}</b> of ${players.length} in</p>`}`;
+      }
+      case 'reveal':
+        return revealStage();
+      case 'voting':
+        return `${avatar(s.buzzerName, true)}${winHeadline(who)}<p class="screen-say">Is the answer right? Waiting on ${plural(left('voted'), 'vote')}…</p>${tapResults()}`;
+      case 'tiebreak':
+        return `${avatar(s.buzzerName, true)}<p class="screen-big">It's a tie: ${s.tally.yes}–${s.tally.no}</p>
+          <p class="screen-say"><b>${esc(s.tiebreakerName)}</b> was picked at random to decide.</p>`;
+      case 'spending':
+        return `${avatar(s.buzzerName, true)}<p class="big">${who} got it right!</p>
+          <p class="screen-say">Everyone else is spending a chip. Waiting on ${plural(left('spent'), 'player')}…</p>`;
+      case 'roundover':
+        return `${resultBanner()}<p class="screen-big">Round ${s.round} of ${s.rounds} is over!</p>
+          <p class="screen-say">Fresh chips for everyone. Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
+      case 'over': {
+        const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
+        const order = [1, 0, 2].filter((i) => top[i]);
+        return `<p class="screen-big">🏆 ${esc(top[0]?.name ?? '')} wins!</p>
+          <div class="podium-row">${order.map((i) => `<div class="step step-${i + 1}">${avatar(top[i].name, true)}
+            <span class="step-name">${esc(top[i].name)}</span><span class="step-score">${fmt(top[i].score)}</span><div class="block">${i + 1}</div></div>`).join('')}</div>`;
+      }
+      default:
+        return '';
+    }
+  }
+
+  function renderDisplay() {
+    document.body.classList.add('screen');
+    // Remember where each leaderboard row was, so rows can glide to their new places.
+    const before = {};
+    app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
+    const st = STYLES[state.style];
+    const board = state.phase === 'lobby' ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
+    app.innerHTML = `
+      <div class="screen-top">
+        <div class="screen-logo">Half<span>Second</span></div>
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">Round ${state.round} · ${st.icon} ${st.name}</span>`}
+          <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
+        <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
+          <button class="link" id="stop-screen">Stop</button></div>
+      </div>
+      <div class="screen-body ${board ? '' : 'solo'}"><section class="screen-stage">${screenStage()}</section>${board}</div>`;
+    document.getElementById('sound').onclick = toggleSound;
+    document.getElementById('stop-screen').onclick = () => {
+      if (!confirm('Stop showing this game on this screen?')) return;
+      store.removeItem('display');
+      location.href = location.pathname;
+    };
+    app.querySelectorAll('.screen-board li[data-name]').forEach((li) => {
+      const was = before[li.dataset.name];
+      if (was === undefined) return;
+      const dy = was - li.getBoundingClientRect().top;
+      if (!dy) return;
+      li.style.transform = `translateY(${dy}px)`;
+      requestAnimationFrame(() => { li.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1)'; li.style.transform = ''; });
+    });
+  }
+
   function render() {
+    if (displayCode && state && !state.me) return renderDisplay();
+    document.body.classList.remove('screen');
     if (!state) return renderHome();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
     (screens[state.phase] || renderGame)();
@@ -513,7 +723,18 @@
         <div class="divider">or</div>
         <button type="button" class="secondary" id="create-btn">Start a new game</button>
       </form>
-      <p class="error">${esc(homeError)}</p>`;
+      <p class="error">${esc(homeError)}</p>
+      <div class="card screen-offer">
+        <button type="button" class="secondary" id="screen-btn">📺 Host on a big screen</button>
+        <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and who got in. Players join on their phones, and the first one in is the game master.</p>
+      </div>`;
+    document.getElementById('screen-btn').onclick = () => {
+      socket.emit('host-screen', {}, (res) => {
+        if (!res.ok) return showHomeError(res.error);
+        store.setItem('display', res.code);
+        displayCode = res.code;
+      });
+    };
     const nameEl = document.getElementById('name-input');
     const codeEl = document.getElementById('code-input');
     if (!name) nameEl.focus();
@@ -531,7 +752,7 @@
     };
   }
 
-  function playerList({ showProgress = false } = {}) {
+  function playerList({ showProgress = false, handoff = false } = {}) {
     const players = state.phase === 'lobby' ? state.players : [...state.players].sort((a, b) => b.score - a.score);
     return `<ul class="players">${players.map((p) => {
       let tag = '';
@@ -542,7 +763,8 @@
       }
       if (p.badVotes >= state.badSport.warnAt && !tag) tag = '<span class="tag warn">⚠️ bad sport</span>';
       if (!p.connected) tag = '<span class="tag">away</span>';
-      return `<li class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
+      if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make 👑</button>`;
+      return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
         ${state.phase === 'lobby' ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span><span class="score">${fmt(p.score)}</span>`}
@@ -567,7 +789,7 @@
       <div class="card">
         ${hostLine()}
         <label>${plural(count, 'player')}</label>
-        ${count ? playerList() : '<p class="sub">Nobody yet. Share the code!</p>'}
+        ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
       ${state.me.isGM
         ? `${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
@@ -577,6 +799,9 @@
     document.getElementById('leave').onclick = leave;
     document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1] }));
     wireStylePicker();
+    app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
+      if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
+    }));
     document.getElementById('share').onclick = async (e) => {
       try {
         if (navigator.share) await navigator.share({ title: 'Join my Half Second game', url: shareUrl });
@@ -604,7 +829,7 @@
 
   function badSportBanners() {
     return (state.notes || []).map((n) => {
-      const mine = n.name === state.me.name;
+      const mine = n.name === state.me?.name;
       if (n.kind === 'warning') {
         return `<div class="banner warn">⚠️ ${mine ? 'Bad sport warning for you!' : `Bad sport warning: ${esc(n.name)}`}
           <small>${mine ? 'You' : 'They'}'ve voted Wrong ${state.badSport.warnAt} times when most people said Correct. ${n.left} more and ${mine ? 'you lose' : 'they lose'} half ${mine ? 'your' : 'their'} points.</small></div>`;
