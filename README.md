@@ -5,7 +5,7 @@ A party buzzer for phones. Instead of racing to buzz first, you tap twice, tryin
 ## How a game works
 
 1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑, who starts games and rematches. Everyone else joins with the code and a name. The game master starts the game once at least 2 players are in.
-2. **Tap twice.** The buzzer appears on every phone at the same moment. Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. Everyone sees each player's time, and the winner answers out loud. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
+2. **Tap twice.** The buzzer appears on every phone at the same moment. Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. A gap more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens. Players who don't tap are simply out for that question, with no penalty. Everyone sees each player's time, and the winner answers out loud. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
 3. **Judge.** Every other player votes *Correct* or *Wrong*:
    - **Majority wrong:** the answerer loses 3 points.
    - **Tie:** a random player who didn't buzz in decides.
@@ -60,6 +60,7 @@ Cloud Run scales to zero when nobody is playing, so the first visit after a quie
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on |
 | `BUZZ_WINDOW_MS` | `3000` | How long others have to tap after the first double-tap |
+| `MAX_OFF_MS` | `250` | How far from 0.5 s a double-tap can be and still count |
 | `REOPEN_MIN_MS` / `REOPEN_MAX_MS` | `3000` / `5000` | Random delay before the buzzer reopens |
 | `RECONNECT_GRACE_MS` | `30000` | How long a dropped player keeps their seat |
 | `ALLOWED_ORIGINS` | both sites' `.web.app` and `.firebaseapp.com` addresses | Comma-separated origins allowed to connect from another host |

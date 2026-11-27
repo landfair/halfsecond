@@ -50,6 +50,7 @@
   .taps { list-style: none; margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
   .taps li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--muted); }
   .taps li:first-child { color: var(--text); font-weight: 700; }
+  .taps li.out { color: var(--muted); font-weight: 400; text-decoration: line-through; opacity: .7; }
   .players li.buzzed { outline: 2px solid var(--accent); }
   .players .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .players .score { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
@@ -142,10 +143,10 @@
     render();
   }
 
-  function tapResults() {
-    if (!state.buzzResults) return '';
-    return `<ul class="taps">${state.buzzResults.map((r) =>
-      `<li><span>${esc(r.name)}</span><span>${secs(r.ms)} · ${r.off} ms off</span></li>`).join('')}</ul>`;
+  function tapResults(taps = state.buzzResults) {
+    if (!taps) return '';
+    return `<ul class="taps">${taps.map((r) =>
+      `<li class="${r.counts ? '' : 'out'}"><span>${esc(r.name)}</span><span>${secs(r.ms)} · ${r.off} ms off${r.counts ? '' : ' ✗'}</span></li>`).join('')}</ul>`;
   }
 
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -252,6 +253,9 @@
   function resultBanner() {
     const r = state.lastResult;
     if (!r) return '';
+    if (r.kind === 'miss') {
+      return `<div class="banner bad">Nobody was within ${secs(state.maxOffMs)} of half a second<small>Nobody answers. Get ready to tap again.</small></div>${tapResults(r.taps)}`;
+    }
     if (r.kind === 'wrong') {
       return `<div class="banner bad">${esc(r.name)} was wrong: −${r.penalty} points<small>Votes: ${r.yes} correct, ${r.no} wrong</small></div>`;
     }
@@ -282,11 +286,13 @@
     } else if (phase === 'armed') {
       if (me.myTap !== undefined) {
         const left = state.players.filter((p) => p.connected && !p.tapped).length;
-        stage = `<button class="buzzer off" disabled>${secs(me.myTap)}<small>${Math.abs(me.myTap - state.targetMs)} ms off</small></button>
+        const off = Math.abs(me.myTap - state.targetMs);
+        stage = `<button class="buzzer off" disabled>${secs(me.myTap)}<small>${off} ms off${off > state.maxOffMs ? ' · too far, doesn\'t count' : ''}</small></button>
           <p class="sub">${left ? `Waiting on ${plural(left, 'more player')}…` : 'Checking who was closest…'}</p>`;
       } else {
         stage = tapStart === null
-          ? `<button class="buzzer" id="buzz">TAP<small>then tap again in 0.5 s</small></button>`
+          ? `<button class="buzzer" id="buzz">TAP<small>then tap again in 0.5 s</small></button>
+             <p class="sub">Within ${secs(state.maxOffMs)} of half a second to count.</p>`
           : `<button class="buzzer primed" id="buzz">AGAIN!</button>`;
       }
     } else if (phase === 'voting') {

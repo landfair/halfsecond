@@ -12,6 +12,7 @@ const PORT = process.env.PORT || 3000;
 const CHIP_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const WRONG_PENALTY = 3;
 const TARGET_MS = 500; // aim for this gap between your two taps
+const MAX_OFF_MS = Number(process.env.MAX_OFF_MS ?? 250); // further off than this doesn't count
 const BUZZ_WINDOW_MS = Number(process.env.BUZZ_WINDOW_MS ?? 3000); // after the first double-tap, others get this long
 const MAX_TAP_MS = 5000;
 // Bad sport: voting Wrong when the majority votes Correct.
@@ -122,9 +123,18 @@ function resolveBuzz(room) {
   const results = Object.entries(room.attempts)
     .map(([token, a]) => ({ token, name: nameOf(room, token), ms: a.ms, off: Math.abs(a.ms - TARGET_MS), at: a.at }))
     .sort((a, b) => a.off - b.off || a.at - b.at);
-  room.buzzResults = results.map(({ name, ms, off }) => ({ name, ms, off }));
+  const shown = results.map(({ name, ms, off }) => ({ name, ms, off, counts: off <= MAX_OFF_MS }));
+  const winner = results.find((r) => r.off <= MAX_OFF_MS);
+  if (!winner) {
+    // Nobody was close enough: nobody answers, and the buzzer reopens.
+    room.lastResult = { kind: 'miss', taps: shown };
+    room.notes = [];
+    reopenBuzzer(room);
+    return;
+  }
+  room.buzzResults = shown;
   room.phase = 'voting';
-  room.buzzer = results[0].token;
+  room.buzzer = winner.token;
   room.votes = {};
   room.lastResult = null;
   room.notes = [];
@@ -255,6 +265,7 @@ function viewFor(room, token) {
     buzzerName: room.buzzer ? nameOf(room, room.buzzer) : null,
     buzzResults: room.buzzResults,
     targetMs: TARGET_MS,
+    maxOffMs: MAX_OFF_MS,
     tally: room.phase === 'tiebreak' ? tallyVotes(room) : null,
     tiebreakerName: room.phase === 'tiebreak' ? nameOf(room, room.tiebreaker) : null,
     lastResult: room.lastResult,
