@@ -31,7 +31,12 @@ app.use(express.static(path.join(__dirname, 'public')));
 const server = http.createServer(app);
 // The page may be served from Firebase Hosting while this server runs on Cloud Run.
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ??
-  'https://halfsecond-97b54.web.app,https://halfsecond-97b54.firebaseapp.com').split(',').filter(Boolean);
+  [
+    'https://halfsecond.web.app',
+    'https://halfsecond.firebaseapp.com',
+    'https://halfsecond-97b54.web.app',
+    'https://halfsecond-97b54.firebaseapp.com',
+  ].join(',')).split(',').filter(Boolean);
 const io = new Server(server, { cors: { origin: ALLOWED_ORIGINS } });
 
 /** @type {Map<string, Room>} */

@@ -36,9 +36,9 @@ The test starts its own server and plays full scripted games.
 
 ## Deploy
 
-**Live at <https://halfsecond-97b54.web.app>.**
+**Live at <https://halfsecond.web.app>.** The project's default address, <https://halfsecond-97b54.web.app>, serves the same page.
 
-- **The page** (`public/`) is on Firebase Hosting.
+- **The page** (`public/`) is on Firebase Hosting and deploys to both sites listed in `firebase.json`.
 - **The game server** runs on Cloud Run at `https://halfsecond-114012069888.us-east1.run.app`, as one instance with session affinity, so every player shares the same in-memory games.
 - `public/config.js` points the page at the server, but only when the page is served from the Firebase domains.
 
@@ -62,4 +62,4 @@ Cloud Run scales to zero when nobody is playing, so the first visit after a quie
 | `BUZZ_WINDOW_MS` | `3000` | How long others have to tap after the first double-tap |
 | `REOPEN_MIN_MS` / `REOPEN_MAX_MS` | `3000` / `5000` | Random delay before the buzzer reopens |
 | `RECONNECT_GRACE_MS` | `30000` | How long a dropped player keeps their seat |
-| `ALLOWED_ORIGINS` | the two Firebase domains | Comma-separated origins allowed to connect from another host |
+| `ALLOWED_ORIGINS` | both sites' `.web.app` and `.firebaseapp.com` addresses | Comma-separated origins allowed to connect from another host |
