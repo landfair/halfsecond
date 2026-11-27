@@ -89,14 +89,16 @@
 </head>
 <body>
 <main id="app"></main>
-<script src="/socket.io/socket.io.js"></script>
+<script src="config.js"></script>
+<script src="vendor/socket.io.min.js"></script>
 <script>
   // ---------- identity: one token per browser tab, so a refresh rejoins the same seat ----------
   const store = sessionStorage;
   if (!store.getItem('token')) store.setItem('token', crypto.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now());
   const token = store.getItem('token');
 
-  const socket = io();
+  // On Firebase Hosting the page and the game server live on different hosts (see config.js).
+  const socket = window.HALFSECOND_SERVER ? io(window.HALFSECOND_SERVER) : io();
   const app = document.getElementById('app');
   let state = null;
   let homeError = '';
