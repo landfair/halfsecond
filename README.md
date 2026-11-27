@@ -18,6 +18,15 @@ Type the Konami code (↑ ↑ ↓ ↓ ← → ← → B A) to switch to a plain,
 - On anyone else's phone, it changes only that phone when it isn't in a game.
 - A link with `?theme=ewp` also turns it on for that device.
 
+## Scoring modes
+
+The game master picks one in the lobby:
+
+- **Value after** (the default): when an answer is judged correct, every other player spends a chip, and the answerer earns the average. This is the flow described below.
+- **Value before**: the game master reads the question and taps **Set value**. Every player secretly spends a chip, and the question is worth the average ("This question is worth 6.3 points"). The game master then opens the buzzer. A correct answer earns that value right away. A wrong answer still costs 3, and the question keeps its value if the game master reopens it. Since everyone spends a chip on every question, everyone runs out together, so each round is 10 questions. The game master can cancel a pricing before it finishes, and nobody's chip is used.
+
+Scores animate when they change, on phones and on the big screen: the number counts to its new value, the row pulses, and the gain or loss floats up.
+
 ## How a game works
 
 A game has three rounds. Before each round, the game master picks how players buzz in:

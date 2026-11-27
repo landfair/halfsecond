@@ -328,6 +328,28 @@
   body.ewp .tile .av.big, body.ewp .tile:nth-child(even) .av.big { transform: none; }
   body.ewp.screen .ewp-bar { padding: 14px 32px; }
   body.ewp.screen .ewp-bar img { height: 44px; }
+  .buzzer.wordy { font-size: 40px; line-height: 1.05; }
+  .worth { text-align: center; margin: 0; font-size: 20px; }
+  .worth b { font-size: 28px; color: var(--grape); }
+  body.screen .worth { font-size: 32px; }
+  body.screen .worth b { font-size: 56px; }
+  /* ---------- animated scores ---------- */
+  .players li { position: relative; }
+  .players li.scored { animation: row-pulse 1.1s ease-out var(--since, 0s) both; }
+  .players li.scored .score { animation: score-pop 1.1s ease-out var(--since, 0s) both; }
+  .players li.up .score { color: #1f9d63; }
+  .players li.down .score { color: var(--tomato); }
+  .delta { position: absolute; right: 10px; top: -6px; font-weight: 700; font-size: 18px; pointer-events: none;
+    animation: float-up 1.1s ease-out var(--since, 0s) both; text-shadow: 0 1px 0 white; }
+  .players li.up .delta { color: #1f9d63; }
+  .players li.down .delta { color: var(--tomato); }
+  body.screen .delta { font-size: 26px; top: -14px; }
+  @keyframes row-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 203, 46, .9); } 40% { box-shadow: 0 0 0 8px rgba(255, 203, 46, .45); } 100% { box-shadow: 0 0 0 0 rgba(255, 203, 46, 0); } }
+  @keyframes score-pop { 0% { transform: scale(1); } 25% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  @keyframes float-up { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-26px); } }
+  body.ewp .players li.up .score, body.ewp .players li.up .delta { color: #2e7d32; }
+  body.ewp .players li.down .score, body.ewp .players li.down .delta { color: #c62828; }
+  @media (prefers-reduced-motion: reduce) { .players li.scored, .players li.scored .score, .delta { animation-duration: .01s; } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -412,11 +434,34 @@
   }
 
   function wireStylePicker() {
+    document.querySelectorAll('[data-scoring]').forEach((b) => (b.onclick = () => { chosenScoring = b.dataset.scoring; render(); }));
     document.querySelectorAll('[data-style]').forEach((b) => (b.onclick = () => {
       chosenStyle[b.dataset.round] = b.dataset.style;
       render();
     }));
   }
+
+  // ---------- scoring modes (the game master picks in the lobby) ----------
+  const SCORINGS = {
+    after: { name: 'Value after', icon: '🎯', how: 'When an answer is right, everyone else spends a chip. The answerer earns the average.' },
+    before: { name: 'Value before', icon: '🏷️', how: 'Before the buzzer opens, every player spends a chip. The question is worth the average.' },
+  };
+  let chosenScoring = 'after';
+  function scoringPicker() {
+    return `<div class="card"><label>Scoring: when questions get their point value</label>
+      <div class="styles">${Object.entries(SCORINGS).map(([key, sc]) =>
+        `<button type="button" class="style-opt ${chosenScoring === key ? 'on' : ''}" data-scoring="${key}">
+          <span class="style-icon">${sc.icon}</span><b>${sc.name}</b><small>${sc.how}</small></button>`).join('')}</div></div>`;
+  }
+  function chipGrid() {
+    return `<div class="chipgrid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => {
+      const has = state.me.chips.includes(v);
+      return `<button class="chip ${has ? '' : 'used'}" data-chip="${v}" ${has ? '' : 'disabled'}>${v}</button>`;
+    }).join('')}</div>`;
+  }
+  /** "Worth 6.3 points", once a question has its value ("before" scoring). */
+  const worthLine = () => (state.questionValue !== null && state.questionValue !== undefined
+    ? `<p class="worth">Worth <b>${fmt(state.questionValue)}</b> ${state.questionValue === 1 ? 'point' : 'points'}</p>` : '');
 
   /** "Bo buzzed in first!" / "You were closest!" and so on, for the current style. */
   function winHeadline(who, mine) {
@@ -736,13 +781,21 @@
           <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is the game master and starts the game when everyone's in.` : 'The first player to join becomes the game master 👑.'}</p>
           <div class="tiles">${s.host ? `<div class="tile gm">${avatar(s.host.name, true)}<span>👑 ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
       }
+      case 'pricing': {
+        const left = s.players.filter((p) => p.connected && !p.spent && p.chipsLeft).length;
+        return `<p class="screen-big">What's it worth?</p>
+          <p class="screen-say">Every player is spending a chip. The question is worth the average. Waiting on ${plural(left, 'player')}…</p>`;
+      }
       case 'ready':
+        if (s.scoring === 'before' && s.questionValue !== null) {
+          return `${resultBanner()}<p class="screen-big">Get ready…</p>${worthLine()}`;
+        }
         return `${resultBanner()}${badSportBanners()}<p class="screen-big">Listen…</p>
           <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is reading the question.` : ''} ${st.icon} ${st.name}: ${st.how}</p>`;
       case 'armed': {
         const players = s.players.filter((p) => p.connected);
         const call = { classic: 'BUZZ!', half: 'HOLD!', circle: 'DRAW!' }[s.style];
-        return `<p class="screen-big go">${call}</p><p class="screen-say">${st.how}</p>
+        return `<p class="screen-big go">${call}</p>${worthLine()}<p class="screen-say">${st.how}</p>
           ${s.style === 'classic' ? '' : `<p class="screen-say"><b>${players.filter((p) => p.tapped).length}</b> of ${players.length} in</p>`}`;
       }
       case 'reveal':
@@ -860,13 +913,56 @@
     if (dist > 40) konami(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp'));
   }, { passive: true });
 
+  // ---------- animated scores ----------
+  // When a score changes, it counts to its new value, the row pulses, and "+7.5" floats up.
+  // Screens redraw often, so each animation is remembered by player and picks up where it was.
+  const SCORE_ANIM_MS = 1100;
+  const shownScores = {}; // player name -> the score last drawn
+  const scoreAnims = {}; // player name -> { from, to, start }
+  const ease = (t) => 1 - (1 - t) ** 3;
+  function animateScores() {
+    const now = performance.now();
+    const decided = new Set();
+    app.querySelectorAll('li[data-name]').forEach((li) => {
+      const el = li.querySelector('.score[data-score]');
+      if (!el) return;
+      const name = li.dataset.name;
+      const to = Number(el.dataset.score);
+      if (!decided.has(name)) {
+        decided.add(name);
+        const prev = shownScores[name];
+        const running = scoreAnims[name];
+        if (prev !== undefined && prev !== to && running?.to !== to) {
+          const t = running ? Math.min(1, (now - running.start) / SCORE_ANIM_MS) : 1;
+          const from = running ? running.from + (running.to - running.from) * ease(t) : prev;
+          scoreAnims[name] = { from, to, start: now };
+        }
+        shownScores[name] = to;
+      }
+      const a = scoreAnims[name];
+      const elapsed = a ? now - a.start : Infinity;
+      if (elapsed >= SCORE_ANIM_MS) return;
+      const diff = Math.round((a.to - a.from) * 10) / 10;
+      li.classList.add('scored', diff < 0 ? 'down' : 'up');
+      li.style.setProperty('--since', `-${Math.round(elapsed)}ms`); // so a redraw doesn't restart the effect
+      li.insertAdjacentHTML('beforeend', `<span class="delta">${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff))}</span>`);
+      const step = () => {
+        const t = Math.min(1, (performance.now() - a.start) / SCORE_ANIM_MS);
+        el.textContent = fmt(Math.round((a.from + (a.to - a.from) * ease(t)) * 10) / 10);
+        if (t < 1 && el.isConnected) requestAnimationFrame(step);
+      };
+      step();
+    });
+  }
+
   function render() {
     applyTheme();
-    if (displayCode && state && !state.me) return renderDisplay();
+    if (displayCode && state && !state.me) { renderDisplay(); return animateScores(); }
     document.body.classList.remove('screen');
     if (!state) return renderHome();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
     (screens[state.phase] || renderGame)();
+    animateScores();
   }
 
   // Show a problem without redrawing the form, so nothing typed or drawn is lost.
@@ -929,7 +1025,7 @@
     return `<ul class="players">${players.map((p) => {
       let tag = '';
       if (showProgress && !p.isBuzzer && p.connected) {
-        const done = state.phase === 'voting' ? p.voted : state.phase === 'spending' ? p.spent : null;
+        const done = state.phase === 'voting' ? p.voted : ['spending', 'pricing'].includes(state.phase) ? p.spent : null;
         if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
         if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
       }
@@ -939,7 +1035,7 @@
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span><span class="score">${fmt(p.score)}</span>`}
+        ${state.phase === 'lobby' ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span><span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -964,12 +1060,12 @@
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
       ${state.me.isGM
-        ? `${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
+        ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1] }));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring }));
     wireStylePicker();
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
@@ -985,8 +1081,12 @@
   function resultBanner() {
     const r = state.lastResult;
     if (!r) return '';
+    if (r.kind === 'priced') {
+      const chips = r.spent.map((x) => `${esc(x.name)} ${x.value}`).join(' · ');
+      return `<div class="banner warn">This question is worth ${fmt(r.value)} points<small>${chips}</small></div>`;
+    }
     if (r.kind === 'void') {
-      return `<div class="banner warn">The game master voided that buzz<small>No points, chips or strikes changed.</small></div>`;
+      return `<div class="banner warn">The game master voided that buzz<small>Nobody's points or strikes changed.</small></div>`;
     }
     if (r.kind === 'miss') {
       const what = r.style === 'circle' ? `Nobody's circle scored ${state.minCircleScore}% or more` : `Nobody was within ${secs(state.maxOffMs)} of half a second`;
@@ -996,7 +1096,7 @@
       return `<div class="banner bad">${esc(r.name)} was wrong: −${r.penalty} points<small>Votes: ${r.yes} correct, ${r.no} wrong</small></div>`;
     }
     const chips = r.spent.map((s) => `${esc(s.name)} ${s.value}`).join(' · ');
-    return `<div class="banner good">${esc(r.name)} earns ${fmt(r.points)} points<small>${chips || 'No chips spent'}</small></div>`;
+    return `<div class="banner good">${esc(r.name)} earns ${fmt(r.points)} points<small>${chips || (state.scoring === 'before' ? 'The value set before the buzzer opened' : 'No chips spent')}</small></div>`;
   }
 
   function badSportBanners() {
@@ -1016,6 +1116,7 @@
     if (!state.me.isGM) return '';
     if (state.phase === 'armed') return '<button class="link" id="void">Close the buzzer (opened too early)</button>';
     if (['voting', 'tiebreak', 'spending'].includes(state.phase)) return '<button class="secondary" id="void">Void this buzz (asked too early?)</button>';
+    if (state.phase === 'pricing') return '<button class="link" id="void">Cancel (nobody\'s chip is used)</button>';
     return '';
   }
 
@@ -1024,7 +1125,32 @@
     const who = `<span class="who">${esc(state.buzzerName)}</span>`;
     let stage = '';
 
-    if (phase === 'ready') {
+    if (phase === 'ready' && state.scoring === 'before' && state.questionValue === null) {
+      // "Before" scoring: a new question starts with everyone setting its value.
+      const gm = state.host;
+      stage = me.isGM
+        ? `${resultBanner()}<button class="buzzer primed flash wordy" id="price">SET<br>VALUE<small>for this question</small></button>
+           <p class="sub">Read the question out loud, then tap. Every player spends a chip, and the question is worth the average.</p>`
+        : `${resultBanner()}<button class="buzzer off" disabled>Listen…</button>
+           <p class="sub">👑 ${esc(gm?.name ?? 'The game master')} is reading the question. Then you'll pick what it's worth.</p>`;
+    } else if (phase === 'ready' && state.scoring === 'before') {
+      const gm = state.host;
+      const sameQuestion = ['wrong', 'miss'].includes(state.lastResult?.kind);
+      stage = me.isGM
+        ? `${resultBanner()}<button class="buzzer primed flash" id="next">OPEN<small>the buzzer</small></button>${worthLine()}
+           <p class="sub">${sameQuestion ? 'Nobody got it yet. Reopen for the same question, or ' : 'Tap when everyone is ready. Or '}<button class="link" id="price">start a new question</button>.</p>`
+        : `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>${worthLine()}
+           <p class="sub">The buzzer opens when 👑 ${esc(gm?.name ?? 'the game master')} taps.</p>`;
+    } else if (phase === 'pricing') {
+      const waiting = state.players.filter((p) => p.connected && !p.spent && p.chipsLeft).length;
+      if (me.isGM) {
+        stage = `<p class="big">Setting the value…</p><p class="sub">Every player is choosing a chip. Waiting on ${plural(waiting, 'more player')}…</p>`;
+      } else if (me.mySpend === undefined && me.chips.length) {
+        stage = `<p class="big">What's this question worth?</p><p class="sub">Spend one chip. The question is worth the average of everyone's chips.</p>${chipGrid()}`;
+      } else {
+        stage = `<p class="big">${me.mySpend ? `You spent a ${me.mySpend}` : 'No chips left'}</p><p class="sub">Waiting on ${plural(waiting, 'more player')}…</p>`;
+      }
+    } else if (phase === 'ready') {
       const gm = state.host;
       const sameQuestion = ['wrong', 'miss'].includes(state.lastResult?.kind);
       stage = me.isGM
@@ -1092,11 +1218,7 @@
       } else if (me.isBuzzer) {
         stage = `<p class="big">You got it right!</p><p class="sub">Everyone else is choosing a chip. You earn the average.</p>`;
       } else if (me.mySpend === undefined) {
-        stage = `<p class="big">${who} got it right!</p><p class="sub">Spend one chip. ${esc(state.buzzerName)} earns the average of all chips spent.</p>
-          <div class="chipgrid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => {
-            const has = me.chips.includes(v);
-            return `<button class="chip ${has ? '' : 'used'}" data-chip="${v}" ${has ? '' : 'disabled'}>${v}</button>`;
-          }).join('')}</div>`;
+        stage = `<p class="big">${who} got it right!</p><p class="sub">Spend one chip. ${esc(state.buzzerName)} earns the average of all chips spent.</p>${chipGrid()}`;
       } else {
         stage = `<p class="big">You spent a ${me.mySpend}</p><p class="sub">Waiting on ${plural(waiting, 'more player')}…</p>`;
       }
@@ -1106,7 +1228,7 @@
 
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? '👑 Game master' : plural(me.chips.length, 'chip') + ' left'}</span></div>
-      <section class="stage">${badSportBanners()}${stage}${voidButton()}</section>
+      <section class="stage">${badSportBanners()}${stage}${['armed', 'reveal', 'voting', 'tiebreak'].includes(phase) ? worthLine() : ''}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
 
@@ -1119,6 +1241,7 @@
     app.querySelectorAll('[data-vote]').forEach((b) => (b.onclick = () => socket.emit('vote', { correct: b.dataset.vote === '1' })));
     app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
     document.getElementById('next')?.addEventListener('click', () => socket.emit('next'));
+    document.getElementById('price')?.addEventListener('click', () => socket.emit('price'));
     document.getElementById('continue')?.addEventListener('click', () => socket.emit('continue'));
     document.getElementById('classic-buzz')?.addEventListener('pointerdown', (e) => { e.preventDefault(); socket.emit('buzz', {}); }, { once: true });
     setUpCirclePad();

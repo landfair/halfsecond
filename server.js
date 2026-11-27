@@ -72,7 +72,7 @@ function createRoom() {
     players: [], // in join order; players[0] is the first to join
     gm: null, // token of the game master
     tiebreaker: null, // token of the player who settles a tied vote
-    phase: 'lobby', // lobby | ready | armed | reveal | voting | tiebreak | spending | roundover | over
+    phase: 'lobby', // lobby | ready | pricing | armed | reveal | voting | tiebreak | spending | roundover | over
     round: 1, // 1 to ROUNDS; each round ends when someone spends their last chip
     style: 'half', // how players buzz in this round: classic | half | circle (the game master picks)
     reveal: null, // the math behind the latest buzz
@@ -87,6 +87,11 @@ function createRoom() {
     timer: null,
     cleanupTimer: null,
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
+    // How questions get their point value (the game master picks in the lobby):
+    //   after:  once an answer is judged correct, everyone else spends a chip; the answerer earns the average
+    //   before: before the buzzer opens, every player spends a chip; the question is worth the average
+    scoring: 'after',
+    questionValue: null, // "before" scoring: what the current question is worth, once everyone has spent
     theme: 'fun', // fun | ewp (the NYU Expository Writing Program look, unlocked with the Konami code)
   };
   rooms.set(room.code, room);
@@ -224,7 +229,29 @@ function markWrong(room) {
   endQuestion(room);
 }
 
+/** A round ends as soon as anyone has spent their last chip; after the last round, the game is over. */
+function endQuestionOrRound(room) {
+  if (contestants(room).some((p) => p.chips.size === 0)) {
+    clearBuzz(room);
+    room.questionValue = null;
+    room.phase = room.round < ROUNDS ? 'roundover' : 'over';
+  } else {
+    endQuestion(room);
+  }
+}
+
 function markCorrect(room, { byMajority = false } = {}) {
+  if (room.scoring === 'before') {
+    // The question's value was set before the buzzer opened: pay it out now.
+    const value = room.questionValue ?? 0;
+    const winner = find(room, room.buzzer);
+    if (winner) winner.score = round1(winner.score + value);
+    room.lastResult = { kind: 'correct', name: nameOf(room, room.buzzer), points: value, spent: [] };
+    room.questionValue = null;
+    if (byMajority) flagBadSports(room);
+    endQuestionOrRound(room);
+    return;
+  }
   room.majorityCorrect = byMajority; // strikes are counted once the chips are in, so a void can cancel them
   room.phase = 'spending';
   room.spends = {};
@@ -264,14 +291,22 @@ function checkSpends(room) {
   room.lastResult = { kind: 'correct', name: nameOf(room, room.buzzer), points: round1(avg), spent };
   if (room.majorityCorrect) flagBadSports(room);
 
-  // The game ends as soon as anyone has spent their last chip.
-  // A round ends as soon as anyone has spent their last chip; after the last round, the game is over.
-  if (contestants(room).some((p) => p.chips.size === 0)) {
-    clearBuzz(room);
-    room.phase = room.round < ROUNDS ? 'roundover' : 'over';
-  } else {
-    endQuestion(room);
-  }
+  endQuestionOrRound(room);
+}
+
+/** "Before" scoring: once every player has spent a chip on the question, it's worth the average. */
+function checkPricing(room) {
+  if (room.phase !== 'pricing') return;
+  const pricers = contestants(room).filter((p) => p.connected && p.chips.size);
+  if (!pricers.every((p) => p.token in room.spends)) return;
+  const spent = Object.entries(room.spends).map(([token, value]) => {
+    find(room, token)?.chips.delete(value);
+    return { name: nameOf(room, token), value };
+  });
+  room.questionValue = spent.length ? round1(spent.reduce((s, x) => s + x.value, 0) / spent.length) : 0;
+  room.lastResult = { kind: 'priced', value: room.questionValue, spent };
+  room.spends = {};
+  room.phase = 'ready';
 }
 
 function resetGame(room) {
@@ -283,7 +318,7 @@ function resetGame(room) {
     p.badVotes = 0;
   }
   clearBuzz(room);
-  Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], lastResult: null, notes: [] });
+  Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, lastResult: null, notes: [] });
 }
 
 // ---------- what each phone sees ----------
@@ -326,6 +361,8 @@ function viewFor(room, token) {
     maxOffMs: MAX_OFF_MS,
     round: room.round,
     rounds: ROUNDS,
+    scoring: room.scoring,
+    questionValue: room.questionValue,
     style: room.style,
     minCircleScore: MIN_CIRCLE_SCORE,
     reveal: room.phase === 'reveal' ? room.reveal : null,
@@ -466,13 +503,15 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('start', ({ style } = {}) => {
+  socket.on('start', ({ style, scoring } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (contestants(room).filter((p) => p.connected).length < 2) return; // the host doesn't count
     room.players = room.players.filter((p) => p.connected);
     room.round = 1;
     room.style = pickStyle(style, 1);
+    room.scoring = scoring === 'before' ? 'before' : 'after';
+    room.questionValue = null;
     room.lastResult = null;
     endQuestion(room); // the game master opens the buzzer once the first question is read
     broadcast(room);
@@ -495,7 +534,22 @@ io.on('connection', (socket) => {
     for (const p of room.players) p.chips = new Set(CHIP_VALUES);
     room.lastResult = null;
     room.notes = [];
+    room.questionValue = null;
     endQuestion(room);
+    broadcast(room);
+  });
+
+  // "Before" scoring: the game master starts a new question by having everyone set its value.
+  socket.on('price', () => {
+    const { room, player } = ctx();
+    if (!room || room.gm !== player.token || room.phase !== 'ready' || room.scoring !== 'before') return;
+    if (contestants(room).every((p) => !p.chips.size)) { endQuestionOrRound(room); return broadcast(room); }
+    clearBuzz(room);
+    room.questionValue = null; // a new question (an unanswered one's chips stay spent)
+    room.lastResult = null;
+    room.notes = [];
+    room.phase = 'pricing';
+    checkPricing(room);
     broadcast(room);
   });
 
@@ -503,6 +557,7 @@ io.on('connection', (socket) => {
   socket.on('next', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'ready') return;
+    if (room.scoring === 'before' && room.questionValue === null) return; // set the value first
     clearBuzz(room);
     room.lastResult = null;
     room.notes = [];
@@ -515,7 +570,8 @@ io.on('connection', (socket) => {
   socket.on('void', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token) return;
-    if (!['armed', 'reveal', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
+    if (!['pricing', 'armed', 'reveal', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
+    if (room.phase === 'pricing') room.spends = {}; // nobody's chip is used up
     room.lastResult = { kind: 'void' };
     room.notes = [];
     endQuestion(room);
@@ -574,12 +630,15 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // A chip goes in after a correct answer ("after" scoring), or to set a question's value ("before").
   socket.on('spend', ({ value } = {}) => {
     const { room, player } = ctx();
-    if (!room || room.phase !== 'spending' || player.token === room.buzzer || player.token === room.gm) return;
+    if (!room || !['spending', 'pricing'].includes(room.phase) || player.token === room.gm) return;
+    if (room.phase === 'spending' && player.token === room.buzzer) return;
     if (player.token in room.spends || !player.chips.has(value)) return;
     room.spends[player.token] = value;
     checkSpends(room);
+    checkPricing(room);
     broadcast(room);
   });
 
@@ -632,6 +691,7 @@ function afterDeparture(room) {
   checkBuzz(room);
   checkVotes(room);
   checkSpends(room);
+  checkPricing(room);
   broadcast(room);
 }
 

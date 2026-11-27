@@ -356,6 +356,71 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   console.log('Big screen works.');
   [screen, screen2, K, L, M].forEach((p) => (p.s ?? p).close());
 
+  // "Value before" scoring: everyone prices the question before the buzzer opens.
+  const [N, O, Q2, R2] = ['Nia', 'Oz', 'Quy', 'Rex'].map((n) => Object.assign(player(n), { autoNext: false })); // Nia hosts
+  const code5 = (await N.call('create', { name: 'Nia' })).code;
+  for (const p of [O, Q2, R2]) assert.ok((await p.call('join', { code: code5, name: p.name })).ok);
+  await N.until((s) => s.players.length === 3);
+  N.s.emit('start', { style: 'classic', scoring: 'before' });
+  st = await O.until(phase('ready'));
+  assert.equal(st.scoring, 'before');
+  N.s.emit('next'); // can't open before the question has a value
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(O.state.phase, 'ready');
+  // Pricing can be cancelled without using anyone's chip.
+  N.s.emit('price');
+  await O.until(phase('pricing'));
+  O.s.emit('spend', { value: 10 });
+  await new Promise((r) => setTimeout(r, 50));
+  N.s.emit('void');
+  st = await O.until(phase('ready'));
+  assert.equal(st.me.chips.length, 10, 'a cancelled pricing uses no chips');
+  // Price it for real: 2, 4, 6 -> worth 4.
+  N.s.emit('price');
+  await O.until(phase('pricing'));
+  N.s.emit('spend', { value: 5 }); // the game master has no chips to spend
+  O.s.emit('spend', { value: 2 }); Q2.s.emit('spend', { value: 4 }); R2.s.emit('spend', { value: 6 });
+  st = await O.until((s) => s.phase === 'ready' && s.questionValue !== null);
+  assert.equal(st.questionValue, 4);
+  assert.equal(st.lastResult.kind, 'priced');
+  assert.ok(st.players.every((p) => p.chipsLeft === 9), 'everyone spent one chip');
+  // Oz buzzes and is wrong: -3, the question keeps its value.
+  N.s.emit('next');
+  await O.until(phase('armed'));
+  O.s.emit('buzz', {});
+  await N.until(phase('voting'));
+  Q2.s.emit('vote', { correct: false }); R2.s.emit('vote', { correct: false });
+  st = await N.until((s) => s.phase === 'ready' && s.lastResult?.kind === 'wrong');
+  assert.equal(st.questionValue, 4, 'a wrong answer keeps the value');
+  assert.equal(score(st, 'Oz'), -3);
+  // Reopen the same question: Quy gets it right and earns its value at once.
+  N.s.emit('next');
+  await O.until(phase('armed'));
+  Q2.s.emit('buzz', {});
+  await N.until(phase('voting'));
+  O.s.emit('vote', { correct: true }); R2.s.emit('vote', { correct: true });
+  st = await N.until((s) => s.phase === 'ready' && s.lastResult?.kind === 'correct');
+  assert.equal(score(st, 'Quy'), 4);
+  assert.equal(st.questionValue, null, 'the next question needs a new value');
+  assert.ok(st.players.every((p) => p.chipsLeft === 9), 'no chips spent after a right answer');
+  // Everyone spends a chip per question, so after 9 more questions the round is over.
+  for (let q = 0; q < 9; q++) {
+    N.s.emit('price');
+    await O.until(phase('pricing'));
+    for (const p of [O, Q2, R2]) p.s.emit('spend', { value: p.state.me.chips[0] });
+    await O.until((s) => s.phase === 'ready' && s.questionValue !== null);
+    N.s.emit('next');
+    await O.until(phase('armed'));
+    R2.s.emit('buzz', {});
+    await N.until(phase('voting'));
+    O.s.emit('vote', { correct: true }); Q2.s.emit('vote', { correct: true });
+    st = await N.until((s) => (s.phase === 'ready' && s.lastResult?.kind === 'correct') || s.phase === 'roundover');
+  }
+  assert.equal(st.phase, 'roundover', 'everyone ran out together');
+  assert.ok(st.players.every((p) => p.chipsLeft === 0));
+  console.log('Value-before scoring works.');
+  [N, O, Q2, R2].forEach((p) => p.s.close());
+
   console.log('All checks passed.');
   srv.kill();
 })().catch((e) => { console.error(e); srv.kill(); process.exit(1); });
