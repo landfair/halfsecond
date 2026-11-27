@@ -409,8 +409,7 @@
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
         <label>Draw yourself (required)</label>
         <canvas id="pad" class="pad" width="240" height="240" aria-label="Drawing pad for your profile picture"></canvas>
-        <div class="inks">${inks.map((c, i) => `<button type="button" class="ink ${i === inkIndex ? 'on' : ''}" data-ink="${i}" style="background:${c}" aria-label="Ink ${i + 1}"></button>`).join('')}
-          <span>Two inks. No erasing!</span></div>
+        <div class="inks">${inks.map((c, i) => `<button type="button" class="ink ${i === inkIndex ? 'on' : ''}" data-ink="${i}" style="background:${c}" aria-label="Ink ${i + 1}"></button>`).join('')}</div>
         <label for="code-input">Game code</label>
         <input id="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD">
         <button type="submit">Join game</button>
