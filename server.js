@@ -20,7 +20,7 @@ const MAX_TAP_MS = 5000;
 const CIRCLE_WINDOW_MS = Number(process.env.CIRCLE_WINDOW_MS ?? 5000); // after the first circle, others get this long
 const MIN_CIRCLE_SCORE = Number(process.env.MIN_CIRCLE_SCORE ?? 70); // below this a circle doesn't count
 // After every buzz, everyone sees the math behind who got in, before judging starts.
-const REVEAL_MS = Number(process.env.REVEAL_MS ?? 6000); // round 2 gets 1.5× this
+const REVEAL_MS = Number(process.env.REVEAL_MS ?? 6000);
 // Bad sport: voting Wrong when the majority votes Correct.
 const BAD_SPORT_WARNING_AT = 3;
 const BAD_SPORT_PENALTY_AT = 5; // lose half your points, then the count starts over
@@ -175,7 +175,7 @@ function resolveBuzz(room) {
   room.timer = setTimeout(() => {
     finishReveal(room);
     broadcast(room);
-  }, room.round === 1 ? REVEAL_MS : REVEAL_MS * 1.5); // circle math takes longer to read
+  }, REVEAL_MS);
 }
 
 /** After the math: the winner answers, or if nobody counted, the buzzer reopens for the same question. */
@@ -365,6 +365,7 @@ io.on('connection', (socket) => {
   socket.on('create', ({ name, token, avatar } = {}, ack) => {
     name = cleanName(name);
     if (!name) return ack?.({ ok: false, error: 'Enter your name.' });
+    if (!cleanAvatar(avatar)) return ack?.({ ok: false, error: 'Draw your profile picture first.' }); // required, Drawful-style
     if (!token) return ack?.({ ok: false, error: 'Missing player token.' });
     const room = createRoom();
     const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
@@ -395,6 +396,7 @@ io.on('connection', (socket) => {
     }
 
     if (!name) return ack?.({ ok: false, error: 'Enter your name.' });
+    if (!cleanAvatar(avatar)) return ack?.({ ok: false, error: 'Draw your profile picture first.' }); // required, Drawful-style
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {

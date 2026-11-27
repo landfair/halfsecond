@@ -6,6 +6,7 @@ const assert = require('assert');
 const { io } = require('socket.io-client');
 
 const PORT = 3999;
+const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
   env: { ...process.env, PORT, REOPEN_MIN_MS: 30, REOPEN_MAX_MS: 50, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40 },
@@ -22,7 +23,7 @@ function player(name) {
     if (p.autoNext && st.phase === 'ready' && st.me.isGM) s.emit('next');
   });
   p.until = (pred) => (p.state && pred(p.state) ? Promise.resolve(p.state) : new Promise((res) => p.waiters.push({ pred, res })));
-  p.call = (ev, data) => new Promise((res) => s.emit(ev, { ...data, token: p.token }, res));
+  p.call = (ev, data) => new Promise((res) => s.emit(ev, { avatar: DOT, ...data, token: p.token }, res)); // everyone draws
   return p;
 }
 setTimeout(() => { console.error('Timed out: a step never happened.'); srv.kill(); process.exit(1); }, 60000).unref();
@@ -33,18 +34,19 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await new Promise((r) => srv.stdout.once('data', r));
   const H = player('Hal'), A = player('Ann'), B = player('Bo'), C = player('Cy'); // Hal hosts
 
-  const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const { code } = await H.call('create', { name: 'Hal' });
   assert.match(code, /^[A-Z]{4}$/);
   assert.ok((await A.call('join', { code, name: 'Ann', avatar: DOT })).ok);
   assert.equal((await B.call('join', { code, name: 'ann' })).ok, false, 'duplicate name rejected');
   const gotAvatars = new Promise((r) => C.s.on('avatars', (m) => Object.keys(m).length === 4 && r(m)));
-  assert.ok((await B.call('join', { code, name: 'Bo', avatar: 'javascript:alert(1)' })).ok);
+  assert.equal((await B.call('join', { code, name: 'Bo', avatar: null })).ok, false, 'a drawing is required');
+  assert.equal((await B.call('join', { code, name: 'Bo', avatar: 'javascript:alert(1)' })).ok, false, 'anything but a PNG drawing is refused');
+  assert.ok((await B.call('join', { code, name: 'Bo' })).ok);
   assert.ok((await C.call('join', { code: code.toLowerCase(), name: 'Cy' })).ok);
   await H.until((st) => st.players.length === 3);
   const avatars = await gotAvatars;
   assert.equal(avatars.Ann, DOT, 'drawings are shared');
-  assert.equal(avatars.Bo, null, 'anything but a PNG drawing is dropped');
+  assert.equal(avatars.Bo, DOT);
   assert.ok(H.state.me.isGM && !A.state.me.isGM, 'whoever creates the room is the game master');
   assert.equal(H.state.host.name, 'Hal');
   assert.ok(!H.state.players.some((p) => p.name === 'Hal'), "the game master isn't a player");
@@ -117,7 +119,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   H.s.close();
   const H2 = player('Hal'); H2.token = H.token;
   await new Promise((r) => setTimeout(r, 100));
-  assert.ok((await H2.call('join', { code })).ok);
+  assert.ok((await H2.call('join', { code, avatar: undefined })).ok, 'rejoining needs no new drawing');
   assert.ok((await H2.until((s) => s.code === code)).me.isGM, 'GM survives a quick refresh');
   C.s.close();
   const C2 = player('Cy'); C2.token = C.token;

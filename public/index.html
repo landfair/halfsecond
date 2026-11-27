@@ -100,10 +100,9 @@
   .math li.win { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .math li.out { opacity: .6; }
   .math .who { font-weight: 700; }
-  .math .eq { color: var(--muted); font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
-  .math .eq b { color: var(--text); }
-  .math .verdict { font-size: 13px; font-weight: 700; }
-  .math .win .verdict { color: var(--accent); }
+  .math .who { flex: 1; }
+  .math .result { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .math .win .result { color: var(--accent); }
   .round-tag { color: var(--accent); font-weight: 700; }
   [hidden] { display: none !important; }
 </style>
@@ -175,7 +174,6 @@
   }
 
   // ---------- round 2: draw a circle ----------
-  const pct = (x) => `${Math.round(Number(x) * 1000) / 10}%`;
   const num = (x) => Math.round(Number(x) * 1000) / 10; // pad units, with the pad 100 wide
 
   /** A drawn stroke, with the circle it was measured against (dashed) and its center. */
@@ -234,41 +232,21 @@
     };
   }
 
-  /** The beat after every buzz: everyone sees why the winner got in. */
+  /** The beat after every buzz: everyone sees how each attempt scored. */
   function revealStage() {
     const rv = state.reveal;
-    const max = state.maxOffMs;
-    let head, items;
-    if (rv.round === 1) {
-      head = `<p class="sub">Time between your two taps, minus half a second. Closest to zero wins. More than ${max} ms off doesn't count.</p>`;
-      items = rv.entries.map((e) => {
-        const win = e.name === rv.winnerName;
-        const diff = e.ms - state.targetMs;
-        const verdict = win ? '🏆 closest' : e.counts ? '✓ counts' : `✗ over ${max} ms`;
-        return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${avatar(e.name)}<div>
-          <div class="who">${esc(e.name)}</div>
-          <div class="eq">${secs(e.ms)} − 0.500 s = <b>${diff >= 0 ? '+' : '−'}${Math.abs(diff)} ms</b></div>
-          <div class="verdict">${verdict}</div></div></li>`;
-      });
-    } else {
-      head = `<p class="sub">Score = roundness × ends meet × goes around. Measured with the pad 100 wide. Highest wins; under ${state.minCircleScore}% doesn't count.</p>`;
-      items = rv.entries.map((e) => {
-        const win = e.name === rv.winnerName;
-        const verdict = win ? '🏆 roundest' : e.tooSmall ? '✗ too small' : e.counts ? '✓ counts' : `✗ under ${state.minCircleScore}%`;
-        return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${circleSvg(e)}<div>
-          <div class="who">${esc(e.name)}: ${e.score}%</div>
-          <div class="eq">Roundness: 1 − (widest ${num(e.rMax)} − narrowest ${num(e.rMin)}) ÷ average ${num(e.r)} = <b>${pct(e.roundness)}</b></div>
-          <div class="eq">Ends meet: gap is ${pct(e.gapShare)} of the way around → <b>${pct(e.endsMeet)}</b></div>
-          <div class="eq">Goes around: ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} → <b>${pct(e.goesAround)}</b></div>
-          <div class="eq">${pct(e.roundness)} × ${pct(e.endsMeet)} × ${pct(e.goesAround)} = <b>${e.score}%</b></div>
-          <div class="verdict">${verdict}</div></div></li>`;
-      });
-    }
+    const items = rv.entries.map((e) => {
+      const win = e.name === rv.winnerName;
+      const result = rv.round === 1 ? `${secs(e.ms)} · ${e.off} ms off` : `${e.score}%`;
+      const mark = win ? '🏆' : e.counts ? '✓' : '✗';
+      return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${rv.round === 1 ? avatar(e.name) : circleSvg({ points: e.points }, 64)}
+        <span class="who">${esc(e.name)}</span><span class="result">${result} ${mark}</span></li>`;
+    });
     const foot = rv.winnerName
       ? `<p class="sub"><b>${esc(rv.winnerName)}</b> answers. Judging starts in a moment…</p>`
       : `<p class="sub">Nobody counted. The buzzer reopens in a moment…</p>`;
     const skip = state.me.isGM ? `<button class="secondary" id="continue">${rv.winnerName ? 'Skip to judging' : 'Skip'}</button>` : '';
-    return `<p class="big">The math</p>${head}<ul class="math">${items.join('')}</ul>${foot}${skip}`;
+    return `<ul class="math">${items.join('')}</ul>${foot}${skip}`;
   }
 
   // ---------- drawn profile pictures ----------
@@ -363,6 +341,13 @@
     (screens[state.phase] || renderGame)();
   }
 
+  // Show a problem without redrawing the form, so nothing typed or drawn is lost.
+  function showHomeError(text) {
+    homeError = text;
+    const el = document.querySelector('.error');
+    if (el) el.textContent = text;
+  }
+
   function renderHome() {
     const name = store.getItem('name') || '';
     const params = new URLSearchParams(location.search);
@@ -373,7 +358,7 @@
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
-        <label>Draw yourself</label>
+        <label>Draw yourself (required)</label>
         <canvas id="pad" class="pad" width="240" height="240" aria-label="Drawing pad for your profile picture"></canvas>
         <div class="inks">${inks.map((c, i) => `<button type="button" class="ink ${i === inkIndex ? 'on' : ''}" data-ink="${i}" style="background:${c}" aria-label="Ink ${i + 1}"></button>`).join('')}
           <span>Two inks. No erasing!</span></div>
@@ -390,11 +375,13 @@
     setUpPad();
     document.getElementById('join-form').onsubmit = (e) => {
       e.preventDefault();
-      if (!codeEl.value.trim()) { homeError = 'Enter a game code, or start a new game.'; return render(); }
+      if (!codeEl.value.trim()) return showHomeError('Enter a game code, or start a new game.');
+      if (!store.getItem('avatar')) return showHomeError('Draw your profile picture first.');
       enterRoom('join', { name: nameEl.value, code: codeEl.value });
     };
     document.getElementById('create-btn').onclick = () => {
-      if (!nameEl.value.trim()) { homeError = 'Enter your name first.'; return render(); }
+      if (!nameEl.value.trim()) return showHomeError('Enter your name first.');
+      if (!store.getItem('avatar')) return showHomeError('Draw your profile picture first.');
       enterRoom('create', { name: nameEl.value });
     };
   }
