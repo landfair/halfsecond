@@ -518,7 +518,7 @@
       </div>
       ${state.me.isGM
         ? `${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-           <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, tap Next question, and void any buzz that came too early."}</p>`
+           <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
@@ -540,7 +540,7 @@
     }
     if (r.kind === 'miss') {
       const what = r.style === 'circle' ? `Nobody's circle scored ${state.minCircleScore}% or more` : `Nobody was within ${secs(state.maxOffMs)} of half a second`;
-      return `<div class="banner bad">${what}<small>Nobody answers. Get ready to try again.</small></div>${tapResults(r.taps)}`;
+      return `<div class="banner bad">${what}<small>Nobody answers this time.</small></div>${tapResults(r.taps)}`;
     }
     if (r.kind === 'wrong') {
       return `<div class="banner bad">${esc(r.name)} was wrong: −${r.penalty} points<small>Votes: ${r.yes} correct, ${r.no} wrong</small></div>`;
@@ -564,7 +564,7 @@
   /** Game master only: cancel a buzz that came too early, or anything else that went wrong. */
   function voidButton() {
     if (!state.me.isGM) return '';
-    if (['waiting', 'armed'].includes(state.phase)) return '<button class="link" id="void">Close the buzzer (no question yet)</button>';
+    if (state.phase === 'armed') return '<button class="link" id="void">Close the buzzer (opened too early)</button>';
     if (['voting', 'tiebreak', 'spending'].includes(state.phase)) return '<button class="secondary" id="void">Void this buzz (asked too early?)</button>';
     return '';
   }
@@ -576,13 +576,12 @@
 
     if (phase === 'ready') {
       const gm = state.host;
+      const sameQuestion = ['wrong', 'miss'].includes(state.lastResult?.kind);
       stage = me.isGM
-        ? `${resultBanner()}<button class="buzzer primed" id="next">NEXT<small>question</small></button>
-           <p class="sub">Read the question out loud, then tap. The buzzer opens 3–5 seconds later.</p>`
-        : `${resultBanner()}<button class="buzzer off" disabled>Next question…</button>
-           <p class="sub">👑 ${esc(gm?.name ?? 'The game master')} opens the buzzer once the question is read.</p>`;
-    } else if (phase === 'waiting') {
-      stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
+        ? `${resultBanner()}<button class="buzzer primed" id="next">OPEN<small>the buzzer</small></button>
+           <p class="sub">${sameQuestion ? 'Nobody got it yet. Reopen for the same question, or read a new one. ' : ''}Tap <b>the instant you finish reading the question</b>.</p>`
+        : `${resultBanner()}<button class="buzzer off" disabled>Listen…</button>
+           <p class="sub">The buzzer opens the moment 👑 ${esc(gm?.name ?? 'the game master')} finishes the question.</p>`;
     } else if (phase === 'armed' && me.isGM) {
       const players = state.players.filter((p) => p.connected);
       const what = { classic: 'waiting to buzz', half: 'done', circle: 'circles in' }[state.style];
@@ -674,8 +673,8 @@
     document.getElementById('classic-buzz')?.addEventListener('pointerdown', (e) => { e.preventDefault(); socket.emit('buzz', {}); }, { once: true });
     setUpCirclePad();
     document.getElementById('void')?.addEventListener('click', () => {
-      const early = ['waiting', 'armed'].includes(state.phase);
-      if (confirm(early ? 'Close the buzzer until you tap Next question?' : 'Void this buzz? Nobody gains or loses anything.')) socket.emit('void');
+      const early = state.phase === 'armed';
+      if (confirm(early ? 'Close the buzzer until you open it again?' : 'Void this buzz? Nobody gains or loses anything.')) socket.emit('void');
     });
     app.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => socket.emit('spend', { value: Number(b.dataset.chip) })));
   }

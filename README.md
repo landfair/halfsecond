@@ -14,18 +14,18 @@ If the game master doesn't change the picks, round 1 is Half second, round 2 is 
 
 
 1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑. The game master hosts and doesn't play: they read the questions, start games and rematches, open the buzzer for each question and void bad buzzes. They don't buzz, vote, spend chips or appear on the scoreboard. Everyone else joins with the code and a name. Before joining, everyone (the game master too) must draw their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. The ink is a thick, slightly grainy crayon, translucent so it gets darker where strokes cross. The game master starts the game once at least 2 players (not counting the game master) are in.
-2. **Next question.** The game master reads a question out loud, then taps *Next question*. After a random 3–5 seconds (the same for everyone), the buzzer appears on every phone at once.
-3. **Buzz in.** In *Classic*, the first buzz to reach the server wins outright and judging starts right away. In *Half second*: each player gets one press, trying to hold the button for exactly 0.5 s. Once everyone has let go, or 3 seconds after the first player lets go, the hold closest to 0.5 s wins. An exact tie goes to whoever finished first. A hold more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens for the same question. Players who don't press are simply out for that question, with no penalty. Each phone times its own press, so Wi-Fi lag doesn't count against you. On a laptop, the spacebar works as the button.
+2. **Open the buzzer.** The game master reads a question out loud and taps *Open* the instant they finish the last word. The buzzer appears on every phone right away. It never opens by itself.
+3. **Buzz in.** In *Classic*, the first buzz to reach the server wins outright and judging starts right away. In *Half second*: each player gets one press, trying to hold the button for exactly 0.5 s. Once everyone has let go, or 3 seconds after the first player lets go, the hold closest to 0.5 s wins. An exact tie goes to whoever finished first. A hold more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers, and the game master can reopen the buzzer for the same question. Players who don't press are simply out for that question, with no penalty. Each phone times its own press, so Wi-Fi lag doesn't count against you. On a laptop, the spacebar works as the button.
    - **In *Circle*** you draw one circle instead. The server scores it as *roundness × ends meet × goes around*: roundness is 1 − (widest − narrowest radius) ÷ average radius, ends meet is 1 minus the gap between your start and end as a share of the circumference, and goes around is how much of a full turn the stroke covers. Others get 5 seconds after the first circle comes in. The highest score wins, and under 25% doesn't count.
    - **Results:** before anyone answers, everyone sees each player's result for 6 seconds (their time, or their drawing and score) and who got in. The game master can skip ahead. Then the winner answers out loud.
 4. **Judge.** Every other player votes *Correct* or *Wrong*:
-   - **Majority wrong:** the answerer loses 3 points, and the buzzer reopens for the same question.
+   - **Majority wrong:** the answerer loses 3 points. The game master can reopen the buzzer for the same question, or move on.
    - **Tie:** a random player who didn't buzz in decides.
    - **Majority correct:** go to step 5.
 5. **Spend.** Each player starts with one chip of each value from 1 to 10. When an answer is judged correct, every other player spends one unused chip, and the answerer earns the average of the chips spent.
    - **Bad sport:** voting Wrong when the majority votes Correct counts as a strike. At 3 strikes you get a warning, and everyone sees a ⚠️ next to your name. At 5 you lose half your points, and the count starts over. A tie broken by a random player doesn't count, and this can only happen with 4 or more players.
-   After the chips are in, the question is over, and the buzzer stays closed until the game master taps *Next question*.
-6. **Void.** If someone buzzes before a question was asked, or anything else goes wrong, the game master can tap *Void this buzz* at any point before the chips are in. Nobody's points, chips or bad-sport strikes change, and the buzzer stays closed until *Next question*.
+   After the chips are in, the question is over, and the buzzer stays closed until the game master opens it for the next one.
+6. **Void.** If someone buzzes before a question was asked, or anything else goes wrong, the game master can tap *Void this buzz* at any point before the chips are in. Nobody's points, chips or bad-sport strikes change, and the buzzer stays closed until the game master opens it again.
 7. **Next round.** A round ends as soon as any player has spent their last chip. Everyone gets a fresh set of chips, scores carry over, and the game master picks the next round's buzz style and starts it.
 8. **Game over** when a player spends their last chip in round 3. The game master can then start a rematch with the same players.
 
@@ -78,6 +78,5 @@ Cloud Run scales to zero when nobody is playing, so the first visit after a quie
 | `CIRCLE_WINDOW_MS` | `5000` | Circle style: how long others have to draw after the first circle |
 | `MIN_CIRCLE_SCORE` | `25` | Circle style: the lowest circle score that counts |
 | `REVEAL_MS` | `6000` | How long everyone's results are shown before judging |
-| `REOPEN_MIN_MS` / `REOPEN_MAX_MS` | `3000` / `5000` | Random delay before the buzzer reopens |
 | `RECONNECT_GRACE_MS` | `30000` | How long a dropped player keeps their seat |
 | `ALLOWED_ORIGINS` | both sites' `.web.app` and `.firebaseapp.com` addresses | Comma-separated origins allowed to connect from another host |

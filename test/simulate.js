@@ -9,7 +9,7 @@ const PORT = 3999;
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, REOPEN_MIN_MS: 30, REOPEN_MAX_MS: 50, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40 },
+  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40 },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -64,7 +64,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await Promise.all([A, B, C].map((p) => p.until(phase('armed'))));
   H.s.emit('buzz', { ms: 500 }); // the game master can't buzz
   A.s.emit('buzz', { ms: 900 }); B.s.emit('buzz', { ms: 100 }); C.s.emit('buzz', { ms: 751 });
-  let st = await A.until((s) => s.phase === 'waiting' && s.lastResult);
+  let st = await A.until((s) => s.phase === 'ready' && s.lastResult);
   assert.equal(st.lastResult.kind, 'miss');
   assert.deepEqual(st.lastResult.taps.map((r) => `${r.name} ${r.off} ${r.counts}`), ['Cy 251 false', 'Ann 400 false', 'Bo 400 false']);
   assert.ok(st.players.every((p) => p.score === 0 && p.chipsLeft === 10), 'a miss costs nothing');
@@ -108,7 +108,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   C.s.emit('buzz', { ms: 500 });
   await A.until(phase('voting'));
   A.s.emit('vote', { correct: false }); B.s.emit('vote', { correct: false });
-  st = await A.until(phase('waiting')); // a wrong answer reopens the same question by itself
+  st = await A.until((s) => s.phase === 'ready' && s.lastResult?.kind === 'wrong'); // the buzzer closes until the GM reopens it
   assert.equal(score(st, 'Cy'), -3);
   assert.equal(st.lastResult.kind, 'wrong');
   assert.equal(st.players.find((p) => p.name === 'Ann').chipsLeft, 9);
@@ -210,13 +210,13 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
 
   // A player gone longer than the grace period stops holding up votes, and the GM role moves on.
   H2.s.emit('start');
-  await B.until(phase('waiting'));
+  await B.until(phase('ready'));
   C2.s.close();
   await B.until(phase('armed'));
   B.s.emit('buzz', { ms: 500 });
   await A.until(phase('voting'));
   A.s.emit('vote', { correct: false });
-  st = await A.until((s) => s.phase === 'waiting' && s.lastResult);
+  st = await A.until((s) => s.phase === 'ready' && s.lastResult);
   assert.equal(st.lastResult.no, 1, 'resolved without the departed player');
   H2.s.close();
   st = await A.until((s) => s.me.isGM);
@@ -294,14 +294,18 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   st = await S.until(phase('ready'));
   assert.ok(st.players.every((p) => p.score === 0 && p.chipsLeft === 10 && p.badVotes === 0), 'a void leaves no trace');
 
-  // A wrong answer reopens the same question without Next; the GM can still close the buzzer early.
+  // After a wrong answer the buzzer stays closed until the GM opens it; the GM can also close it early.
   P.s.emit('next');
   await Q.until(phase('armed'));
   Q.s.emit('buzz', { ms: 500 });
   await P.until(phase('voting'));
   [R, S, T].forEach((p) => p.s.emit('vote', { correct: false }));
-  st = await Q.until((s) => s.phase === 'armed' && s.lastResult?.kind === 'wrong');
+  st = await Q.until((s) => s.phase === 'ready' && s.lastResult?.kind === 'wrong');
   assert.equal(score(st, 'Quin'), -3);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(Q.state.phase, 'ready', 'the buzzer never opens by itself');
+  P.s.emit('next');
+  st = await Q.until(phase('armed'));
   P.s.emit('void');
   st = await Q.until(phase('ready'));
   assert.equal(st.lastResult.kind, 'void');

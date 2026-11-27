@@ -32,8 +32,6 @@ const REVEAL_MS = Number(process.env.REVEAL_MS ?? 6000);
 // Bad sport: voting Wrong when the majority votes Correct.
 const BAD_SPORT_WARNING_AT = 3;
 const BAD_SPORT_PENALTY_AT = 5; // lose half your points, then the count starts over
-const REOPEN_MIN_MS = Number(process.env.REOPEN_MIN_MS ?? 3000);
-const REOPEN_MAX_MS = Number(process.env.REOPEN_MAX_MS ?? 5000);
 const MAX_PLAYERS = 16;
 const MAX_NAME = 16;
 const MAX_AVATAR_CHARS = 150_000; // a drawn profile picture, as a PNG data URL
@@ -74,7 +72,7 @@ function createRoom() {
     players: [], // in join order; players[0] is the first to join
     gm: null, // token of the game master
     tiebreaker: null, // token of the player who settles a tied vote
-    phase: 'lobby', // lobby | ready | waiting | armed | reveal | voting | tiebreak | spending | roundover | over
+    phase: 'lobby', // lobby | ready | armed | reveal | voting | tiebreak | spending | roundover | over
     round: 1, // 1 to ROUNDS; each round ends when someone spends their last chip
     style: 'half', // how players buzz in this round: classic | half | circle (the game master picks)
     reveal: null, // the math behind the latest buzz
@@ -132,23 +130,11 @@ function clearBuzz(room) {
   room.majorityCorrect = false;
 }
 
-/** The question is finished (or voided): keep the buzzer closed until the game master taps Next question. */
+/** The buzzer closes until the game master opens it again: after every answer, miss or void,
+ *  and before every question. It only ever opens when the game master taps Open buzzer. */
 function endQuestion(room) {
   clearBuzz(room);
   room.phase = 'ready';
-}
-
-/** Hide the buzzer for a random 3-5 s, then show it to everyone at the same moment.
- *  Used when the game master opens a new question, and after a miss or a wrong answer (same question, try again). */
-function reopenBuzzer(room) {
-  clearBuzz(room);
-  room.phase = 'waiting';
-  const delay = REOPEN_MIN_MS + Math.random() * (REOPEN_MAX_MS - REOPEN_MIN_MS);
-  room.timer = setTimeout(() => {
-    if (room.phase !== 'waiting') return;
-    room.phase = 'armed';
-    broadcast(room);
-  }, delay);
 }
 
 /** Everyone connected has had their go: no need to wait out the window. */
@@ -194,7 +180,7 @@ function finishReveal(room) {
   const { entries } = room.reveal;
   if (!room.pendingBuzzer) {
     room.lastResult = { kind: 'miss', style: room.style, taps: entries };
-    reopenBuzzer(room);
+    endQuestion(room);
     return;
   }
   room.buzzResults = entries;
@@ -233,7 +219,7 @@ function markWrong(room) {
   const p = find(room, room.buzzer);
   if (p) p.score -= WRONG_PENALTY;
   room.lastResult = { kind: 'wrong', name: nameOf(room, room.buzzer), penalty: WRONG_PENALTY, ...tallyVotes(room) };
-  reopenBuzzer(room);
+  endQuestion(room);
 }
 
 function markCorrect(room, { byMajority = false } = {}) {
@@ -452,12 +438,14 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // The game master opens the buzzer the instant they finish reading the question.
   socket.on('next', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'ready') return;
+    clearBuzz(room);
     room.lastResult = null;
     room.notes = [];
-    reopenBuzzer(room);
+    room.phase = 'armed';
     broadcast(room);
   });
 
@@ -466,7 +454,7 @@ io.on('connection', (socket) => {
   socket.on('void', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token) return;
-    if (!['waiting', 'armed', 'reveal', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
+    if (!['armed', 'reveal', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
     room.lastResult = { kind: 'void' };
     room.notes = [];
     endQuestion(room);
