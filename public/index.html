@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14121f">
+<title>BuzzIn</title>
+<style>
+  :root {
+    --bg: #14121f; --panel: #1f1c30; --line: #35304f; --text: #f4f1ff; --muted: #a39dbf;
+    --accent: #ffcf3f; --red: #ff4d5e; --green: #2fd67b; --blue: #6c8cff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { max-width: 480px; margin: 0 auto; min-height: 100%; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 44px; margin: 24px 0 0; letter-spacing: -1px; text-align: center; }
+  h1 span { color: var(--accent); }
+  h2 { font-size: 22px; margin: 0; text-align: center; }
+  .sub { color: var(--muted); text-align: center; margin: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  input {
+    width: 100%; padding: 14px; font-size: 20px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  #code-input { text-transform: uppercase; letter-spacing: .3em; font-weight: 700; }
+  button {
+    font: inherit; font-weight: 700; font-size: 18px; border: 0; border-radius: 12px; padding: 14px;
+    cursor: pointer; color: #14121f; background: var(--accent); touch-action: manipulation;
+  }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:disabled { opacity: .35; cursor: default; }
+  .error { color: var(--red); text-align: center; min-height: 1.4em; margin: 0; }
+  .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+  .room-code { font-size: 56px; font-weight: 800; letter-spacing: .2em; text-align: center; color: var(--accent); margin: 0; }
+  .players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .players li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+  .players li.me { outline: 1px solid var(--blue); }
+  .players li.off { opacity: .4; }
+  .players li.buzzed { outline: 2px solid var(--accent); }
+  .players .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .players .score { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+  .players .chips { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--line); color: var(--muted); }
+  .tag.done { background: rgba(47, 214, 123, .18); color: var(--green); }
+
+  .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; min-height: 52vh; }
+  .buzzer {
+    width: min(78vw, 300px); aspect-ratio: 1; border-radius: 50%; margin: 0 auto; font-size: 44px; letter-spacing: .05em;
+    background: radial-gradient(circle at 35% 30%, #ff8a95, var(--red) 55%, #b3202f);
+    color: white; box-shadow: 0 12px 0 #7d1320, 0 20px 40px rgba(255, 77, 94, .35);
+    transition: transform .05s, box-shadow .05s; user-select: none; -webkit-user-select: none;
+  }
+  .buzzer:active { transform: translateY(10px); box-shadow: 0 2px 0 #7d1320, 0 6px 16px rgba(255, 77, 94, .35); }
+  .buzzer.off { background: var(--panel); color: var(--muted); box-shadow: 0 12px 0 #0c0b14; font-size: 24px; opacity: 1; }
+  .big { font-size: 30px; font-weight: 800; text-align: center; margin: 0; }
+  .big .who { color: var(--accent); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .yes { background: var(--green); font-size: 22px; padding: 22px; }
+  .no { background: var(--red); color: white; font-size: 22px; padding: 22px; }
+  .chipgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .chip { aspect-ratio: 1; border-radius: 50%; font-size: 24px; padding: 0; background: var(--blue); color: white; border: 3px dashed rgba(255, 255, 255, .5); }
+  .chip.used { background: transparent; color: var(--line); border-color: var(--line); }
+  .banner { padding: 12px 14px; border-radius: 12px; text-align: center; font-weight: 600; }
+  .banner.good { background: rgba(47, 214, 123, .15); color: var(--green); }
+  .banner.bad { background: rgba(255, 77, 94, .15); color: var(--red); }
+  .banner.warn { background: rgba(255, 207, 63, .14); color: var(--accent); }
+  .tag.warn { background: rgba(255, 207, 63, .18); color: var(--accent); }
+  .banner small { display: block; font-weight: 400; color: var(--muted); margin-top: 4px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 14px; }
+  .topbar b { color: var(--accent); letter-spacing: .15em; }
+  .link { background: none; color: var(--muted); padding: 4px; font-size: 14px; font-weight: 400; text-decoration: underline; }
+  .podium { font-size: 64px; text-align: center; margin: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  // ---------- identity: one token per browser tab, so a refresh rejoins the same seat ----------
+  const store = sessionStorage;
+  if (!store.getItem('token')) store.setItem('token', crypto.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now());
+  const token = store.getItem('token');
+
+  const socket = io();
+  const app = document.getElementById('app');
+  let state = null;
+  let homeError = '';
+
+  // Auto-rejoin the room this tab was in (after refresh or a dropped connection).
+  socket.on('connect', () => {
+    const code = store.getItem('code');
+    if (code) socket.emit('join', { code, token, name: store.getItem('name') }, (res) => {
+      if (!res.ok) { store.removeItem('code'); state = null; homeError = res.error; render(); }
+    });
+  });
+
+  let lastPhase = null;
+  socket.on('state', (s) => {
+    if (s.phase === 'voting' && lastPhase === 'armed') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
+    if (s.phase === 'armed' && lastPhase !== 'armed') navigator.vibrate?.(20);
+    lastPhase = s.phase;
+    state = s;
+    render();
+  });
+
+  // ---------- tiny helpers ----------
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  const myStrikes = () => state.players.find((p) => p.isMe)?.badVotes ?? 0;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  function enterRoom(event, payload) {
+    store.setItem('name', payload.name);
+    socket.emit(event, { ...payload, token }, (res) => {
+      if (res.ok) { store.setItem('code', res.code); homeError = ''; }
+      else { homeError = res.error; render(); }
+    });
+  }
+
+  function leave() {
+    if (!confirm('Leave this game?')) return;
+    socket.emit('leave');
+    store.removeItem('code');
+    state = null;
+    render();
+  }
+
+  // ---------- screens ----------
+  function render() {
+    if (!state) return renderHome();
+    const screens = { lobby: renderLobby, over: renderOver };
+    (screens[state.phase] || renderGame)();
+  }
+
+  function renderHome() {
+    const name = store.getItem('name') || '';
+    const params = new URLSearchParams(location.search);
+    const code = (params.get('code') || '').toUpperCase();
+    app.innerHTML = `
+      <h1>Buzz<span>In</span></h1>
+      <p class="sub">A party buzzer. Your friends judge the answers.</p>
+      <form class="card" id="join-form">
+        <label for="name-input">Your name</label>
+        <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
+        <label for="code-input">Game code</label>
+        <input id="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD">
+        <button type="submit">Join game</button>
+        <div class="divider">or</div>
+        <button type="button" class="secondary" id="create-btn">Start a new game</button>
+      </form>
+      <p class="error">${esc(homeError)}</p>`;
+    const nameEl = document.getElementById('name-input');
+    const codeEl = document.getElementById('code-input');
+    (name ? codeEl : nameEl).focus();
+    document.getElementById('join-form').onsubmit = (e) => {
+      e.preventDefault();
+      if (!codeEl.value.trim()) { homeError = 'Enter a game code, or start a new game.'; return render(); }
+      enterRoom('join', { name: nameEl.value, code: codeEl.value });
+    };
+    document.getElementById('create-btn').onclick = () => {
+      if (!nameEl.value.trim()) { homeError = 'Enter your name first.'; return render(); }
+      enterRoom('create', { name: nameEl.value });
+    };
+  }
+
+  function playerList({ showProgress = false } = {}) {
+    const players = state.phase === 'lobby' ? state.players : [...state.players].sort((a, b) => b.score - a.score);
+    return `<ul class="players">${players.map((p) => {
+      let tag = '';
+      if (showProgress && !p.isBuzzer && p.connected) {
+        const done = state.phase === 'voting' ? p.voted : state.phase === 'spending' ? p.spent : null;
+        if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
+      }
+      if (p.badVotes >= state.badSport.warnAt && !tag) tag = '<span class="tag warn">⚠️ bad sport</span>';
+      if (!p.connected) tag = '<span class="tag">away</span>';
+      return `<li class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
+        <span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${tag}
+        ${state.phase === 'lobby' ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span><span class="score">${fmt(p.score)}</span>`}
+      </li>`;
+    }).join('')}</ul>`;
+  }
+
+  function renderLobby() {
+    const count = state.players.filter((p) => p.connected).length;
+    const shareUrl = `${location.origin}${location.pathname}?code=${state.code}`;
+    app.innerHTML = `
+      <div class="topbar"><span>Game code</span><button class="link" id="leave">Leave</button></div>
+      <p class="room-code">${state.code}</p>
+      <p class="sub">Friends join at <b>${esc(location.host)}</b> with this code.</p>
+      <div class="card">
+        <label>${plural(count, 'player')}</label>
+        ${playerList()}
+      </div>
+      ${state.me.isGM
+        ? `<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
+           <p class="sub">${count < 2 ? 'You need at least 2 players.' : 'You are the game master 👑.'}</p>`
+        : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
+      <button class="secondary" id="share">Copy invite link</button>`;
+    document.getElementById('leave').onclick = leave;
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start'));
+    document.getElementById('share').onclick = async (e) => {
+      try {
+        if (navigator.share) await navigator.share({ title: 'Join my BuzzIn game', url: shareUrl });
+        else { await navigator.clipboard.writeText(shareUrl); e.target.textContent = 'Link copied!'; }
+      } catch { /* share sheet dismissed */ }
+    };
+  }
+
+  function resultBanner() {
+    const r = state.lastResult;
+    if (!r) return '';
+    if (r.kind === 'wrong') {
+      return `<div class="banner bad">${esc(r.name)} was wrong: −${r.penalty} points<small>Votes: ${r.yes} correct, ${r.no} wrong</small></div>`;
+    }
+    const chips = r.spent.map((s) => `${esc(s.name)} ${s.value}`).join(' · ');
+    return `<div class="banner good">${esc(r.name)} earns ${fmt(r.points)} points<small>${chips || 'No chips spent'}</small></div>`;
+  }
+
+  function badSportBanners() {
+    const me = state.players.find((p) => p.isMe);
+    return (state.notes || []).map((n) => {
+      const mine = n.name === me.name;
+      if (n.kind === 'warning') {
+        return `<div class="banner warn">⚠️ ${mine ? 'Bad sport warning for you!' : `Bad sport warning: ${esc(n.name)}`}
+          <small>${mine ? 'You' : 'They'}'ve voted Wrong ${state.badSport.warnAt} times when most people said Correct. ${n.left} more and ${mine ? 'you lose' : 'they lose'} half ${mine ? 'your' : 'their'} points.</small></div>`;
+      }
+      return `<div class="banner bad">🚩 ${mine ? 'You were' : `${esc(n.name)} was`} a bad sport ${state.badSport.penaltyAt} times
+        <small>${mine ? 'You lose' : 'They lose'} half ${mine ? 'your' : 'their'} points (−${fmt(n.lost)}). The count starts over.</small></div>`;
+    }).join('');
+  }
+
+  function renderGame() {
+    const { phase, me } = state;
+    const who = `<span class="who">${esc(state.buzzerName)}</span>`;
+    let stage = '';
+
+    if (phase === 'waiting') {
+      stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
+    } else if (phase === 'armed') {
+      stage = `<button class="buzzer" id="buzz">BUZZ</button>`;
+    } else if (phase === 'voting') {
+      const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
+      if (me.isBuzzer) {
+        stage = `<p class="big">You buzzed in first!</p><p class="sub">Give your answer out loud. The others are judging it.</p>`;
+      } else if (me.myVote === undefined) {
+        stage = `<p class="big">${who} buzzed in first!</p><p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
+          <div class="row"><button class="yes" data-vote="1">Correct</button><button class="no" data-vote="0">Wrong</button></div>`;
+      } else {
+        stage = `<p class="big">${who} buzzed in first!</p><p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>`;
+      }
+    } else if (phase === 'tiebreak') {
+      const t = state.tally;
+      stage = `<p class="big">It's a tie: ${t.yes}–${t.no}</p>`;
+      stage += me.isTiebreaker
+        ? `<p class="sub">You were picked at random to break the tie. Was ${who} right?</p>
+           <div class="row"><button class="yes" data-tie="1">Correct</button><button class="no" data-tie="0">Wrong</button></div>`
+        : `<p class="sub"><b>${esc(state.tiebreakerName)}</b> was picked at random to decide whether ${who} was right.</p>`;
+    } else if (phase === 'spending') {
+      const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.spent).length;
+      if (me.isBuzzer) {
+        stage = `<p class="big">You got it right!</p><p class="sub">Everyone else is choosing a chip. You earn the average.</p>`;
+      } else if (me.mySpend === undefined) {
+        stage = `<p class="big">${who} got it right!</p><p class="sub">Spend one chip. ${esc(state.buzzerName)} earns the average of all chips spent.</p>
+          <div class="chipgrid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => {
+            const has = me.chips.includes(v);
+            return `<button class="chip ${has ? '' : 'used'}" data-chip="${v}" ${has ? '' : 'disabled'}>${v}</button>`;
+          }).join('')}</div>`;
+      } else {
+        stage = `<p class="big">You spent a ${me.mySpend}</p><p class="sub">Waiting on ${plural(waiting, 'more player')}…</p>`;
+      }
+    }
+
+    app.innerHTML = `
+      <div class="topbar"><span>Game <b>${state.code}</b></span><span>Your chips: ${me.chips.join(' ') || 'none'}</span></div>
+      <section class="stage">${badSportBanners()}${stage}</section>
+      ${playerList({ showProgress: true })}
+      <button class="link" id="leave">Leave game</button>`;
+
+    document.getElementById('leave').onclick = leave;
+    const buzz = document.getElementById('buzz');
+    if (buzz) buzz.addEventListener('pointerdown', (e) => { e.preventDefault(); socket.emit('buzz'); }, { once: true });
+    app.querySelectorAll('[data-vote]').forEach((b) => (b.onclick = () => socket.emit('vote', { correct: b.dataset.vote === '1' })));
+    app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
+    app.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => socket.emit('spend', { value: Number(b.dataset.chip) })));
+  }
+
+  function renderOver() {
+    const ranked = [...state.players].sort((a, b) => b.score - a.score);
+    const top = ranked[0];
+    const tied = ranked.filter((p) => p.score === top.score);
+    app.innerHTML = `
+      <p class="podium">🏆</p>
+      <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
+      ${badSportBanners()}${resultBanner()}
+      <p class="sub">Someone spent their last chip, so the game is over.</p>
+      <div class="card">${playerList()}</div>
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
+  }
+
+  // Spacebar buzzes on a laptop.
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && state?.phase === 'armed') { e.preventDefault(); socket.emit('buzz'); }
+  });
+
+  render();
+</script>
+</body>
+</html>
