@@ -4,19 +4,19 @@ A party buzzer for phones. Instead of racing to buzz first, you tap twice, tryin
 
 ## How a game works
 
-A game has two rounds. Before each round, the game master picks how players buzz in:
+A game has three rounds. Before each round, the game master picks how players buzz in:
 
 - **Classic:** the first to buzz wins.
 - **Half second:** tap twice, as close to half a second apart as you can.
 - **Circle:** draw the most perfect circle you can, in one stroke.
 
-If the game master doesn't change the picks, round 1 is Half second and round 2 is Circle.
+If the game master doesn't change the picks, round 1 is Half second, round 2 is Circle and round 3 is Classic. The same style can be used more than once.
 
 
 1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑. The game master hosts and doesn't play: they read the questions, start games and rematches, open the buzzer for each question and void bad buzzes. They don't buzz, vote, spend chips or appear on the scoreboard. Everyone else joins with the code and a name. Before joining, everyone (the game master too) must draw their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. The game master starts the game once at least 2 players (not counting the game master) are in.
 2. **Next question.** The game master reads a question out loud, then taps *Next question*. After a random 3–5 seconds (the same for everyone), the buzzer appears on every phone at once.
 3. **Buzz in.** In *Classic*, the first buzz to reach the server wins outright and judging starts right away. In *Half second*: Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. A gap more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens for the same question. Players who don't tap are simply out for that question, with no penalty. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
-   - **In *Circle*** you draw one circle instead. The server scores it as *roundness × ends meet × goes around*: roundness is 1 − (widest − narrowest radius) ÷ average radius, ends meet is 1 minus the gap between your start and end as a share of the circumference, and goes around is how much of a full turn the stroke covers. Others get 5 seconds after the first circle comes in. The highest score wins, and under 70% doesn't count (a square scores about 64%).
+   - **In *Circle*** you draw one circle instead. The server scores it as *roundness × ends meet × goes around*: roundness is 1 − (widest − narrowest radius) ÷ average radius, ends meet is 1 minus the gap between your start and end as a share of the circumference, and goes around is how much of a full turn the stroke covers. Others get 5 seconds after the first circle comes in. The highest score wins, and under 25% doesn't count.
    - **Results:** before anyone answers, everyone sees each player's result for 6 seconds (their time, or their drawing and score) and who got in. The game master can skip ahead. Then the winner answers out loud.
 4. **Judge.** Every other player votes *Correct* or *Wrong*:
    - **Majority wrong:** the answerer loses 3 points, and the buzzer reopens for the same question.
@@ -26,8 +26,8 @@ If the game master doesn't change the picks, round 1 is Half second and round 2 
    - **Bad sport:** voting Wrong when the majority votes Correct counts as a strike. At 3 strikes you get a warning, and everyone sees a ⚠️ next to your name. At 5 you lose half your points, and the count starts over. A tie broken by a random player doesn't count, and this can only happen with 4 or more players.
    After the chips are in, the question is over, and the buzzer stays closed until the game master taps *Next question*.
 6. **Void.** If someone buzzes before a question was asked, or anything else goes wrong, the game master can tap *Void this buzz* at any point before the chips are in. Nobody's points, chips or bad-sport strikes change, and the buzzer stays closed until *Next question*.
-7. **Next round.** Round 1 ends as soon as any player has spent their last chip. Everyone gets a fresh set of chips, scores carry over, and the game master picks round 2's buzz style and starts it.
-8. **Game over** when a player spends their last chip in round 2. The game master can then start a rematch with the same players.
+7. **Next round.** A round ends as soon as any player has spent their last chip. Everyone gets a fresh set of chips, scores carry over, and the game master picks the next round's buzz style and starts it.
+8. **Game over** when a player spends their last chip in round 3. The game master can then start a rematch with the same players.
 
 The questions themselves happen in real life. The app only handles buzzing and scoring.
 
@@ -75,8 +75,8 @@ Cloud Run scales to zero when nobody is playing, so the first visit after a quie
 | `PORT` | `3000` | Port to listen on |
 | `BUZZ_WINDOW_MS` | `3000` | How long others have to tap after the first double-tap |
 | `MAX_OFF_MS` | `250` | How far from 0.5 s a double-tap can be and still count |
-| `CIRCLE_WINDOW_MS` | `5000` | Round 2: how long others have to draw after the first circle |
-| `MIN_CIRCLE_SCORE` | `70` | Round 2: the lowest circle score that counts |
+| `CIRCLE_WINDOW_MS` | `5000` | Circle style: how long others have to draw after the first circle |
+| `MIN_CIRCLE_SCORE` | `25` | Circle style: the lowest circle score that counts |
 | `REVEAL_MS` | `6000` | How long everyone's results are shown before judging |
 | `REOPEN_MIN_MS` / `REOPEN_MAX_MS` | `3000` / `5000` | Random delay before the buzzer reopens |
 | `RECONNECT_GRACE_MS` | `30000` | How long a dropped player keeps their seat |

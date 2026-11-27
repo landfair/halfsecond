@@ -165,7 +165,7 @@
     half: { name: 'Half second', icon: '⏱️', how: 'Tap twice, half a second apart. Closest wins.' },
     circle: { name: 'Circle', icon: '⭕', how: 'Draw the most perfect circle. Roundest wins.' },
   };
-  const chosenStyle = { 1: 'half', 2: 'circle' }; // the game master's picks before each round starts
+  const chosenStyle = { 1: 'half', 2: 'circle', 3: 'classic' }; // the game master's picks before each round starts
 
   function stylePicker(round) {
     return `<div class="card"><label>Round ${round}: how players buzz in</label>
@@ -623,15 +623,16 @@
   }
 
   function renderRoundOver() {
+    const next = state.round + 1;
     app.innerHTML = `
-      <p class="podium">⭕</p>
-      <p class="big">Round 1 is over!</p>
+      <p class="podium">🏁</p>
+      <p class="big">Round ${state.round} of ${state.rounds} is over!</p>
       ${badSportBanners()}${resultBanner()}
       <div class="card">${playerList()}</div>
-      <p class="sub">Round 2: everyone gets a fresh set of chips, and scores carry over.</p>
-      ${state.me.isGM ? `${stylePicker(2)}<button id="round2">Start round 2</button>` : '<p class="sub">The game master 👑 is picking how to buzz in for round 2…</p>'}
+      <p class="sub">Round ${next}: everyone gets a fresh set of chips, and scores carry over.</p>
+      ${state.me.isGM ? `${stylePicker(next)}<button id="next-round">Start round ${next}</button>` : `<p class="sub">The game master 👑 is picking how to buzz in for round ${next}…</p>`}
       <button class="link" id="leave">Leave game</button>`;
-    document.getElementById('round2')?.addEventListener('click', () => socket.emit('nextRound', { style: chosenStyle[2] }));
+    document.getElementById('next-round')?.addEventListener('click', () => socket.emit('nextRound', { style: chosenStyle[next] }));
     wireStylePicker();
     document.getElementById('leave').onclick = leave;
   }
@@ -644,7 +645,7 @@
       ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
-      <p class="sub">Someone spent their last chip in round 2, so the game is over.</p>
+      <p class="sub">Someone spent their last chip in the final round, so the game is over.</p>
       <div class="card">${playerList()}</div>
       ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
       <button class="link" id="leave">Leave game</button>`;

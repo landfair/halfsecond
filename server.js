@@ -21,11 +21,12 @@ const MAX_TAP_MS = 5000;
 //   half:    tap twice, as close to half a second apart as you can
 //   circle:  draw the most perfect circle
 const STYLES = ['classic', 'half', 'circle'];
-const DEFAULT_STYLES = { 1: 'half', 2: 'circle' };
+const ROUNDS = 3;
+const DEFAULT_STYLES = { 1: 'half', 2: 'circle', 3: 'classic' };
 const pickStyle = (style, round) => (STYLES.includes(style) ? style : DEFAULT_STYLES[round]);
 // Round 2: buzz in by drawing the most perfect circle.
 const CIRCLE_WINDOW_MS = Number(process.env.CIRCLE_WINDOW_MS ?? 5000); // after the first circle, others get this long
-const MIN_CIRCLE_SCORE = Number(process.env.MIN_CIRCLE_SCORE ?? 70); // below this a circle doesn't count
+const MIN_CIRCLE_SCORE = Number(process.env.MIN_CIRCLE_SCORE ?? 25); // below this a circle doesn't count
 // After every buzz, everyone sees the math behind who got in, before judging starts.
 const REVEAL_MS = Number(process.env.REVEAL_MS ?? 6000);
 // Bad sport: voting Wrong when the majority votes Correct.
@@ -74,7 +75,7 @@ function createRoom() {
     gm: null, // token of the game master
     tiebreaker: null, // token of the player who settles a tied vote
     phase: 'lobby', // lobby | ready | waiting | armed | reveal | voting | tiebreak | spending | roundover | over
-    round: 1, // there are two rounds; round 1 ending leads into round 2
+    round: 1, // 1 to ROUNDS; each round ends when someone spends their last chip
     style: 'half', // how players buzz in this round: classic | half | circle (the game master picks)
     reveal: null, // the math behind the latest buzz
     pendingBuzzer: null, // who gets to answer once the reveal is over
@@ -276,10 +277,10 @@ function checkSpends(room) {
   if (room.majorityCorrect) flagBadSports(room);
 
   // The game ends as soon as anyone has spent their last chip.
-  // A round ends as soon as anyone has spent their last chip. Round 1 leads into round 2.
+  // A round ends as soon as anyone has spent their last chip; after the last round, the game is over.
   if (contestants(room).some((p) => p.chips.size === 0)) {
     clearBuzz(room);
-    room.phase = room.round === 1 ? 'roundover' : 'over';
+    room.phase = room.round < ROUNDS ? 'roundover' : 'over';
   } else {
     endQuestion(room);
   }
@@ -334,6 +335,7 @@ function viewFor(room, token) {
     targetMs: TARGET_MS,
     maxOffMs: MAX_OFF_MS,
     round: room.round,
+    rounds: ROUNDS,
     style: room.style,
     minCircleScore: MIN_CIRCLE_SCORE,
     reveal: room.phase === 'reveal' ? room.reveal : null,
@@ -437,12 +439,12 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // Round 1 is over: everyone gets a fresh set of chips, scores carry over.
+  // A round is over: on to the next, with the style the game master picked. Fresh chips; scores carry over.
   socket.on('nextRound', ({ style } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'roundover') return;
-    room.round = 2;
-    room.style = pickStyle(style, 2);
+    room.round += 1;
+    room.style = pickStyle(style, room.round);
     for (const p of room.players) p.chips = new Set(CHIP_VALUES);
     room.lastResult = null;
     room.notes = [];
