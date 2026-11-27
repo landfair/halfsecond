@@ -1,4 +1,5 @@
-// BuzzIn: a shared party buzzer where the other players judge each answer.
+// Half Second: a party buzzer where you win the buzz by tapping twice, as close to
+// half a second apart as you can, and the other players judge each answer.
 // The server is the single source of truth: it decides who buzzed first,
 // counts the votes, and runs every timer, so all phones stay in sync.
 
@@ -10,6 +11,9 @@ const { Server } = require('socket.io');
 const PORT = process.env.PORT || 3000;
 const CHIP_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const WRONG_PENALTY = 3;
+const TARGET_MS = 500; // aim for this gap between your two taps
+const BUZZ_WINDOW_MS = Number(process.env.BUZZ_WINDOW_MS ?? 3000); // after the first double-tap, others get this long
+const MAX_TAP_MS = 5000;
 // Bad sport: voting Wrong when the majority votes Correct.
 const BAD_SPORT_WARNING_AT = 3;
 const BAD_SPORT_PENALTY_AT = 5; // lose half your points, then the count starts over
@@ -48,6 +52,8 @@ function createRoom() {
     tiebreaker: null, // token of the player who settles a tied vote
     phase: 'lobby', // lobby | waiting | armed | voting | tiebreak | spending | over
     buzzer: null, // token of the player who buzzed in
+    attempts: {}, // token -> { ms, at }: each player's double-tap this question
+    buzzResults: null, // everyone's taps, closest first, once the buzz is decided
     votes: {}, // token -> true (correct) | false (wrong)
     spends: {}, // token -> chip value
     lastResult: null,
@@ -83,6 +89,8 @@ function reopenBuzzer(room) {
   room.phase = 'waiting';
   room.buzzer = null;
   room.tiebreaker = null;
+  room.attempts = {};
+  room.buzzResults = null;
   room.votes = {};
   room.spends = {};
   const delay = REOPEN_MIN_MS + Math.random() * (REOPEN_MAX_MS - REOPEN_MIN_MS);
@@ -91,6 +99,28 @@ function reopenBuzzer(room) {
     room.phase = 'armed';
     broadcast(room);
   }, delay);
+}
+
+/** Everyone connected has tapped: no need to wait out the window. */
+function checkBuzz(room) {
+  if (room.phase !== 'armed' || !Object.keys(room.attempts).length) return;
+  if (room.players.filter((p) => p.connected).every((p) => p.token in room.attempts)) resolveBuzz(room);
+}
+
+/** The double-tap closest to half a second wins; an exact tie goes to whoever finished first. */
+function resolveBuzz(room) {
+  if (room.phase !== 'armed') return;
+  clearTimeout(room.timer);
+  const results = Object.entries(room.attempts)
+    .map(([token, a]) => ({ token, name: nameOf(room, token), ms: a.ms, off: Math.abs(a.ms - TARGET_MS), at: a.at }))
+    .sort((a, b) => a.off - b.off || a.at - b.at);
+  room.buzzResults = results.map(({ name, ms, off }) => ({ name, ms, off }));
+  room.phase = 'voting';
+  room.buzzer = results[0].token;
+  room.votes = {};
+  room.lastResult = null;
+  room.notes = [];
+  checkVotes(room);
 }
 
 function tallyVotes(room) {
@@ -196,6 +226,7 @@ function viewFor(room, token) {
       isGM: room.gm === token,
       isBuzzer: room.buzzer === token,
       isTiebreaker: room.tiebreaker === token,
+      myTap: room.attempts[token]?.ms,
       chips: CHIP_VALUES.filter((v) => me.chips.has(v)),
       myVote: room.votes[token],
       mySpend: room.spends[token],
@@ -211,8 +242,11 @@ function viewFor(room, token) {
       isBuzzer: room.buzzer === p.token,
       voted: p.token in room.votes,
       spent: p.token in room.spends,
+      tapped: p.token in room.attempts,
     })),
     buzzerName: room.buzzer ? nameOf(room, room.buzzer) : null,
+    buzzResults: room.buzzResults,
+    targetMs: TARGET_MS,
     tally: room.phase === 'tiebreak' ? tallyVotes(room) : null,
     tiebreakerName: room.phase === 'tiebreak' ? nameOf(room, room.tiebreaker) : null,
     lastResult: room.lastResult,
@@ -298,15 +332,20 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('buzz', () => {
+  // The phone measures the gap between its own two taps, so network lag doesn't matter.
+  socket.on('buzz', ({ ms } = {}) => {
     const { room, player } = ctx();
-    if (!room || room.phase !== 'armed') return; // the first buzz to reach the server wins
-    room.phase = 'voting';
-    room.buzzer = player.token;
-    room.votes = {};
-    room.lastResult = null;
-    room.notes = [];
-    checkVotes(room);
+    if (!room || room.phase !== 'armed' || player.token in room.attempts) return;
+    ms = Number(ms);
+    if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TAP_MS) return;
+    room.attempts[player.token] = { ms: Math.round(ms), at: Date.now() };
+    if (Object.keys(room.attempts).length === 1) {
+      room.timer = setTimeout(() => {
+        resolveBuzz(room);
+        broadcast(room);
+      }, BUZZ_WINDOW_MS);
+    }
+    checkBuzz(room);
     broadcast(room);
   });
 
@@ -378,9 +417,10 @@ function afterDeparture(room) {
   }
   if (!connected.some((p) => p.token === room.gm)) room.gm = connected[0].token;
   if (room.phase === 'tiebreak' && !connected.some((p) => p.token === room.tiebreaker)) pickTiebreaker(room);
+  checkBuzz(room);
   checkVotes(room);
   checkSpends(room);
   broadcast(room);
 }
 
-server.listen(PORT, () => console.log(`BuzzIn listening on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Half Second listening on http://localhost:${PORT}`));

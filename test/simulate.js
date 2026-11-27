@@ -1,4 +1,4 @@
-// Plays a whole game with three scripted players against a live server.
+// Plays whole games with scripted players against a live server.
 // Run: npm test   (starts its own server on a spare port with short delays)
 const { spawn } = require('child_process');
 const path = require('path');
@@ -8,7 +8,7 @@ const { io } = require('socket.io-client');
 const PORT = 3999;
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, REOPEN_MIN_MS: 30, REOPEN_MAX_MS: 50, RECONNECT_GRACE_MS: 300 },
+  env: { ...process.env, PORT, REOPEN_MIN_MS: 30, REOPEN_MAX_MS: 50, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150 },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -47,11 +47,15 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   assert.equal((await late.call('join', { code, name: 'Late' })).ok, false, 'no joining mid-game');
   late.s.close();
 
-  // Round 1: Bo and Ann buzz at once; only one wins. Votes tie 1–1, a random judge (Ann or Cy) rules correct.
+  // Round 1: everyone double-taps; Bo is closest to half a second. Votes tie 1–1, a random judge (Ann or Cy) rules correct.
   await Promise.all([A, B, C].map((p) => p.until(phase('armed'))));
-  B.s.emit('buzz'); A.s.emit('buzz');
+  C.s.emit('buzz', { ms: 9000 }); // nonsense times are ignored
+  B.s.emit('buzz', { ms: 510 }); A.s.emit('buzz', { ms: 650 });
+  B.s.emit('buzz', { ms: 500 }); // only your first double-tap counts
+  C.s.emit('buzz', { ms: 470 });
   let st = await C.until(phase('voting'));
-  assert.equal(st.buzzerName, 'Bo');
+  assert.equal(st.buzzerName, 'Bo', 'closest to 0.5 s wins');
+  assert.deepEqual(st.buzzResults.map((r) => `${r.name} ${r.off}`), ['Bo 10', 'Cy 30', 'Ann 150']);
   B.s.emit('vote', { correct: true }); // buzzer can't vote
   A.s.emit('vote', { correct: true }); C.s.emit('vote', { correct: false });
   st = await A.until(phase('tiebreak'));
@@ -73,7 +77,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
 
   // Round 2: Cy buzzes, majority says wrong: −3, no chips spent.
   await C.until(phase('armed'));
-  C.s.emit('buzz');
+  C.s.emit('buzz', { ms: 500 });
   await A.until(phase('voting'));
   A.s.emit('vote', { correct: false }); B.s.emit('vote', { correct: false });
   st = await A.until(phase('waiting'));
@@ -99,7 +103,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   let rounds = 0;
   while (true) {
     await B.until(phase('armed'));
-    B.s.emit('buzz');
+    B.s.emit('buzz', { ms: 500 });
     await A.until(phase('voting'));
     A.s.emit('vote', { correct: true }); C2.s.emit('vote', { correct: true });
     await A.until(phase('spending'));
@@ -122,7 +126,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await B.until(phase('waiting'));
   C2.s.close();
   await B.until(phase('armed'));
-  B.s.emit('buzz');
+  B.s.emit('buzz', { ms: 500 });
   await A.until(phase('voting'));
   A.s.emit('vote', { correct: false });
   st = await A.until((s) => s.phase === 'waiting' && s.lastResult);
@@ -139,7 +143,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   W.s.emit('start');
   const round = async (buzzer, votes, spend = (p) => p.state.me.chips[0]) => {
     await buzzer.until(phase('armed'));
-    buzzer.s.emit('buzz');
+    buzzer.s.emit('buzz', { ms: 500 });
     const judges = [W, X, Y, Z].filter((p) => p !== buzzer);
     await Promise.all(judges.map((p) => p.until(phase('voting'))));
     judges.forEach((p) => p.s.emit('vote', { correct: votes[p.name] ?? true }));

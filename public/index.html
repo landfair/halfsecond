@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14121f">
-<title>BuzzIn</title>
+<title>Half Second</title>
 <style>
   :root {
     --bg: #14121f; --panel: #1f1c30; --line: #35304f; --text: #f4f1ff; --muted: #a39dbf;
@@ -45,6 +45,11 @@
   .players li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
   .players li.me { outline: 1px solid var(--blue); }
   .players li.off { opacity: .4; }
+  .buzzer small { display: block; font-size: 15px; font-weight: 600; letter-spacing: 0; opacity: .85; margin-top: 6px; }
+  .buzzer.primed { background: radial-gradient(circle at 35% 30%, #ffe48a, var(--accent) 55%, #c79a12); color: #14121f; box-shadow: 0 12px 0 #8a6a07, 0 20px 40px rgba(255, 207, 63, .35); }
+  .taps { list-style: none; margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .taps li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--muted); }
+  .taps li:first-child { color: var(--text); font-weight: 700; }
   .players li.buzzed { outline: 2px solid var(--accent); }
   .players .name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .players .score { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
@@ -105,7 +110,9 @@
   });
 
   let lastPhase = null;
+  let tapStart = null; // time of your first tap, until the second one
   socket.on('state', (s) => {
+    if (s.phase !== 'armed') tapStart = null;
     if (s.phase === 'voting' && lastPhase === 'armed') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
     if (s.phase === 'armed' && lastPhase !== 'armed') navigator.vibrate?.(20);
     lastPhase = s.phase;
@@ -117,6 +124,28 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   const myStrikes = () => state.players.find((p) => p.isMe)?.badVotes ?? 0;
+  const secs = (ms) => `${(ms / 1000).toFixed(3)} s`;
+
+  /** First tap starts the clock, second tap sends the gap to the server. */
+  function tap(time) {
+    if (state?.phase !== 'armed' || state.me.myTap !== undefined) return;
+    if (tapStart === null || time - tapStart > 3000) {
+      tapStart = time;
+      navigator.vibrate?.(10);
+    } else {
+      socket.emit('buzz', { ms: time - tapStart });
+      state.me.myTap = Math.round(time - tapStart); // show it right away; the server confirms
+      tapStart = null;
+    }
+    render();
+  }
+
+  function tapResults() {
+    if (!state.buzzResults) return '';
+    return `<ul class="taps">${state.buzzResults.map((r) =>
+      `<li><span>${esc(r.name)}</span><span>${secs(r.ms)} · ${r.off} ms off</span></li>`).join('')}</ul>`;
+  }
+
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   function enterRoom(event, payload) {
@@ -147,8 +176,8 @@
     const params = new URLSearchParams(location.search);
     const code = (params.get('code') || '').toUpperCase();
     app.innerHTML = `
-      <h1>Buzz<span>In</span></h1>
-      <p class="sub">A party buzzer. Your friends judge the answers.</p>
+      <h1>Half<span>Second</span></h1>
+      <p class="sub">Tap twice, half a second apart. Closest gets to answer.</p>
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
@@ -180,6 +209,7 @@
       if (showProgress && !p.isBuzzer && p.connected) {
         const done = state.phase === 'voting' ? p.voted : state.phase === 'spending' ? p.spent : null;
         if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
+        if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">tapped</span>';
       }
       if (p.badVotes >= state.badSport.warnAt && !tag) tag = '<span class="tag warn">⚠️ bad sport</span>';
       if (!p.connected) tag = '<span class="tag">away</span>';
@@ -211,7 +241,7 @@
     document.getElementById('start')?.addEventListener('click', () => socket.emit('start'));
     document.getElementById('share').onclick = async (e) => {
       try {
-        if (navigator.share) await navigator.share({ title: 'Join my BuzzIn game', url: shareUrl });
+        if (navigator.share) await navigator.share({ title: 'Join my Half Second game', url: shareUrl });
         else { await navigator.clipboard.writeText(shareUrl); e.target.textContent = 'Link copied!'; }
       } catch { /* share sheet dismissed */ }
     };
@@ -248,16 +278,24 @@
     if (phase === 'waiting') {
       stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
     } else if (phase === 'armed') {
-      stage = `<button class="buzzer" id="buzz">BUZZ</button>`;
+      if (me.myTap !== undefined) {
+        const left = state.players.filter((p) => p.connected && !p.tapped).length;
+        stage = `<button class="buzzer off" disabled>${secs(me.myTap)}<small>${Math.abs(me.myTap - state.targetMs)} ms off</small></button>
+          <p class="sub">${left ? `Waiting on ${plural(left, 'more player')}…` : 'Checking who was closest…'}</p>`;
+      } else {
+        stage = tapStart === null
+          ? `<button class="buzzer" id="buzz">TAP<small>then tap again in 0.5 s</small></button>`
+          : `<button class="buzzer primed" id="buzz">AGAIN!</button>`;
+      }
     } else if (phase === 'voting') {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
       if (me.isBuzzer) {
-        stage = `<p class="big">You buzzed in first!</p><p class="sub">Give your answer out loud. The others are judging it.</p>`;
+        stage = `<p class="big">You were closest!</p><p class="sub">Give your answer out loud. The others are judging it.</p>${tapResults()}`;
       } else if (me.myVote === undefined) {
-        stage = `<p class="big">${who} buzzed in first!</p><p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
-          <div class="row"><button class="yes" data-vote="1">Correct</button><button class="no" data-vote="0">Wrong</button></div>`;
+        stage = `<p class="big">${who} was closest!</p><p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
+          <div class="row"><button class="yes" data-vote="1">Correct</button><button class="no" data-vote="0">Wrong</button></div>${tapResults()}`;
       } else {
-        stage = `<p class="big">${who} buzzed in first!</p><p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>`;
+        stage = `<p class="big">${who} was closest!</p><p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
       }
     } else if (phase === 'tiebreak') {
       const t = state.tally;
@@ -289,7 +327,7 @@
 
     document.getElementById('leave').onclick = leave;
     const buzz = document.getElementById('buzz');
-    if (buzz) buzz.addEventListener('pointerdown', (e) => { e.preventDefault(); socket.emit('buzz'); }, { once: true });
+    if (buzz) buzz.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(e.timeStamp); }, { once: true });
     app.querySelectorAll('[data-vote]').forEach((b) => (b.onclick = () => socket.emit('vote', { correct: b.dataset.vote === '1' })));
     app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
     app.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => socket.emit('spend', { value: Number(b.dataset.chip) })));
@@ -311,9 +349,9 @@
     document.getElementById('leave').onclick = leave;
   }
 
-  // Spacebar buzzes on a laptop.
+  // Spacebar taps on a laptop.
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && state?.phase === 'armed') { e.preventDefault(); socket.emit('buzz'); }
+    if (e.code === 'Space' && !e.repeat && state?.phase === 'armed') { e.preventDefault(); tap(e.timeStamp); }
   });
 
   render();
