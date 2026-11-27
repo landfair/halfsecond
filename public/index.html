@@ -139,7 +139,7 @@
 
   /** First tap starts the clock, second tap sends the gap to the server. */
   function tap(time) {
-    if (state?.phase !== 'armed' || state.me.myTap !== undefined) return;
+    if (state?.phase !== 'armed' || state.me.isGM || state.me.myTap !== undefined) return;
     if (tapStart === null || time - tapStart > 3000) {
       tapStart = time;
       navigator.vibrate?.(10);
@@ -303,6 +303,13 @@
     }).join('')}</ul>`;
   }
 
+  function hostLine() {
+    const h = state.host;
+    if (!h) return '';
+    return `<ul class="players"><li class="${state.me.isGM ? 'me' : ''} ${h.connected ? '' : 'off'}">${avatar(h.name)}
+      <span class="name">👑 ${esc(h.name)}${state.me.isGM ? ' (you)' : ''}</span><span class="tag">game master</span></li></ul>`;
+  }
+
   function renderLobby() {
     const count = state.players.filter((p) => p.connected).length;
     const shareUrl = `${location.origin}${location.pathname}?code=${state.code}`;
@@ -311,12 +318,13 @@
       <p class="room-code">${state.code}</p>
       <p class="sub">Friends join at <b>${esc(location.host)}</b> with this code.</p>
       <div class="card">
+        ${hostLine()}
         <label>${plural(count, 'player')}</label>
-        ${playerList()}
+        ${count ? playerList() : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
       ${state.me.isGM
         ? `<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-           <p class="sub">${count < 2 ? 'You need at least 2 players.' : 'You are the game master 👑. Tap Next question after reading each question.'}</p>`
+           <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, tap Next question, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
@@ -346,9 +354,8 @@
   }
 
   function badSportBanners() {
-    const me = state.players.find((p) => p.isMe);
     return (state.notes || []).map((n) => {
-      const mine = n.name === me.name;
+      const mine = n.name === state.me.name;
       if (n.kind === 'warning') {
         return `<div class="banner warn">⚠️ ${mine ? 'Bad sport warning for you!' : `Bad sport warning: ${esc(n.name)}`}
           <small>${mine ? 'You' : 'They'}'ve voted Wrong ${state.badSport.warnAt} times when most people said Correct. ${n.left} more and ${mine ? 'you lose' : 'they lose'} half ${mine ? 'your' : 'their'} points.</small></div>`;
@@ -372,7 +379,7 @@
     let stage = '';
 
     if (phase === 'ready') {
-      const gm = state.players.find((p) => p.isGM);
+      const gm = state.host;
       stage = me.isGM
         ? `${resultBanner()}<button class="buzzer primed" id="next">NEXT<small>question</small></button>
            <p class="sub">Read the question out loud, then tap. The buzzer opens 3–5 seconds later.</p>`
@@ -380,6 +387,9 @@
            <p class="sub">👑 ${esc(gm?.name ?? 'The game master')} opens the buzzer once the question is read.</p>`;
     } else if (phase === 'waiting') {
       stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
+    } else if (phase === 'armed' && me.isGM) {
+      const players = state.players.filter((p) => p.connected);
+      stage = `<button class="buzzer off" disabled>Buzzer open<small>${players.filter((p) => p.tapped).length} of ${players.length} tapped</small></button>`;
     } else if (phase === 'armed') {
       if (me.myTap !== undefined) {
         const left = state.players.filter((p) => p.connected && !p.tapped).length;
@@ -392,6 +402,9 @@
              <p class="sub">Within ${secs(state.maxOffMs)} of half a second to count.</p>`
           : `<button class="buzzer primed" id="buzz">AGAIN!</button>`;
       }
+    } else if (phase === 'voting' && me.isGM) {
+      const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
+      stage = `<p class="big">${who} was closest!</p><p class="sub">The players are judging the answer. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
     } else if (phase === 'voting') {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
       if (me.isBuzzer) {
@@ -411,7 +424,9 @@
         : `<p class="sub"><b>${esc(state.tiebreakerName)}</b> was picked at random to decide whether ${who} was right.</p>`;
     } else if (phase === 'spending') {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.spent).length;
-      if (me.isBuzzer) {
+      if (me.isGM) {
+        stage = `<p class="big">${who} got it right!</p><p class="sub">The players are choosing chips. Waiting on ${plural(waiting, 'more player')}…</p>`;
+      } else if (me.isBuzzer) {
         stage = `<p class="big">You got it right!</p><p class="sub">Everyone else is choosing a chip. You earn the average.</p>`;
       } else if (me.mySpend === undefined) {
         stage = `<p class="big">${who} got it right!</p><p class="sub">Spend one chip. ${esc(state.buzzerName)} earns the average of all chips spent.</p>
@@ -427,7 +442,7 @@
     if (['voting', 'tiebreak', 'spending'].includes(phase)) stage = avatar(state.buzzerName, true) + stage;
 
     app.innerHTML = `
-      <div class="topbar"><span>Game <b>${state.code}</b></span><span>Your chips: ${me.chips.join(' ') || 'none'}</span></div>
+      <div class="topbar"><span>Game <b>${state.code}</b></span><span>${me.isGM ? "👑 You're the game master" : `Your chips: ${me.chips.join(' ') || 'none'}`}</span></div>
       <section class="stage">${badSportBanners()}${stage}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;

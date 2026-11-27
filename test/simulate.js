@@ -31,25 +31,28 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
 
 (async () => {
   await new Promise((r) => srv.stdout.once('data', r));
-  const A = player('Ann'), B = player('Bo'), C = player('Cy');
+  const H = player('Hal'), A = player('Ann'), B = player('Bo'), C = player('Cy'); // Hal hosts
 
   const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-  const { code } = await A.call('create', { name: 'Ann', avatar: DOT });
+  const { code } = await H.call('create', { name: 'Hal' });
   assert.match(code, /^[A-Z]{4}$/);
+  assert.ok((await A.call('join', { code, name: 'Ann', avatar: DOT })).ok);
   assert.equal((await B.call('join', { code, name: 'ann' })).ok, false, 'duplicate name rejected');
-  const gotAvatars = new Promise((r) => C.s.on('avatars', (m) => Object.keys(m).length === 3 && r(m)));
+  const gotAvatars = new Promise((r) => C.s.on('avatars', (m) => Object.keys(m).length === 4 && r(m)));
   assert.ok((await B.call('join', { code, name: 'Bo', avatar: 'javascript:alert(1)' })).ok);
   assert.ok((await C.call('join', { code: code.toLowerCase(), name: 'Cy' })).ok);
-  await A.until((st) => st.players.length === 3);
+  await H.until((st) => st.players.length === 3);
   const avatars = await gotAvatars;
   assert.equal(avatars.Ann, DOT, 'drawings are shared');
   assert.equal(avatars.Bo, null, 'anything but a PNG drawing is dropped');
-  assert.ok(A.state.me.isGM && !B.state.me.isGM, 'first in is GM');
+  assert.ok(H.state.me.isGM && !A.state.me.isGM, 'whoever creates the room is the game master');
+  assert.equal(H.state.host.name, 'Hal');
+  assert.ok(!H.state.players.some((p) => p.name === 'Hal'), "the game master isn't a player");
 
   B.s.emit('start'); // non-GM cannot start
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(A.state.phase, 'lobby');
-  A.s.emit('start');
+  H.s.emit('start');
   await A.until(phase('ready'));
   const late = player('Late');
   assert.equal((await late.call('join', { code, name: 'Late' })).ok, false, 'no joining mid-game');
@@ -57,6 +60,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
 
   // A miss: nobody lands within 0.25 s, so nobody answers and the buzzer reopens.
   await Promise.all([A, B, C].map((p) => p.until(phase('armed'))));
+  H.s.emit('buzz', { ms: 500 }); // the game master can't buzz
   A.s.emit('buzz', { ms: 900 }); B.s.emit('buzz', { ms: 100 }); C.s.emit('buzz', { ms: 751 });
   let st = await A.until((s) => s.phase === 'waiting' && s.lastResult);
   assert.equal(st.lastResult.kind, 'miss');
@@ -73,12 +77,14 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   assert.equal(st.buzzerName, 'Bo', 'closest to 0.5 s wins');
   assert.deepEqual(st.buzzResults.map((r) => `${r.name} ${r.off}`), ['Bo 10', 'Cy 30', 'Ann 150']);
   B.s.emit('vote', { correct: true }); // buzzer can't vote
+  H.s.emit('vote', { correct: false }); // nor can the game master
   A.s.emit('vote', { correct: true }); C.s.emit('vote', { correct: false });
   st = await A.until(phase('tiebreak'));
   assert.deepEqual(st.tally, { yes: 1, no: 1 });
   await Promise.all([B, C].map((p) => p.until(phase('tiebreak'))));
   const [picked, other] = A.state.me.isTiebreaker ? [A, C] : [C, A];
   assert.ok(picked.state.me.isTiebreaker && !other.state.me.isTiebreaker && !B.state.me.isTiebreaker);
+  assert.ok(!H.state.me.isTiebreaker, "the game master isn't picked");
   assert.equal(B.state.tiebreakerName, picked.name);
   B.s.emit('tiebreak', { correct: true }); // the buzzer can't settle it
   other.s.emit('tiebreak', { correct: true }); // nor can the judge who wasn't picked
@@ -102,13 +108,13 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   assert.equal(st.players.find((p) => p.name === 'Ann').chipsLeft, 9);
 
   // Reconnect: Cy refreshes mid-game and rejoins the same seat.
-  // Ann (GM) also drops briefly: within the grace period they keep the crown.
-  A.s.close();
-  const A2 = player('Ann'); A2.token = A.token;
+  // Hal (GM) also drops briefly: within the grace period they keep the crown.
+  H.autoNext = false;
+  H.s.close();
+  const H2 = player('Hal'); H2.token = H.token;
   await new Promise((r) => setTimeout(r, 100));
-  assert.ok((await A2.call('join', { code })).ok);
-  assert.ok((await A2.until((s) => s.code === code)).me.isGM, 'GM survives a quick refresh');
-  A.s = A2.s; A.state = A2.state; A2.s.on('state', (s2) => { A.state = s2; A.waiters = A.waiters.filter((w) => !(w.pred(s2) && (w.res(s2), true))); });
+  assert.ok((await H2.call('join', { code })).ok);
+  assert.ok((await H2.until((s) => s.code === code)).me.isGM, 'GM survives a quick refresh');
   C.s.close();
   const C2 = player('Cy'); C2.token = C.token;
   assert.ok((await C2.call('join', { code })).ok);
@@ -133,12 +139,12 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   console.log('final scores:', st.players.map((p) => `${p.name} ${p.score}`).join(', '));
 
   // Play again resets everything.
-  A.s.emit('playAgain');
+  H2.s.emit('playAgain');
   st = await B.until(phase('lobby'));
   assert.ok(st.players.every((p) => p.score === 0 && p.chipsLeft === 10));
 
   // A player gone longer than the grace period stops holding up votes, and the GM role moves on.
-  A.s.emit('start');
+  H2.s.emit('start');
   await B.until(phase('waiting'));
   C2.s.close();
   await B.until(phase('armed'));
@@ -147,16 +153,18 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   A.s.emit('vote', { correct: false });
   st = await A.until((s) => s.phase === 'waiting' && s.lastResult);
   assert.equal(st.lastResult.no, 1, 'resolved without the departed player');
-  A.s.close();
-  st = await B.until((s) => s.me.isGM);
-  console.log('GM passed to Bo after Ann left.');
+  H2.s.close();
+  st = await A.until((s) => s.me.isGM);
+  assert.ok(!st.players.some((p) => p.name === 'Ann'), 'the new game master stops playing');
+  console.log('GM passed to Ann after Hal left.');
+  [A, B].forEach((p) => p.s.close());
 
   // Bad sport: with four players, Zed keeps voting Wrong while the majority says Correct.
-  const [W, X, Y, Z] = ['Wes', 'Xan', 'Yu', 'Zed'].map(player);
-  const code2 = (await W.call('create', { name: 'Wes' })).code;
-  for (const p of [X, Y, Z]) assert.ok((await p.call('join', { code: code2, name: p.name })).ok);
-  await W.until((s) => s.players.length === 4);
-  W.s.emit('start');
+  const [V, W, X, Y, Z] = ['Vic', 'Wes', 'Xan', 'Yu', 'Zed'].map(player); // Vic hosts
+  const code2 = (await V.call('create', { name: 'Vic' })).code;
+  for (const p of [W, X, Y, Z]) assert.ok((await p.call('join', { code: code2, name: p.name })).ok);
+  await V.until((s) => s.players.length === 4);
+  V.s.emit('start');
   const round = async (buzzer, votes, spend = (p) => p.state.me.chips[0]) => {
     await buzzer.until(phase('armed'));
     buzzer.s.emit('buzz', { ms: 500 });
@@ -180,13 +188,14 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   assert.equal(score(st, 'Zed'), 5, 'lost half');
   assert.equal(strikes(st), 0, 'count starts over');
   console.log('Bad sport: warned at 3, halved at 5 (Zed 10 -> 5).');
-  [W, X, Y, Z].forEach((p) => p.s.close());
+  [V, W, X, Y, Z].forEach((p) => p.s.close());
 
   // Next question and Void, with nobody tapping Next automatically.
-  const [P, Q, R, S] = ['Pat', 'Quin', 'Rae', 'Sol'].map((n) => Object.assign(player(n), { autoNext: false }));
+  const [P, Q, R, S, T] = ['Pat', 'Quin', 'Rae', 'Sol', 'Tia'].map((n) => Object.assign(player(n), { autoNext: false })); // Pat hosts
   const code3 = (await P.call('create', { name: 'Pat' })).code;
-  for (const p of [Q, R, S]) assert.ok((await p.call('join', { code: code3, name: p.name })).ok);
+  for (const p of [Q, R, S, T]) assert.ok((await p.call('join', { code: code3, name: p.name })).ok);
   await P.until((s) => s.players.length === 4);
+  assert.equal(P.state.host.name, 'Pat');
   P.s.emit('start');
   await Q.until(phase('ready'));
   Q.s.emit('next'); // only the game master opens the buzzer
@@ -210,9 +219,9 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await Q.until(phase('armed'));
   Q.s.emit('buzz', { ms: 500 });
   await P.until(phase('voting'));
-  P.s.emit('vote', { correct: true }); R.s.emit('vote', { correct: true }); S.s.emit('vote', { correct: false });
+  T.s.emit('vote', { correct: true }); R.s.emit('vote', { correct: true }); S.s.emit('vote', { correct: false });
   await P.until(phase('spending'));
-  P.s.emit('spend', { value: 10 });
+  R.s.emit('spend', { value: 10 });
   await new Promise((r) => setTimeout(r, 100));
   P.s.emit('void');
   st = await S.until(phase('ready'));
@@ -223,16 +232,15 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await Q.until(phase('armed'));
   Q.s.emit('buzz', { ms: 500 });
   await P.until(phase('voting'));
-  [P, R, S].forEach((p) => p.s.emit('vote', { correct: false }));
+  [R, S, T].forEach((p) => p.s.emit('vote', { correct: false }));
   st = await Q.until((s) => s.phase === 'armed' && s.lastResult?.kind === 'wrong');
   assert.equal(score(st, 'Quin'), -3);
   P.s.emit('void');
   st = await Q.until(phase('ready'));
   assert.equal(st.lastResult.kind, 'void');
   console.log('Next question and Void work.');
-  [P, Q, R, S].forEach((p) => p.s.close());
+  [P, Q, R, S, T].forEach((p) => p.s.close());
 
   console.log('All checks passed.');
-  B.s.close();
   srv.kill();
 })().catch((e) => { console.error(e); srv.kill(); process.exit(1); });

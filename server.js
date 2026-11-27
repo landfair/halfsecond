@@ -89,7 +89,9 @@ const find = (room, token) => room.players.find((p) => p.token === token);
 const nameOf = (room, token) => find(room, token)?.name ?? 'Someone';
 
 /** Everyone who judges the current answer: connected players other than the one who buzzed. */
-const judges = (room) => room.players.filter((p) => p.connected && p.token !== room.buzzer);
+/** Everyone but the game master, who hosts and doesn't play. */
+const contestants = (room) => room.players.filter((p) => p.token !== room.gm);
+const judges = (room) => contestants(room).filter((p) => p.connected && p.token !== room.buzzer);
 
 function cleanName(name) {
   return String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
@@ -132,7 +134,7 @@ function reopenBuzzer(room) {
 /** Everyone connected has tapped: no need to wait out the window. */
 function checkBuzz(room) {
   if (room.phase !== 'armed' || !Object.keys(room.attempts).length) return;
-  if (room.players.filter((p) => p.connected).every((p) => p.token in room.attempts)) resolveBuzz(room);
+  if (contestants(room).filter((p) => p.connected).every((p) => p.token in room.attempts)) resolveBuzz(room);
 }
 
 /** The double-tap closest to half a second wins; an exact tie goes to whoever finished first. */
@@ -232,7 +234,7 @@ function checkSpends(room) {
   if (room.majorityCorrect) flagBadSports(room);
 
   // The game ends as soon as anyone has spent their last chip.
-  if (room.players.some((p) => p.chips.size === 0)) {
+  if (contestants(room).some((p) => p.chips.size === 0)) {
     clearTimeout(room.timer);
     clearBuzz(room);
     room.phase = 'over';
@@ -269,7 +271,8 @@ function viewFor(room, token) {
       myVote: room.votes[token],
       mySpend: room.spends[token],
     },
-    players: room.players.map((p) => ({
+    host: room.gm ? { name: nameOf(room, room.gm), connected: !!find(room, room.gm)?.connected } : null,
+    players: contestants(room).map((p) => ({
       name: p.name,
       score: p.score,
       chipsLeft: p.chips.size,
@@ -367,7 +370,7 @@ io.on('connection', (socket) => {
   socket.on('start', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
-    if (room.players.filter((p) => p.connected).length < 2) return;
+    if (contestants(room).filter((p) => p.connected).length < 2) return; // the host doesn't count
     room.players = room.players.filter((p) => p.connected);
     room.lastResult = null;
     endQuestion(room); // the game master opens the buzzer once the first question is read
@@ -398,7 +401,7 @@ io.on('connection', (socket) => {
   // The phone measures the gap between its own two taps, so network lag doesn't matter.
   socket.on('buzz', ({ ms } = {}) => {
     const { room, player } = ctx();
-    if (!room || room.phase !== 'armed' || player.token in room.attempts) return;
+    if (!room || room.phase !== 'armed' || player.token === room.gm || player.token in room.attempts) return;
     ms = Number(ms);
     if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TAP_MS) return;
     room.attempts[player.token] = { ms: Math.round(ms), at: Date.now() };
@@ -414,7 +417,7 @@ io.on('connection', (socket) => {
 
   socket.on('vote', ({ correct } = {}) => {
     const { room, player } = ctx();
-    if (!room || room.phase !== 'voting' || player.token === room.buzzer) return;
+    if (!room || room.phase !== 'voting' || player.token === room.buzzer || player.token === room.gm) return;
     if (player.token in room.votes) return;
     room.votes[player.token] = Boolean(correct);
     checkVotes(room);
@@ -431,7 +434,7 @@ io.on('connection', (socket) => {
 
   socket.on('spend', ({ value } = {}) => {
     const { room, player } = ctx();
-    if (!room || room.phase !== 'spending' || player.token === room.buzzer) return;
+    if (!room || room.phase !== 'spending' || player.token === room.buzzer || player.token === room.gm) return;
     if (player.token in room.spends || !player.chips.has(value)) return;
     room.spends[player.token] = value;
     checkSpends(room);
@@ -478,6 +481,7 @@ function afterDeparture(room) {
     }, EMPTY_ROOM_TTL_MS);
     return;
   }
+  // If the host is gone for good, the next player takes over hosting (and stops playing).
   if (!connected.some((p) => p.token === room.gm)) room.gm = connected[0].token;
   if (room.phase === 'tiebreak' && !connected.some((p) => p.token === room.tiebreaker)) pickTiebreaker(room);
   checkBuzz(room);

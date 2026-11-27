@@ -4,7 +4,7 @@ A party buzzer for phones. Instead of racing to buzz first, you tap twice, tryin
 
 ## How a game works
 
-1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑, who starts games and rematches and opens the buzzer for each question. Everyone else joins with the code and a name. Before joining, each player draws their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. Players who don't draw get their initial. The game master starts the game once at least 2 players are in.
+1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑. The game master hosts and doesn't play: they read the questions, start games and rematches, open the buzzer for each question and void bad buzzes. They don't buzz, vote, spend chips or appear on the scoreboard. Everyone else joins with the code and a name. Before joining, each player draws their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. Players who don't draw get their initial. The game master starts the game once at least 2 players (not counting the game master) are in.
 2. **Next question.** The game master reads a question out loud, then taps *Next question*. After a random 3–5 seconds (the same for everyone), the buzzer appears on every phone at once.
 3. **Tap twice.** Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. A gap more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens for the same question. Players who don't tap are simply out for that question, with no penalty. Everyone sees each player's time, and the winner answers out loud. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
 4. **Judge.** Every other player votes *Correct* or *Wrong*:
@@ -19,7 +19,7 @@ A party buzzer for phones. Instead of racing to buzz first, you tap twice, tryin
 
 The questions themselves happen in real life. The app only handles buzzing and scoring.
 
-If someone refreshes or loses signal, they have 30 seconds to reconnect to the same seat before the game moves on without them. If the game master leaves, the role passes to the next player.
+If someone refreshes or loses signal, they have 30 seconds to reconnect to the same seat before the game moves on without them. If the game master leaves for good, the role passes to the next player, who stops playing and takes over hosting.
 
 ## Run locally
 
