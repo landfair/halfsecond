@@ -110,6 +110,14 @@
   .style-opt .style-icon { grid-row: span 2; font-size: 24px; text-align: center; }
   .style-opt small { color: var(--muted); font-weight: 400; font-size: 13px; }
   .style-opt.on { border-color: var(--accent); background: rgba(255, 207, 63, .08); }
+  /* The game master's OPEN button flashes while it waits for them to finish reading the question. */
+  @keyframes flash {
+    0%, 100% { filter: brightness(1); box-shadow: 0 12px 0 #8a6a07, 0 20px 40px rgba(255, 207, 63, .25); }
+    50% { filter: brightness(1.35); box-shadow: 0 12px 0 #8a6a07, 0 0 70px 18px rgba(255, 207, 63, .75); }
+  }
+  .buzzer.flash { animation: flash 0.8s ease-in-out infinite; }
+  .buzzer.flash:active { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .buzzer.flash { animation-duration: 2s; } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -578,7 +586,7 @@
       const gm = state.host;
       const sameQuestion = ['wrong', 'miss'].includes(state.lastResult?.kind);
       stage = me.isGM
-        ? `${resultBanner()}<button class="buzzer primed" id="next">OPEN<small>the buzzer</small></button>
+        ? `${resultBanner()}<button class="buzzer primed flash" id="next">OPEN<small>the buzzer</small></button>
            <p class="sub">${sameQuestion ? 'Nobody got it yet. Reopen for the same question, or read a new one. ' : ''}Tap <b>the instant you finish reading the question</b>.</p>`
         : `${resultBanner()}<button class="buzzer off" disabled>Listen…</button>
            <p class="sub">The buzzer opens the moment 👑 ${esc(gm?.name ?? 'the game master')} finishes the question.</p>`;
