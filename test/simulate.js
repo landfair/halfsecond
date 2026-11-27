@@ -8,7 +8,7 @@ const { io } = require('socket.io-client');
 const PORT = 3999;
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, REOPEN_MIN_MS: 30, REOPEN_MAX_MS: 50, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150 },
+  env: { ...process.env, PORT, REOPEN_MIN_MS: 30, REOPEN_MAX_MS: 50, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40 },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -69,10 +69,14 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
 
   // Round 1: everyone double-taps; Bo is closest to half a second. Votes tie 1–1, a random judge (Ann or Cy) rules correct.
   await Promise.all([A, B, C].map((p) => p.until(phase('armed'))));
+  const sawReveal1 = C.until(phase('reveal'));
   C.s.emit('buzz', { ms: 9000 }); // nonsense times are ignored
   B.s.emit('buzz', { ms: 510 }); A.s.emit('buzz', { ms: 650 });
   B.s.emit('buzz', { ms: 500 }); // only your first double-tap counts
   C.s.emit('buzz', { ms: 470 });
+  st = await sawReveal1; // everyone sees the math before judging
+  assert.equal(st.reveal.winnerName, 'Bo');
+  assert.deepEqual(st.reveal.entries.map((e) => `${e.name} ${e.ms}`), ['Bo 510', 'Cy 470', 'Ann 650']);
   st = await C.until(phase('voting'));
   assert.equal(st.buzzerName, 'Bo', 'closest to 0.5 s wins');
   assert.deepEqual(st.buzzResults.map((r) => `${r.name} ${r.off}`), ['Bo 10', 'Cy 30', 'Ann 150']);
@@ -130,12 +134,54 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     A.s.emit('vote', { correct: true }); C2.s.emit('vote', { correct: true });
     await A.until(phase('spending'));
     A.s.emit('spend', { value: A.state.me.chips[0] }); C2.s.emit('spend', { value: C2.state.me.chips[0] });
-    st = await A.until((s) => s.phase === 'ready' || s.phase === 'over');
+    st = await A.until((s) => s.phase === 'ready' || s.phase === 'roundover');
     rounds++;
-    if (st.phase === 'over') break;
+    if (st.phase === 'roundover') break;
   }
   assert.equal(rounds, 9, 'Ann had 9 chips left');
   assert.equal(st.players.find((p) => p.name === 'Ann').chipsLeft, 0);
+  console.log('round 1 scores:', st.players.map((p) => `${p.name} ${p.score}`).join(', '));
+
+  // Round 2: buzz in by drawing circles. Fresh chips; scores carry over.
+  const ring = (n, wobble = 0) => Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / (n - 1), k = 1 + wobble * Math.sin(5 * a);
+    return [0.5 + 0.35 * k * Math.cos(a), 0.5 + 0.35 * k * Math.sin(a)];
+  });
+  const corners = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8], [0.2, 0.2]];
+  const box = corners.slice(1).flatMap((c, i) => Array.from({ length: 10 }, (_, k) => [corners[i][0] + ((c[0] - corners[i][0]) * k) / 10, corners[i][1] + ((c[1] - corners[i][1]) * k) / 10]));
+  const boAfterRound1 = score(st, 'Bo');
+  B.s.emit('nextRound'); // only the game master starts round 2
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(A.state.phase, 'roundover');
+  H2.s.emit('nextRound');
+  st = await A.until((s) => s.round === 2);
+  assert.ok(st.players.every((p) => p.chipsLeft === 10), 'fresh chips');
+  assert.equal(score(st, 'Bo'), boAfterRound1, 'scores carry over');
+
+  await Promise.all([A, B, C2].map((p) => p.until(phase('armed'))));
+  const sawReveal2 = A.until(phase('reveal'));
+  B.s.emit('buzz', { ms: 500 }); // round 2 wants a circle, not taps
+  A.s.emit('buzz', { points: ring(80, 0.06) }); C2.s.emit('buzz', { points: box });
+  B.s.emit('buzz', { points: ring(80) });
+  st = await sawReveal2;
+  assert.equal(st.reveal.round, 2);
+  assert.equal(st.reveal.winnerName, 'Bo', 'roundest circle wins');
+  assert.deepEqual(st.reveal.entries.map((e) => `${e.name} ${e.counts}`), ['Bo true', 'Ann true', 'Cy false'], 'a square scores under the cutoff');
+  assert.ok(st.reveal.entries[0].score > 99 && st.reveal.entries[0].points.length > 10);
+
+  // Bo keeps drawing perfect circles until Ann runs out of chips again: then the game is over.
+  let rounds2 = 0;
+  while (true) {
+    if (rounds2) { await B.until(phase('armed')); B.s.emit('buzz', { points: ring(60) }); }
+    await A.until(phase('voting'));
+    A.s.emit('vote', { correct: true }); C2.s.emit('vote', { correct: true });
+    await A.until(phase('spending'));
+    A.s.emit('spend', { value: A.state.me.chips[0] }); C2.s.emit('spend', { value: C2.state.me.chips[0] });
+    st = await A.until((s) => s.phase === 'ready' || s.phase === 'over');
+    rounds2++;
+    if (st.phase === 'over') break;
+  }
+  assert.equal(rounds2, 10, 'Ann spent all 10 fresh chips');
   console.log('final scores:', st.players.map((p) => `${p.name} ${p.score}`).join(', '));
 
   // Play again resets everything.

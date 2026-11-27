@@ -7,6 +7,7 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
+const { analyzeCircle } = require('./circle');
 
 const PORT = process.env.PORT || 3000;
 const CHIP_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -15,6 +16,11 @@ const TARGET_MS = 500; // aim for this gap between your two taps
 const MAX_OFF_MS = Number(process.env.MAX_OFF_MS ?? 250); // further off than this doesn't count
 const BUZZ_WINDOW_MS = Number(process.env.BUZZ_WINDOW_MS ?? 3000); // after the first double-tap, others get this long
 const MAX_TAP_MS = 5000;
+// Round 2: buzz in by drawing the most perfect circle.
+const CIRCLE_WINDOW_MS = Number(process.env.CIRCLE_WINDOW_MS ?? 5000); // after the first circle, others get this long
+const MIN_CIRCLE_SCORE = Number(process.env.MIN_CIRCLE_SCORE ?? 70); // below this a circle doesn't count
+// After every buzz, everyone sees the math behind who got in, before judging starts.
+const REVEAL_MS = Number(process.env.REVEAL_MS ?? 6000); // round 2 gets 1.5× this
 // Bad sport: voting Wrong when the majority votes Correct.
 const BAD_SPORT_WARNING_AT = 3;
 const BAD_SPORT_PENALTY_AT = 5; // lose half your points, then the count starts over
@@ -60,7 +66,10 @@ function createRoom() {
     players: [], // in join order; players[0] is the first to join
     gm: null, // token of the game master
     tiebreaker: null, // token of the player who settles a tied vote
-    phase: 'lobby', // lobby | ready | waiting | armed | voting | tiebreak | spending | over
+    phase: 'lobby', // lobby | ready | waiting | armed | reveal | voting | tiebreak | spending | roundover | over
+    round: 1, // 1: tap twice half a second apart; 2: draw the most perfect circle
+    reveal: null, // the math behind the latest buzz
+    pendingBuzzer: null, // who gets to answer once the reveal is over
     buzzer: null, // token of the player who buzzed in
     attempts: {}, // token -> { ms, at }: each player's double-tap this question
     buzzResults: null, // everyone's taps, closest first, once the buzz is decided
@@ -107,6 +116,8 @@ function clearBuzz(room) {
   room.tiebreaker = null;
   room.attempts = {};
   room.buzzResults = null;
+  room.reveal = null;
+  room.pendingBuzzer = null;
   room.votes = {};
   room.spends = {};
   room.majorityCorrect = false;
@@ -137,28 +148,51 @@ function checkBuzz(room) {
   if (contestants(room).filter((p) => p.connected).every((p) => p.token in room.attempts)) resolveBuzz(room);
 }
 
-/** The double-tap closest to half a second wins; an exact tie goes to whoever finished first. */
+/** Rank everyone's attempt, then show the math to everybody before anyone answers.
+ *  Round 1: the double-tap closest to half a second wins. Round 2: the roundest circle wins.
+ *  An exact tie goes to whoever finished first. */
 function resolveBuzz(room) {
   if (room.phase !== 'armed') return;
   clearTimeout(room.timer);
-  const results = Object.entries(room.attempts)
-    .map(([token, a]) => ({ token, name: nameOf(room, token), ms: a.ms, off: Math.abs(a.ms - TARGET_MS), at: a.at }))
-    .sort((a, b) => a.off - b.off || a.at - b.at);
-  const shown = results.map(({ name, ms, off }) => ({ name, ms, off, counts: off <= MAX_OFF_MS }));
-  const winner = results.find((r) => r.off <= MAX_OFF_MS);
-  if (!winner) {
-    // Nobody was close enough: nobody answers, and the buzzer reopens.
-    room.lastResult = { kind: 'miss', taps: shown };
-    room.notes = [];
+  const entries = Object.entries(room.attempts).map(([token, a]) => {
+    const base = { token, name: nameOf(room, token), at: a.at };
+    if (room.round === 1) {
+      const off = Math.abs(a.ms - TARGET_MS);
+      return { ...base, ms: a.ms, off, counts: off <= MAX_OFF_MS, rank: off };
+    }
+    return { ...base, ...a.circle, counts: a.circle.score >= MIN_CIRCLE_SCORE, rank: -a.circle.score };
+  }).sort((a, b) => a.rank - b.rank || a.at - b.at);
+  const winner = entries.find((e) => e.counts);
+  room.reveal = {
+    round: room.round,
+    entries: entries.map(({ token, at, rank, ...shown }) => shown),
+    winnerName: winner ? winner.name : null,
+  };
+  room.pendingBuzzer = winner ? winner.token : null;
+  room.phase = 'reveal';
+  room.lastResult = null;
+  room.notes = [];
+  room.timer = setTimeout(() => {
+    finishReveal(room);
+    broadcast(room);
+  }, room.round === 1 ? REVEAL_MS : REVEAL_MS * 1.5); // circle math takes longer to read
+}
+
+/** After the math: the winner answers, or if nobody counted, the buzzer reopens for the same question. */
+function finishReveal(room) {
+  if (room.phase !== 'reveal') return;
+  clearTimeout(room.timer);
+  const { entries } = room.reveal;
+  if (!room.pendingBuzzer) {
+    room.lastResult = { kind: 'miss', round: room.round, taps: entries };
     reopenBuzzer(room);
     return;
   }
-  room.buzzResults = shown;
+  room.buzzResults = entries;
   room.phase = 'voting';
-  room.buzzer = winner.token;
+  room.buzzer = room.pendingBuzzer;
+  room.pendingBuzzer = null;
   room.votes = {};
-  room.lastResult = null;
-  room.notes = [];
   checkVotes(room);
 }
 
@@ -234,10 +268,10 @@ function checkSpends(room) {
   if (room.majorityCorrect) flagBadSports(room);
 
   // The game ends as soon as anyone has spent their last chip.
+  // A round ends as soon as anyone has spent their last chip. Round 1 leads into round 2.
   if (contestants(room).some((p) => p.chips.size === 0)) {
-    clearTimeout(room.timer);
     clearBuzz(room);
-    room.phase = 'over';
+    room.phase = room.round === 1 ? 'roundover' : 'over';
   } else {
     endQuestion(room);
   }
@@ -251,7 +285,8 @@ function resetGame(room) {
     p.chips = new Set(CHIP_VALUES);
     p.badVotes = 0;
   }
-  Object.assign(room, { phase: 'lobby', buzzer: null, votes: {}, spends: {}, lastResult: null, notes: [] });
+  clearBuzz(room);
+  Object.assign(room, { phase: 'lobby', round: 1, lastResult: null, notes: [] });
 }
 
 // ---------- what each phone sees ----------
@@ -267,6 +302,7 @@ function viewFor(room, token) {
       isBuzzer: room.buzzer === token,
       isTiebreaker: room.tiebreaker === token,
       myTap: room.attempts[token]?.ms,
+      submitted: token in room.attempts,
       chips: CHIP_VALUES.filter((v) => me.chips.has(v)),
       myVote: room.votes[token],
       mySpend: room.spends[token],
@@ -289,6 +325,9 @@ function viewFor(room, token) {
     buzzResults: room.buzzResults,
     targetMs: TARGET_MS,
     maxOffMs: MAX_OFF_MS,
+    round: room.round,
+    minCircleScore: MIN_CIRCLE_SCORE,
+    reveal: room.phase === 'reveal' ? room.reveal : null,
     tally: room.phase === 'tiebreak' ? tallyVotes(room) : null,
     tiebreakerName: room.phase === 'tiebreak' ? nameOf(room, room.tiebreaker) : null,
     lastResult: room.lastResult,
@@ -377,6 +416,26 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // The host can cut the math reveal short.
+  socket.on('continue', () => {
+    const { room, player } = ctx();
+    if (!room || room.gm !== player.token || room.phase !== 'reveal') return;
+    finishReveal(room);
+    broadcast(room);
+  });
+
+  // Round 1 is over: everyone gets a fresh set of chips, scores carry over.
+  socket.on('nextRound', () => {
+    const { room, player } = ctx();
+    if (!room || room.gm !== player.token || room.phase !== 'roundover') return;
+    room.round = 2;
+    for (const p of room.players) p.chips = new Set(CHIP_VALUES);
+    room.lastResult = null;
+    room.notes = [];
+    endQuestion(room);
+    broadcast(room);
+  });
+
   socket.on('next', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'ready') return;
@@ -391,7 +450,7 @@ io.on('connection', (socket) => {
   socket.on('void', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token) return;
-    if (!['waiting', 'armed', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
+    if (!['waiting', 'armed', 'reveal', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
     room.lastResult = { kind: 'void' };
     room.notes = [];
     endQuestion(room);
@@ -399,17 +458,24 @@ io.on('connection', (socket) => {
   });
 
   // The phone measures the gap between its own two taps, so network lag doesn't matter.
-  socket.on('buzz', ({ ms } = {}) => {
+  // Round 2: the phone sends the stroke, and the server does the scoring.
+  socket.on('buzz', ({ ms, points } = {}) => {
     const { room, player } = ctx();
     if (!room || room.phase !== 'armed' || player.token === room.gm || player.token in room.attempts) return;
-    ms = Number(ms);
-    if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TAP_MS) return;
-    room.attempts[player.token] = { ms: Math.round(ms), at: Date.now() };
+    if (room.round === 1) {
+      ms = Number(ms);
+      if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TAP_MS) return;
+      room.attempts[player.token] = { ms: Math.round(ms), at: Date.now() };
+    } else {
+      const circle = analyzeCircle(points);
+      if (!circle) return;
+      room.attempts[player.token] = { circle, at: Date.now() };
+    }
     if (Object.keys(room.attempts).length === 1) {
       room.timer = setTimeout(() => {
         resolveBuzz(room);
         broadcast(room);
-      }, BUZZ_WINDOW_MS);
+      }, room.round === 1 ? BUZZ_WINDOW_MS : CIRCLE_WINDOW_MS);
     }
     checkBuzz(room);
     broadcast(room);

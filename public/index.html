@@ -81,7 +81,7 @@
   .banner.warn { background: rgba(255, 207, 63, .14); color: var(--accent); }
   .tag.warn { background: rgba(255, 207, 63, .18); color: var(--accent); }
   .banner small { display: block; font-weight: 400; color: var(--muted); margin-top: 4px; }
-  .topbar { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 14px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 14px; white-space: nowrap; }
   .topbar b { color: var(--accent); letter-spacing: .15em; }
   .link { background: none; color: var(--muted); padding: 4px; font-size: 14px; font-weight: 400; text-decoration: underline; }
   .podium { font-size: 64px; text-align: center; margin: 0; }
@@ -93,6 +93,18 @@
   .av.blank { display: inline-flex; align-items: center; justify-content: center; background: var(--line); color: var(--text); font-weight: 800; }
   .av.big { display: block; width: 120px; height: 120px; margin: 0 auto; border-radius: 24px; font-size: 48px; box-shadow: 0 0 0 3px var(--accent); }
   .av.big.blank { display: flex; }
+  .circle-pad { max-width: 320px; }
+  .circ { display: block; flex: none; border-radius: 10px; }
+  .math { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .math li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; }
+  .math li.win { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .math li.out { opacity: .6; }
+  .math .who { font-weight: 700; }
+  .math .eq { color: var(--muted); font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .math .eq b { color: var(--text); }
+  .math .verdict { font-size: 13px; font-weight: 700; }
+  .math .win .verdict { color: var(--accent); }
+  .round-tag { color: var(--accent); font-weight: 700; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -122,9 +134,14 @@
 
   let lastPhase = null;
   let tapStart = null; // time of your first tap, until the second one
+  let circleDrawing = false; // a round-2 stroke is in progress: hold off re-rendering so it isn't wiped
+  let myCircle = null; // the stroke you sent, to show while others finish
   socket.on('state', (s) => {
-    if (s.phase !== 'armed') tapStart = null;
-    if (s.phase === 'voting' && lastPhase === 'armed') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
+    if (s.phase !== 'armed') { tapStart = null; myCircle = null; }
+    if (s.phase === 'reveal' && lastPhase === 'armed') navigator.vibrate?.(40);
+    if (s.phase === 'voting' && lastPhase === 'reveal') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
+    if (circleDrawing && s.phase === 'armed') { state = s; return; }
+    circleDrawing = false;
     if (s.phase === 'armed' && lastPhase !== 'armed') navigator.vibrate?.(20);
     lastPhase = s.phase;
     state = s;
@@ -154,7 +171,104 @@
   function tapResults(taps = state.buzzResults) {
     if (!taps) return '';
     return `<ul class="taps">${taps.map((r) =>
-      `<li class="${r.counts ? '' : 'out'}"><span>${esc(r.name)}</span><span>${secs(r.ms)} · ${r.off} ms off${r.counts ? '' : ' ✗'}</span></li>`).join('')}</ul>`;
+      `<li class="${r.counts ? '' : 'out'}"><span>${esc(r.name)}</span><span>${'ms' in r ? `${secs(r.ms)} · ${r.off} ms off` : `${r.score}% round`}${r.counts ? '' : ' ✗'}</span></li>`).join('')}</ul>`;
+  }
+
+  // ---------- round 2: draw a circle ----------
+  const pct = (x) => `${Math.round(Number(x) * 1000) / 10}%`;
+  const num = (x) => Math.round(Number(x) * 1000) / 10; // pad units, with the pad 100 wide
+
+  /** A drawn stroke, with the circle it was measured against (dashed) and its center. */
+  function circleSvg(e, size = 88) {
+    const pts = e.points.map(([x, y]) => `${num(x)},${num(y)}`).join(' ');
+    const fit = e.cx === undefined ? '' :
+      `<circle cx="${num(e.cx)}" cy="${num(e.cy)}" r="${num(e.r)}" fill="none" stroke="#8c93ad" stroke-width="1.2" stroke-dasharray="3 3"/>
+       <circle cx="${num(e.cx)}" cy="${num(e.cy)}" r="1.6" fill="#8c93ad"/>`;
+    return `<svg class="circ" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">
+      <rect width="100" height="100" rx="8" fill="#fffdf7"/>${fit}
+      <polyline points="${pts}" fill="none" stroke="#1d3557" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function setUpCirclePad() {
+    const pad = document.getElementById('circle-pad');
+    if (!pad) return;
+    const ctx = pad.getContext('2d');
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, pad.width, pad.height);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#1d3557';
+    let pts = [];
+    const at = (e) => {
+      const r = pad.getBoundingClientRect();
+      return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+    };
+    const line = (a, b) => { ctx.beginPath(); ctx.moveTo(a[0] * pad.width, a[1] * pad.height); ctx.lineTo(b[0] * pad.width, b[1] * pad.height); ctx.stroke(); };
+    pad.onpointerdown = (e) => {
+      if (circleDrawing) return;
+      e.preventDefault();
+      try { pad.setPointerCapture(e.pointerId); } catch { /* keep drawing without capture */ }
+      circleDrawing = true;
+      pts = [at(e)];
+      line(pts[0], pts[0]);
+    };
+    pad.onpointermove = (e) => {
+      if (!circleDrawing) return;
+      const evs = e.getCoalescedEvents?.() ?? [];
+      for (const ev of evs.length ? evs : [e]) {
+        const p = at(ev);
+        line(pts.at(-1), p);
+        pts.push(p);
+      }
+    };
+    pad.onpointerup = pad.onpointercancel = () => {
+      if (!circleDrawing) return;
+      circleDrawing = false;
+      if (pts.length < 8) { render(); return; } // a stray tap: the pad stays open
+      const step = Math.ceil(pts.length / 400);
+      const sent = pts.filter((_, i) => i % step === 0 || i === pts.length - 1).map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]);
+      socket.emit('buzz', { points: sent });
+      myCircle = sent;
+      state.me.submitted = true; // show it right away; the server confirms
+      render();
+    };
+  }
+
+  /** The beat after every buzz: everyone sees why the winner got in. */
+  function revealStage() {
+    const rv = state.reveal;
+    const max = state.maxOffMs;
+    let head, items;
+    if (rv.round === 1) {
+      head = `<p class="sub">Time between your two taps, minus half a second. Closest to zero wins. More than ${max} ms off doesn't count.</p>`;
+      items = rv.entries.map((e) => {
+        const win = e.name === rv.winnerName;
+        const diff = e.ms - state.targetMs;
+        const verdict = win ? '🏆 closest' : e.counts ? '✓ counts' : `✗ over ${max} ms`;
+        return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${avatar(e.name)}<div>
+          <div class="who">${esc(e.name)}</div>
+          <div class="eq">${secs(e.ms)} − 0.500 s = <b>${diff >= 0 ? '+' : '−'}${Math.abs(diff)} ms</b></div>
+          <div class="verdict">${verdict}</div></div></li>`;
+      });
+    } else {
+      head = `<p class="sub">Score = roundness × ends meet × goes around. Measured with the pad 100 wide. Highest wins; under ${state.minCircleScore}% doesn't count.</p>`;
+      items = rv.entries.map((e) => {
+        const win = e.name === rv.winnerName;
+        const verdict = win ? '🏆 roundest' : e.tooSmall ? '✗ too small' : e.counts ? '✓ counts' : `✗ under ${state.minCircleScore}%`;
+        return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${circleSvg(e)}<div>
+          <div class="who">${esc(e.name)}: ${e.score}%</div>
+          <div class="eq">Roundness: 1 − (widest ${num(e.rMax)} − narrowest ${num(e.rMin)}) ÷ average ${num(e.r)} = <b>${pct(e.roundness)}</b></div>
+          <div class="eq">Ends meet: gap is ${pct(e.gapShare)} of the way around → <b>${pct(e.endsMeet)}</b></div>
+          <div class="eq">Goes around: ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} → <b>${pct(e.goesAround)}</b></div>
+          <div class="eq">${pct(e.roundness)} × ${pct(e.endsMeet)} × ${pct(e.goesAround)} = <b>${e.score}%</b></div>
+          <div class="verdict">${verdict}</div></div></li>`;
+      });
+    }
+    const foot = rv.winnerName
+      ? `<p class="sub"><b>${esc(rv.winnerName)}</b> answers. Judging starts in a moment…</p>`
+      : `<p class="sub">Nobody counted. The buzzer reopens in a moment…</p>`;
+    const skip = state.me.isGM ? `<button class="secondary" id="continue">${rv.winnerName ? 'Skip to judging' : 'Skip'}</button>` : '';
+    return `<p class="big">The math</p>${head}<ul class="math">${items.join('')}</ul>${foot}${skip}`;
   }
 
   // ---------- drawn profile pictures ----------
@@ -203,14 +317,15 @@
     let last = null;
     pad.onpointerdown = (e) => {
       e.preventDefault();
-      pad.setPointerCapture(e.pointerId);
+      try { pad.setPointerCapture(e.pointerId); } catch { /* keep drawing without capture */ }
       last = at(e);
       ctx.strokeStyle = inks[inkIndex];
       ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...last); ctx.stroke(); // a tap leaves a dot
     };
     pad.onpointermove = (e) => {
       if (!last) return;
-      for (const ev of e.getCoalescedEvents?.() ?? [e]) {
+      const evs = e.getCoalescedEvents?.() ?? [];
+      for (const ev of evs.length ? evs : [e]) {
         const p = at(ev);
         ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke();
         last = p;
@@ -244,7 +359,7 @@
   // ---------- screens ----------
   function render() {
     if (!state) return renderHome();
-    const screens = { lobby: renderLobby, over: renderOver };
+    const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
     (screens[state.phase] || renderGame)();
   }
 
@@ -344,7 +459,8 @@
       return `<div class="banner warn">The game master voided that buzz<small>No points, chips or strikes changed.</small></div>`;
     }
     if (r.kind === 'miss') {
-      return `<div class="banner bad">Nobody was within ${secs(state.maxOffMs)} of half a second<small>Nobody answers. Get ready to tap again.</small></div>${tapResults(r.taps)}`;
+      const what = r.round === 2 ? `Nobody's circle scored ${state.minCircleScore}% or more` : `Nobody was within ${secs(state.maxOffMs)} of half a second`;
+      return `<div class="banner bad">${what}<small>Nobody answers. Get ready to try again.</small></div>${tapResults(r.taps)}`;
     }
     if (r.kind === 'wrong') {
       return `<div class="banner bad">${esc(r.name)} was wrong: −${r.penalty} points<small>Votes: ${r.yes} correct, ${r.no} wrong</small></div>`;
@@ -389,7 +505,20 @@
       stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
     } else if (phase === 'armed' && me.isGM) {
       const players = state.players.filter((p) => p.connected);
-      stage = `<button class="buzzer off" disabled>Buzzer open<small>${players.filter((p) => p.tapped).length} of ${players.length} tapped</small></button>`;
+      const what = state.round === 1 ? 'tapped' : 'circles in';
+      stage = `<button class="buzzer off" disabled>Buzzer open<small>${players.filter((p) => p.tapped).length} of ${players.length} ${what}</small></button>`;
+    } else if (phase === 'armed' && state.round === 2) {
+      if (me.submitted) {
+        const left = state.players.filter((p) => p.connected && !p.tapped).length;
+        stage = `${myCircle ? circleSvg({ points: myCircle }, 200) : ''}<p class="big">Circle sent!</p>
+          <p class="sub">${left ? `Waiting on ${plural(left, 'more player')}…` : 'Doing the math…'} Scores are revealed together.</p>`;
+      } else {
+        stage = `<p class="big">Draw a perfect circle!</p>
+          <canvas id="circle-pad" class="pad circle-pad" width="320" height="320" aria-label="Draw a circle here"></canvas>
+          <p class="sub">One stroke. Lift your finger to send it. Under ${state.minCircleScore}% doesn't count.</p>`;
+      }
+    } else if (phase === 'reveal') {
+      stage = revealStage();
     } else if (phase === 'armed') {
       if (me.myTap !== undefined) {
         const left = state.players.filter((p) => p.connected && !p.tapped).length;
@@ -404,16 +533,16 @@
       }
     } else if (phase === 'voting' && me.isGM) {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
-      stage = `<p class="big">${who} was closest!</p><p class="sub">The players are judging the answer. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
+      stage = `<p class="big">${who} ${state.round === 2 ? 'drew the roundest circle!' : 'was closest!'}</p><p class="sub">The players are judging the answer. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
     } else if (phase === 'voting') {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
       if (me.isBuzzer) {
-        stage = `<p class="big">You were closest!</p><p class="sub">Give your answer out loud. The others are judging it.</p>${tapResults()}`;
+        stage = `<p class="big">${state.round === 2 ? 'Your circle was roundest!' : 'You were closest!'}</p><p class="sub">Give your answer out loud. The others are judging it.</p>${tapResults()}`;
       } else if (me.myVote === undefined) {
-        stage = `<p class="big">${who} was closest!</p><p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
+        stage = `<p class="big">${who} ${state.round === 2 ? 'drew the roundest circle!' : 'was closest!'}</p><p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
           <div class="row"><button class="yes" data-vote="1">Correct</button><button class="no" data-vote="0">Wrong</button></div>${tapResults()}`;
       } else {
-        stage = `<p class="big">${who} was closest!</p><p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
+        stage = `<p class="big">${who} ${state.round === 2 ? 'drew the roundest circle!' : 'was closest!'}</p><p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
       }
     } else if (phase === 'tiebreak') {
       const t = state.tally;
@@ -442,7 +571,7 @@
     if (['voting', 'tiebreak', 'spending'].includes(phase)) stage = avatar(state.buzzerName, true) + stage;
 
     app.innerHTML = `
-      <div class="topbar"><span>Game <b>${state.code}</b></span><span>${me.isGM ? "👑 You're the game master" : `Your chips: ${me.chips.join(' ') || 'none'}`}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round}</span></span><span>${me.isGM ? '👑 Game master' : `Chips: ${me.chips.join(' ') || 'none'}`}</span></div>
       <section class="stage">${badSportBanners()}${stage}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -453,11 +582,27 @@
     app.querySelectorAll('[data-vote]').forEach((b) => (b.onclick = () => socket.emit('vote', { correct: b.dataset.vote === '1' })));
     app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
     document.getElementById('next')?.addEventListener('click', () => socket.emit('next'));
+    document.getElementById('continue')?.addEventListener('click', () => socket.emit('continue'));
+    setUpCirclePad();
     document.getElementById('void')?.addEventListener('click', () => {
       const early = ['waiting', 'armed'].includes(state.phase);
       if (confirm(early ? 'Close the buzzer until you tap Next question?' : 'Void this buzz? Nobody gains or loses anything.')) socket.emit('void');
     });
     app.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => socket.emit('spend', { value: Number(b.dataset.chip) })));
+  }
+
+  function renderRoundOver() {
+    app.innerHTML = `
+      <p class="podium">⭕</p>
+      <p class="big">Round 1 is over!</p>
+      ${badSportBanners()}${resultBanner()}
+      <div class="card">${playerList()}</div>
+      <div class="card"><p class="big" style="font-size:22px">Round 2: circles</p>
+        <p class="sub">To buzz in, draw the most perfect circle you can in one stroke. Everyone gets a fresh set of chips, and scores carry over.</p></div>
+      ${state.me.isGM ? '<button id="round2">Start round 2</button>' : '<p class="sub">The game master 👑 starts round 2.</p>'}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('round2')?.addEventListener('click', () => socket.emit('nextRound'));
+    document.getElementById('leave').onclick = leave;
   }
 
   function renderOver() {
@@ -468,7 +613,7 @@
       ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
-      <p class="sub">Someone spent their last chip, so the game is over.</p>
+      <p class="sub">Someone spent their last chip in round 2, so the game is over.</p>
       <div class="card">${playerList()}</div>
       ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
       <button class="link" id="leave">Leave game</button>`;
