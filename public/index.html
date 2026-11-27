@@ -318,6 +318,28 @@
   /** A pad with two inks and nothing else: no eraser, no undo, no clearing.
    *  The ink is translucent like a marker: where strokes cross, the ink gets darker. */
   const MARKER_ALPHA = 0.55;
+  const STROKE_WIDTH = 11;
+
+  /** A crayon-like grain: the ink color with small random gaps, tiled across the pad.
+   *  It's fixed to the pad, so redrawing a stroke doesn't make the grain shimmer. */
+  const grains = {};
+  function crayonInk(ctx, color) {
+    if (!grains[color]) {
+      const g = document.createElement('canvas');
+      g.width = g.height = 64;
+      const gctx = g.getContext('2d');
+      gctx.fillStyle = color;
+      gctx.fillRect(0, 0, 64, 64);
+      const img = gctx.getImageData(0, 0, 64, 64);
+      for (let i = 3; i < img.data.length; i += 4) {
+        const r = Math.random();
+        img.data[i] = r < 0.12 ? 0 : r < 0.3 ? 160 : 255; // a few gaps, some thin spots, mostly solid
+      }
+      gctx.putImageData(img, 0, 0);
+      grains[color] = g;
+    }
+    return ctx.createPattern(grains[color], 'repeat');
+  }
   function setUpPad() {
     const pad = document.getElementById('pad');
     const ctx = pad.getContext('2d');
@@ -351,9 +373,9 @@
     const drawStroke = () => {
       show();
       ctx.globalAlpha = MARKER_ALPHA;
-      ctx.strokeStyle = ctx.fillStyle = inks[inkIndex];
+      ctx.strokeStyle = ctx.fillStyle = crayonInk(ctx, inks[inkIndex]);
       ctx.lineCap = ctx.lineJoin = 'round';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = STROKE_WIDTH;
       ctx.beginPath();
       if (stroke.length === 1) {
         // A tap leaves a dot. (A zero-length line doesn't show up in every browser, iPhone Safari included.)
