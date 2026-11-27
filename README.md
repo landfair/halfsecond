@@ -4,16 +4,18 @@ A party buzzer for phones. Instead of racing to buzz first, you tap twice, tryin
 
 ## How a game works
 
-1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑, who starts games and rematches. Everyone else joins with the code and a name. Before joining, each player draws their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. Players who don't draw get their initial. The game master starts the game once at least 2 players are in.
-2. **Tap twice.** The buzzer appears on every phone at the same moment. Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. A gap more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens. Players who don't tap are simply out for that question, with no penalty. Everyone sees each player's time, and the winner answers out loud. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
-3. **Judge.** Every other player votes *Correct* or *Wrong*:
-   - **Majority wrong:** the answerer loses 3 points.
+1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑, who starts games and rematches and opens the buzzer for each question. Everyone else joins with the code and a name. Before joining, each player draws their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. Players who don't draw get their initial. The game master starts the game once at least 2 players are in.
+2. **Next question.** The game master reads a question out loud, then taps *Next question*. After a random 3–5 seconds (the same for everyone), the buzzer appears on every phone at once.
+3. **Tap twice.** Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. A gap more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens for the same question. Players who don't tap are simply out for that question, with no penalty. Everyone sees each player's time, and the winner answers out loud. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
+4. **Judge.** Every other player votes *Correct* or *Wrong*:
+   - **Majority wrong:** the answerer loses 3 points, and the buzzer reopens for the same question.
    - **Tie:** a random player who didn't buzz in decides.
-   - **Majority correct:** go to step 4.
-4. **Spend.** Each player starts with one chip of each value from 1 to 10. When an answer is judged correct, every other player spends one unused chip, and the answerer earns the average of the chips spent.
+   - **Majority correct:** go to step 5.
+5. **Spend.** Each player starts with one chip of each value from 1 to 10. When an answer is judged correct, every other player spends one unused chip, and the answerer earns the average of the chips spent.
    - **Bad sport:** voting Wrong when the majority votes Correct counts as a strike. At 3 strikes you get a warning, and everyone sees a ⚠️ next to your name. At 5 you lose half your points, and the count starts over. A tie broken by a random player doesn't count, and this can only happen with 4 or more players.
-5. **Reopen.** The buzzer returns after a random 3–5 seconds. The delay is the same for everyone.
-6. **Game over** as soon as any player has spent their last chip. The game master can then start a rematch with the same players.
+   After the chips are in, the question is over, and the buzzer stays closed until the game master taps *Next question*.
+6. **Void.** If someone buzzes before a question was asked, or anything else goes wrong, the game master can tap *Void this buzz* at any point before the chips are in. Nobody's points, chips or bad-sport strikes change, and the buzzer stays closed until *Next question*.
+7. **Game over** as soon as any player has spent their last chip. The game master can then start a rematch with the same players.
 
 The questions themselves happen in real life. The app only handles buzzing and scoring.
 

@@ -316,7 +316,7 @@
       </div>
       ${state.me.isGM
         ? `<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-           <p class="sub">${count < 2 ? 'You need at least 2 players.' : 'You are the game master 👑.'}</p>`
+           <p class="sub">${count < 2 ? 'You need at least 2 players.' : 'You are the game master 👑. Tap Next question after reading each question.'}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
@@ -332,6 +332,9 @@
   function resultBanner() {
     const r = state.lastResult;
     if (!r) return '';
+    if (r.kind === 'void') {
+      return `<div class="banner warn">The game master voided that buzz<small>No points, chips or strikes changed.</small></div>`;
+    }
     if (r.kind === 'miss') {
       return `<div class="banner bad">Nobody was within ${secs(state.maxOffMs)} of half a second<small>Nobody answers. Get ready to tap again.</small></div>${tapResults(r.taps)}`;
     }
@@ -355,12 +358,27 @@
     }).join('');
   }
 
+  /** Game master only: cancel a buzz that came too early, or anything else that went wrong. */
+  function voidButton() {
+    if (!state.me.isGM) return '';
+    if (['waiting', 'armed'].includes(state.phase)) return '<button class="link" id="void">Close the buzzer (no question yet)</button>';
+    if (['voting', 'tiebreak', 'spending'].includes(state.phase)) return '<button class="secondary" id="void">Void this buzz (asked too early?)</button>';
+    return '';
+  }
+
   function renderGame() {
     const { phase, me } = state;
     const who = `<span class="who">${esc(state.buzzerName)}</span>`;
     let stage = '';
 
-    if (phase === 'waiting') {
+    if (phase === 'ready') {
+      const gm = state.players.find((p) => p.isGM);
+      stage = me.isGM
+        ? `${resultBanner()}<button class="buzzer primed" id="next">NEXT<small>question</small></button>
+           <p class="sub">Read the question out loud, then tap. The buzzer opens 3–5 seconds later.</p>`
+        : `${resultBanner()}<button class="buzzer off" disabled>Next question…</button>
+           <p class="sub">👑 ${esc(gm?.name ?? 'The game master')} opens the buzzer once the question is read.</p>`;
+    } else if (phase === 'waiting') {
       stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
     } else if (phase === 'armed') {
       if (me.myTap !== undefined) {
@@ -410,7 +428,7 @@
 
     app.innerHTML = `
       <div class="topbar"><span>Game <b>${state.code}</b></span><span>Your chips: ${me.chips.join(' ') || 'none'}</span></div>
-      <section class="stage">${badSportBanners()}${stage}</section>
+      <section class="stage">${badSportBanners()}${stage}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
 
@@ -419,6 +437,11 @@
     if (buzz) buzz.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(e.timeStamp); }, { once: true });
     app.querySelectorAll('[data-vote]').forEach((b) => (b.onclick = () => socket.emit('vote', { correct: b.dataset.vote === '1' })));
     app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
+    document.getElementById('next')?.addEventListener('click', () => socket.emit('next'));
+    document.getElementById('void')?.addEventListener('click', () => {
+      const early = ['waiting', 'armed'].includes(state.phase);
+      if (confirm(early ? 'Close the buzzer until you tap Next question?' : 'Void this buzz? Nobody gains or loses anything.')) socket.emit('void');
+    });
     app.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => socket.emit('spend', { value: Number(b.dataset.chip) })));
   }
 

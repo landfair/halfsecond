@@ -60,7 +60,7 @@ function createRoom() {
     players: [], // in join order; players[0] is the first to join
     gm: null, // token of the game master
     tiebreaker: null, // token of the player who settles a tied vote
-    phase: 'lobby', // lobby | waiting | armed | voting | tiebreak | spending | over
+    phase: 'lobby', // lobby | ready | waiting | armed | voting | tiebreak | spending | over
     buzzer: null, // token of the player who buzzed in
     attempts: {}, // token -> { ms, at }: each player's double-tap this question
     buzzResults: null, // everyone's taps, closest first, once the buzz is decided
@@ -99,16 +99,28 @@ const round1 = (n) => Math.round(n * 10) / 10;
 
 // ---------- game flow ----------
 
-/** Hide the buzzer for a random 3-5 s, then show it to everyone at the same moment. */
-function reopenBuzzer(room) {
+function clearBuzz(room) {
   clearTimeout(room.timer);
-  room.phase = 'waiting';
   room.buzzer = null;
   room.tiebreaker = null;
   room.attempts = {};
   room.buzzResults = null;
   room.votes = {};
   room.spends = {};
+  room.majorityCorrect = false;
+}
+
+/** The question is finished (or voided): keep the buzzer closed until the game master taps Next question. */
+function endQuestion(room) {
+  clearBuzz(room);
+  room.phase = 'ready';
+}
+
+/** Hide the buzzer for a random 3-5 s, then show it to everyone at the same moment.
+ *  Used when the game master opens a new question, and after a miss or a wrong answer (same question, try again). */
+function reopenBuzzer(room) {
+  clearBuzz(room);
+  room.phase = 'waiting';
   const delay = REOPEN_MIN_MS + Math.random() * (REOPEN_MAX_MS - REOPEN_MIN_MS);
   room.timer = setTimeout(() => {
     if (room.phase !== 'waiting') return;
@@ -180,7 +192,7 @@ function markWrong(room) {
 }
 
 function markCorrect(room, { byMajority = false } = {}) {
-  if (byMajority) flagBadSports(room);
+  room.majorityCorrect = byMajority; // strikes are counted once the chips are in, so a void can cancel them
   room.phase = 'spending';
   room.spends = {};
   room.lastResult = null;
@@ -217,14 +229,15 @@ function checkSpends(room) {
   const winner = find(room, room.buzzer);
   if (winner) winner.score = round1(winner.score + avg);
   room.lastResult = { kind: 'correct', name: nameOf(room, room.buzzer), points: round1(avg), spent };
+  if (room.majorityCorrect) flagBadSports(room);
 
   // The game ends as soon as anyone has spent their last chip.
   if (room.players.some((p) => p.chips.size === 0)) {
     clearTimeout(room.timer);
+    clearBuzz(room);
     room.phase = 'over';
-    room.buzzer = null;
   } else {
-    reopenBuzzer(room);
+    endQuestion(room);
   }
 }
 
@@ -357,7 +370,28 @@ io.on('connection', (socket) => {
     if (room.players.filter((p) => p.connected).length < 2) return;
     room.players = room.players.filter((p) => p.connected);
     room.lastResult = null;
+    endQuestion(room); // the game master opens the buzzer once the first question is read
+    broadcast(room);
+  });
+
+  socket.on('next', () => {
+    const { room, player } = ctx();
+    if (!room || room.gm !== player.token || room.phase !== 'ready') return;
+    room.lastResult = null;
+    room.notes = [];
     reopenBuzzer(room);
+    broadcast(room);
+  });
+
+  // Someone buzzed before the question was asked (or anything else went wrong):
+  // cancel this buzz completely. No points, chips or strikes change.
+  socket.on('void', () => {
+    const { room, player } = ctx();
+    if (!room || room.gm !== player.token) return;
+    if (!['waiting', 'armed', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
+    room.lastResult = { kind: 'void' };
+    room.notes = [];
+    endQuestion(room);
     broadcast(room);
   });
 

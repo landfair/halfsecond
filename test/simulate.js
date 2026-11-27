@@ -14,15 +14,18 @@ const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
 
 function player(name) {
   const s = io(URL, { forceNew: true });
-  const p = { name, s, token: name + '-token', state: null, waiters: [] };
+  // autoNext: when this player is game master, tap Next question as soon as a question ends.
+  const p = { name, s, token: name + '-token', state: null, waiters: [], autoNext: true };
   s.on('state', (st) => {
     p.state = st;
     p.waiters = p.waiters.filter((w) => !(w.pred(st) && (w.res(st), true)));
+    if (p.autoNext && st.phase === 'ready' && st.me.isGM) s.emit('next');
   });
   p.until = (pred) => (p.state && pred(p.state) ? Promise.resolve(p.state) : new Promise((res) => p.waiters.push({ pred, res })));
   p.call = (ev, data) => new Promise((res) => s.emit(ev, { ...data, token: p.token }, res));
   return p;
 }
+setTimeout(() => { console.error('Timed out: a step never happened.'); srv.kill(); process.exit(1); }, 60000).unref();
 const phase = (ph) => (st) => st.phase === ph;
 const score = (st, n) => st.players.find((p) => p.name === n).score;
 
@@ -47,7 +50,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(A.state.phase, 'lobby');
   A.s.emit('start');
-  await A.until(phase('waiting'));
+  await A.until(phase('ready'));
   const late = player('Late');
   assert.equal((await late.call('join', { code, name: 'Late' })).ok, false, 'no joining mid-game');
   late.s.close();
@@ -84,7 +87,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   picked.s.emit('tiebreak', { correct: true });
   await C.until(phase('spending'));
   A.s.emit('spend', { value: 10 }); C.s.emit('spend', { value: 5 });
-  st = await A.until(phase('waiting'));
+  st = await A.until(phase('ready')); // a correct answer ends the question
   assert.equal(score(st, 'Bo'), 7.5);
   assert.equal(st.me.chips.includes(10), false);
 
@@ -93,7 +96,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   C.s.emit('buzz', { ms: 500 });
   await A.until(phase('voting'));
   A.s.emit('vote', { correct: false }); B.s.emit('vote', { correct: false });
-  st = await A.until(phase('waiting'));
+  st = await A.until(phase('waiting')); // a wrong answer reopens the same question by itself
   assert.equal(score(st, 'Cy'), -3);
   assert.equal(st.lastResult.kind, 'wrong');
   assert.equal(st.players.find((p) => p.name === 'Ann').chipsLeft, 9);
@@ -121,7 +124,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     A.s.emit('vote', { correct: true }); C2.s.emit('vote', { correct: true });
     await A.until(phase('spending'));
     A.s.emit('spend', { value: A.state.me.chips[0] }); C2.s.emit('spend', { value: C2.state.me.chips[0] });
-    st = await A.until((s) => s.phase === 'waiting' || s.phase === 'over');
+    st = await A.until((s) => s.phase === 'ready' || s.phase === 'over');
     rounds++;
     if (st.phase === 'over') break;
   }
@@ -162,7 +165,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     judges.forEach((p) => p.s.emit('vote', { correct: votes[p.name] ?? true }));
     await Promise.all(judges.map((p) => p.until(phase('spending'))));
     judges.forEach((p) => p.s.emit('spend', { value: spend(p) }));
-    return W.until((s) => s.phase === 'waiting' && s.lastResult);
+    return W.until((s) => s.phase === 'ready' && s.lastResult);
   };
   st = await round(Z, {}, (p) => p.state.me.chips.at(-1)); // Zed earns (10+10+10)/3 = 10
   assert.equal(score(st, 'Zed'), 10);
@@ -178,6 +181,56 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   assert.equal(strikes(st), 0, 'count starts over');
   console.log('Bad sport: warned at 3, halved at 5 (Zed 10 -> 5).');
   [W, X, Y, Z].forEach((p) => p.s.close());
+
+  // Next question and Void, with nobody tapping Next automatically.
+  const [P, Q, R, S] = ['Pat', 'Quin', 'Rae', 'Sol'].map((n) => Object.assign(player(n), { autoNext: false }));
+  const code3 = (await P.call('create', { name: 'Pat' })).code;
+  for (const p of [Q, R, S]) assert.ok((await p.call('join', { code: code3, name: p.name })).ok);
+  await P.until((s) => s.players.length === 4);
+  P.s.emit('start');
+  await Q.until(phase('ready'));
+  Q.s.emit('next'); // only the game master opens the buzzer
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(Q.state.phase, 'ready');
+  P.s.emit('next');
+  await Q.until(phase('armed'));
+
+  // Quin buzzes before the question was read; the game master voids it.
+  Q.s.emit('buzz', { ms: 500 });
+  await P.until(phase('voting'));
+  R.s.emit('void'); // only the game master can void
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(P.state.phase, 'voting');
+  P.s.emit('void');
+  st = await Q.until(phase('ready'));
+  assert.equal(st.lastResult.kind, 'void');
+
+  // A void during chip spending changes nothing, not even Sol's bad-sport strike.
+  P.s.emit('next');
+  await Q.until(phase('armed'));
+  Q.s.emit('buzz', { ms: 500 });
+  await P.until(phase('voting'));
+  P.s.emit('vote', { correct: true }); R.s.emit('vote', { correct: true }); S.s.emit('vote', { correct: false });
+  await P.until(phase('spending'));
+  P.s.emit('spend', { value: 10 });
+  await new Promise((r) => setTimeout(r, 100));
+  P.s.emit('void');
+  st = await S.until(phase('ready'));
+  assert.ok(st.players.every((p) => p.score === 0 && p.chipsLeft === 10 && p.badVotes === 0), 'a void leaves no trace');
+
+  // A wrong answer reopens the same question without Next; the GM can still close the buzzer early.
+  P.s.emit('next');
+  await Q.until(phase('armed'));
+  Q.s.emit('buzz', { ms: 500 });
+  await P.until(phase('voting'));
+  [P, R, S].forEach((p) => p.s.emit('vote', { correct: false }));
+  st = await Q.until((s) => s.phase === 'armed' && s.lastResult?.kind === 'wrong');
+  assert.equal(score(st, 'Quin'), -3);
+  P.s.emit('void');
+  st = await Q.until(phase('ready'));
+  assert.equal(st.lastResult.kind, 'void');
+  console.log('Next question and Void work.');
+  [P, Q, R, S].forEach((p) => p.s.close());
 
   console.log('All checks passed.');
   B.s.close();
