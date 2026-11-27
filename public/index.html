@@ -315,20 +315,28 @@
     return src ? `<img class="${cls}" src="${src}" alt="">` : `<span class="${cls} blank">${esc((name || '?')[0].toUpperCase())}</span>`;
   }
 
-  /** A pad with two inks and nothing else: no eraser, no undo, no clearing. */
+  /** A pad with two inks and nothing else: no eraser, no undo, no clearing.
+   *  The ink is translucent like a marker: where strokes cross, the ink gets darker. */
+  const MARKER_ALPHA = 0.55;
   function setUpPad() {
     const pad = document.getElementById('pad');
     const ctx = pad.getContext('2d');
-    ctx.fillStyle = PAPER;
-    ctx.fillRect(0, 0, pad.width, pad.height);
+    // Everything already drawn lives on an offscreen "paper". The stroke in progress is redrawn on top
+    // of it in one pass, so a single stroke stays even and only separate strokes stack up darker.
+    const paper = document.createElement('canvas');
+    paper.width = pad.width;
+    paper.height = pad.height;
+    const pctx = paper.getContext('2d');
+    pctx.fillStyle = PAPER;
+    pctx.fillRect(0, 0, paper.width, paper.height);
+    const show = () => { ctx.globalAlpha = 1; ctx.drawImage(paper, 0, 0); };
+    show();
     const saved = store.getItem('avatar');
     if (saved) {
       const img = new Image();
-      img.onload = () => ctx.drawImage(img, 0, 0, pad.width, pad.height);
+      img.onload = () => { pctx.drawImage(img, 0, 0, paper.width, paper.height); show(); };
       img.src = saved;
     }
-    ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.lineWidth = 6;
 
     document.querySelectorAll('[data-ink]').forEach((b) => (b.onclick = () => {
       inkIndex = Number(b.dataset.ink);
@@ -339,31 +347,45 @@
       const r = pad.getBoundingClientRect();
       return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height];
     };
-    let last = null;
+    let stroke = null; // points of the stroke in progress
+    const drawStroke = () => {
+      show();
+      ctx.globalAlpha = MARKER_ALPHA;
+      ctx.strokeStyle = ctx.fillStyle = inks[inkIndex];
+      ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      if (stroke.length === 1) {
+        // A tap leaves a dot. (A zero-length line doesn't show up in every browser, iPhone Safari included.)
+        ctx.arc(...stroke[0], ctx.lineWidth / 2, 0, 2 * Math.PI);
+        ctx.fill();
+      } else {
+        ctx.moveTo(...stroke[0]);
+        for (const p of stroke.slice(1)) ctx.lineTo(...p);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    };
     pad.onpointerdown = (e) => {
       e.preventDefault();
       try { pad.setPointerCapture(e.pointerId); } catch { /* keep drawing without capture */ }
-      last = at(e);
-      ctx.strokeStyle = inks[inkIndex];
-      // A tap leaves a dot. (A zero-length line doesn't show up in every browser, iPhone Safari included.)
-      ctx.fillStyle = inks[inkIndex];
-      ctx.beginPath(); ctx.arc(...last, ctx.lineWidth / 2, 0, 2 * Math.PI); ctx.fill();
+      stroke = [at(e)];
+      drawStroke();
     };
     pad.onpointermove = (e) => {
-      if (!last) return;
+      if (!stroke) return;
       const evs = e.getCoalescedEvents?.() ?? [];
-      for (const ev of evs.length ? evs : [e]) {
-        const p = at(ev);
-        ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke();
-        last = p;
-      }
+      for (const ev of evs.length ? evs : [e]) stroke.push(at(ev));
+      drawStroke();
     };
     pad.onpointerup = pad.onpointercancel = () => {
-      if (!last) return;
-      last = null;
+      if (!stroke) return;
+      stroke = null;
+      pctx.drawImage(pad, 0, 0); // the finished stroke becomes part of the paper
       store.setItem('avatar', pad.toDataURL('image/png'));
     };
   }
+
 
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
