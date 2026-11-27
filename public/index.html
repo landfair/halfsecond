@@ -192,11 +192,28 @@
   body.screen .math .circ { width: 96px; height: 96px; }
   body.screen .math .av { width: 56px; height: 56px; }
   .screen-board { position: sticky; top: 16px; }
-  .screen-board .players { counter-reset: rank; }
-  .screen-board .players li { font-size: 22px; padding: 10px 14px; }
-  .screen-board .players li::before { counter-increment: rank; content: counter(rank); font-weight: 700; width: 1.4em; text-align: center; }
-  .screen-board .players .score { font-size: 28px; }
-  .screen-board .av { width: 44px; height: 44px; }
+  .screen-board .players, .final-board .players { counter-reset: rank; }
+  .screen-board .players li, .final-board .players li { font-size: 22px; padding: 10px 14px; }
+  .screen-board .players li::before, .final-board .players li::before { counter-increment: rank; content: counter(rank); font-weight: 700; width: 1.4em; text-align: center; }
+  .screen-board .players .score, .final-board .players .score { font-size: 28px; }
+  .screen-board .av, .final-board .av { width: 44px; height: 44px; }
+  /* Game over: the whole class's standings under the podium, in two columns when there are many. */
+  .final-board { max-width: 980px; width: 100%; margin: 0 auto; }
+  .final-board .players { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px 16px; }
+  body.screen .screen-stage:has(.final-board) { justify-content: flex-start; gap: 14px; min-height: 0; }
+  body.screen .screen-stage:has(.final-board) .screen-big { font-size: 60px; }
+  body.screen .screen-stage:has(.final-board) .step .av.big { width: 84px; height: 84px; font-size: 38px; border-radius: 18px; }
+  body.screen .screen-stage:has(.final-board) .step-name { font-size: 22px; }
+  body.screen .screen-stage:has(.final-board) .step-score { font-size: 18px; }
+  body.screen .screen-stage:has(.final-board) .step .block { width: 150px; font-size: 40px; padding-top: 6px; }
+  body.screen .screen-stage:has(.final-board) .step-1 .block { height: 100px; }
+  body.screen .screen-stage:has(.final-board) .step-2 .block { height: 68px; }
+  body.screen .screen-stage:has(.final-board) .step-3 .block { height: 44px; }
+  .final-board { padding: 12px 16px; gap: 8px; }
+  .final-board .players li { font-size: 20px; padding: 6px 12px; }
+  .final-board .players .score { font-size: 24px; }
+  .final-board .av { width: 36px; height: 36px; }
+  .final-board .chips { display: none; }
   .screen-join { flex-direction: row; align-items: center; gap: 32px; padding: 28px 36px; max-width: 860px; margin: 0 auto; width: 100%; }
   .qr { width: 240px; flex: none; background: white; border: var(--stroke); border-radius: 16px; padding: 8px; }
   .qr svg { display: block; width: 100%; height: auto; }
@@ -746,7 +763,8 @@
         const order = [1, 0, 2].filter((i) => top[i]);
         return `<p class="screen-big">🏆 ${esc(top[0]?.name ?? '')} wins!</p>
           <div class="podium-row">${order.map((i) => `<div class="step step-${i + 1}">${avatar(top[i].name, true)}
-            <span class="step-name">${esc(top[i].name)}</span><span class="step-score">${fmt(top[i].score)}</span><div class="block">${i + 1}</div></div>`).join('')}</div>`;
+            <span class="step-name">${esc(top[i].name)}</span><span class="step-score">${fmt(top[i].score)}</span><div class="block">${i + 1}</div></div>`).join('')}</div>
+          <div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
       }
       default:
         return '';
@@ -759,7 +777,7 @@
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
     const st = STYLES[state.style];
-    const board = state.phase === 'lobby' ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
