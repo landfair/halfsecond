@@ -4,7 +4,7 @@ A party buzzer for phones. Instead of racing to buzz first, you tap twice, tryin
 
 ## How a game works
 
-1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑, who starts games and rematches. Everyone else joins with the code and a name. The game master starts the game once at least 2 players are in.
+1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑, who starts games and rematches. Everyone else joins with the code and a name. Before joining, each player draws their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. Players who don't draw get their initial. The game master starts the game once at least 2 players are in.
 2. **Tap twice.** The buzzer appears on every phone at the same moment. Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. A gap more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens. Players who don't tap are simply out for that question, with no penalty. Everyone sees each player's time, and the winner answers out loud. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
 3. **Judge.** Every other player votes *Correct* or *Wrong*:
    - **Majority wrong:** the answerer loses 3 points.

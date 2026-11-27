@@ -22,6 +22,7 @@ const REOPEN_MIN_MS = Number(process.env.REOPEN_MIN_MS ?? 3000);
 const REOPEN_MAX_MS = Number(process.env.REOPEN_MAX_MS ?? 5000);
 const MAX_PLAYERS = 16;
 const MAX_NAME = 16;
+const MAX_AVATAR_CHARS = 150_000; // a drawn profile picture, as a PNG data URL
 const EMPTY_ROOM_TTL_MS = 30 * 60 * 1000;
 // A refresh or a brief signal drop shouldn't count as leaving: wait this long before moving on without them.
 const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS ?? 30000);
@@ -74,8 +75,14 @@ function createRoom() {
   return room;
 }
 
-function newPlayer(token, name, socketId) {
-  return { token, name, socketId, connected: true, score: 0, chips: new Set(CHIP_VALUES), badVotes: 0 };
+function newPlayer(token, name, socketId, avatar) {
+  return { token, name, socketId, avatar, connected: true, score: 0, chips: new Set(CHIP_VALUES), badVotes: 0 };
+}
+
+/** Only accept a PNG data URL, so a drawing can't smuggle anything else into other players' pages. */
+function cleanAvatar(avatar) {
+  return typeof avatar === 'string' && avatar.length <= MAX_AVATAR_CHARS &&
+    /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(avatar) ? avatar : null;
 }
 
 const find = (room, token) => room.players.find((p) => p.token === token);
@@ -295,21 +302,23 @@ io.on('connection', (socket) => {
     socket.data.token = player.token;
     socket.join(room.code);
     ack?.({ ok: true, code: room.code });
+    // Drawings are sent once per join, not with every game update, to keep updates small.
+    io.to(room.code).emit('avatars', Object.fromEntries(room.players.map((p) => [p.name, p.avatar])));
     broadcast(room);
   }
 
-  socket.on('create', ({ name, token } = {}, ack) => {
+  socket.on('create', ({ name, token, avatar } = {}, ack) => {
     name = cleanName(name);
     if (!name) return ack?.({ ok: false, error: 'Enter your name.' });
     if (!token) return ack?.({ ok: false, error: 'Missing player token.' });
     const room = createRoom();
-    const player = newPlayer(token, name, socket.id);
+    const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
     room.players.push(player);
     room.gm = token; // first in becomes game master
     enter(room, player, ack);
   });
 
-  socket.on('join', ({ code, name, token } = {}, ack) => {
+  socket.on('join', ({ code, name, token, avatar } = {}, ack) => {
     code = String(code ?? '').trim().toUpperCase();
     name = cleanName(name);
     const room = rooms.get(code);
@@ -324,6 +333,7 @@ io.on('connection', (socket) => {
       }
       existing.socketId = socket.id;
       existing.connected = true;
+      existing.avatar = cleanAvatar(avatar) ?? existing.avatar;
       clearTimeout(existing.dropTimer);
       if (!room.players.some((p) => p.token === room.gm && p.connected)) room.gm = token;
       return enter(room, existing, ack);
@@ -335,7 +345,7 @@ io.on('connection', (socket) => {
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
     }
-    const player = newPlayer(token, name, socket.id);
+    const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
     room.players.push(player);
     if (!room.gm) room.gm = token;
     enter(room, player, ack);

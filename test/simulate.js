@@ -30,12 +30,17 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await new Promise((r) => srv.stdout.once('data', r));
   const A = player('Ann'), B = player('Bo'), C = player('Cy');
 
-  const { code } = await A.call('create', { name: 'Ann' });
+  const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const { code } = await A.call('create', { name: 'Ann', avatar: DOT });
   assert.match(code, /^[A-Z]{4}$/);
   assert.equal((await B.call('join', { code, name: 'ann' })).ok, false, 'duplicate name rejected');
-  assert.ok((await B.call('join', { code, name: 'Bo' })).ok);
+  const gotAvatars = new Promise((r) => C.s.on('avatars', (m) => Object.keys(m).length === 3 && r(m)));
+  assert.ok((await B.call('join', { code, name: 'Bo', avatar: 'javascript:alert(1)' })).ok);
   assert.ok((await C.call('join', { code: code.toLowerCase(), name: 'Cy' })).ok);
   await A.until((st) => st.players.length === 3);
+  const avatars = await gotAvatars;
+  assert.equal(avatars.Ann, DOT, 'drawings are shared');
+  assert.equal(avatars.Bo, null, 'anything but a PNG drawing is dropped');
   assert.ok(A.state.me.isGM && !B.state.me.isGM, 'first in is GM');
 
   B.s.emit('start'); // non-GM cannot start

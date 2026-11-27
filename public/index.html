@@ -85,6 +85,14 @@
   .topbar b { color: var(--accent); letter-spacing: .15em; }
   .link { background: none; color: var(--muted); padding: 4px; font-size: 14px; font-weight: 400; text-decoration: underline; }
   .podium { font-size: 64px; text-align: center; margin: 0; }
+  .pad { display: block; width: 100%; max-width: 240px; aspect-ratio: 1; margin: 0 auto; border-radius: 14px; background: #fffdf7; touch-action: none; cursor: crosshair; }
+  .inks { display: flex; justify-content: center; align-items: center; gap: 14px; color: var(--muted); font-size: 13px; user-select: none; -webkit-user-select: none; }
+  .ink { width: 40px; height: 40px; border-radius: 50%; padding: 0; border: 3px solid #fffdf7; box-shadow: 0 0 0 2px transparent; }
+  .ink.on { box-shadow: 0 0 0 2px var(--text); }
+  .av { width: 34px; height: 34px; flex: none; border-radius: 9px; object-fit: cover; background: #fffdf7; }
+  .av.blank { display: inline-flex; align-items: center; justify-content: center; background: var(--line); color: var(--text); font-weight: 800; }
+  .av.big { display: block; width: 120px; height: 120px; margin: 0 auto; border-radius: 24px; font-size: 48px; box-shadow: 0 0 0 3px var(--accent); }
+  .av.big.blank { display: flex; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -149,12 +157,78 @@
       `<li class="${r.counts ? '' : 'out'}"><span>${esc(r.name)}</span><span>${secs(r.ms)} · ${r.off} ms off${r.counts ? '' : ' ✗'}</span></li>`).join('')}</ul>`;
   }
 
+  // ---------- drawn profile pictures ----------
+  const PAPER = '#fffdf7';
+  const INK_PAIRS = [
+    ['#1d3557', '#e63946'], ['#2b2d42', '#f4a261'], ['#264653', '#2a9d8f'], ['#3a0ca3', '#f72585'],
+    ['#283618', '#bc6c25'], ['#03045e', '#00b4d8'], ['#6a040f', '#ffba08'], ['#22223b', '#9d4edd'],
+  ];
+  // Each tab gets its own random pair of inks, kept across refreshes.
+  if (!store.getItem('inks')) store.setItem('inks', String(Math.floor(Math.random() * INK_PAIRS.length)));
+  const inks = INK_PAIRS[Number(store.getItem('inks')) % INK_PAIRS.length];
+  let inkIndex = 0;
+  let avatars = {}; // player name -> PNG data URL (or null)
+  socket.on('avatars', (m) => { avatars = m; if (state) render(); });
+
+  function avatar(name, big = false) {
+    const src = avatars[name];
+    const cls = `av${big ? ' big' : ''}`;
+    return src ? `<img class="${cls}" src="${src}" alt="">` : `<span class="${cls} blank">${esc((name || '?')[0].toUpperCase())}</span>`;
+  }
+
+  /** A pad with two inks and nothing else: no eraser, no undo, no clearing. */
+  function setUpPad() {
+    const pad = document.getElementById('pad');
+    const ctx = pad.getContext('2d');
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, pad.width, pad.height);
+    const saved = store.getItem('avatar');
+    if (saved) {
+      const img = new Image();
+      img.onload = () => ctx.drawImage(img, 0, 0, pad.width, pad.height);
+      img.src = saved;
+    }
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+
+    document.querySelectorAll('[data-ink]').forEach((b) => (b.onclick = () => {
+      inkIndex = Number(b.dataset.ink);
+      document.querySelectorAll('[data-ink]').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+
+    const at = (e) => {
+      const r = pad.getBoundingClientRect();
+      return [(e.clientX - r.left) * pad.width / r.width, (e.clientY - r.top) * pad.height / r.height];
+    };
+    let last = null;
+    pad.onpointerdown = (e) => {
+      e.preventDefault();
+      pad.setPointerCapture(e.pointerId);
+      last = at(e);
+      ctx.strokeStyle = inks[inkIndex];
+      ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...last); ctx.stroke(); // a tap leaves a dot
+    };
+    pad.onpointermove = (e) => {
+      if (!last) return;
+      for (const ev of e.getCoalescedEvents?.() ?? [e]) {
+        const p = at(ev);
+        ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke();
+        last = p;
+      }
+    };
+    pad.onpointerup = pad.onpointercancel = () => {
+      if (!last) return;
+      last = null;
+      store.setItem('avatar', pad.toDataURL('image/png'));
+    };
+  }
+
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   function enterRoom(event, payload) {
     store.setItem('name', payload.name);
-    socket.emit(event, { ...payload, token }, (res) => {
-      if (res.ok) { store.setItem('code', res.code); homeError = ''; }
+    socket.emit(event, { ...payload, token, avatar: store.getItem('avatar') || undefined }, (res) => {
+      if (res.ok) { store.setItem('code', res.code); store.removeItem('avatar'); homeError = ''; }
       else { homeError = res.error; render(); }
     });
   }
@@ -184,6 +258,10 @@
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
+        <label>Draw yourself</label>
+        <canvas id="pad" class="pad" width="240" height="240" aria-label="Drawing pad for your profile picture"></canvas>
+        <div class="inks">${inks.map((c, i) => `<button type="button" class="ink ${i === inkIndex ? 'on' : ''}" data-ink="${i}" style="background:${c}" aria-label="Ink ${i + 1}"></button>`).join('')}
+          <span>Two inks. No erasing!</span></div>
         <label for="code-input">Game code</label>
         <input id="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD">
         <button type="submit">Join game</button>
@@ -193,7 +271,8 @@
       <p class="error">${esc(homeError)}</p>`;
     const nameEl = document.getElementById('name-input');
     const codeEl = document.getElementById('code-input');
-    (name ? codeEl : nameEl).focus();
+    if (!name) nameEl.focus();
+    setUpPad();
     document.getElementById('join-form').onsubmit = (e) => {
       e.preventDefault();
       if (!codeEl.value.trim()) { homeError = 'Enter a game code, or start a new game.'; return render(); }
@@ -217,7 +296,7 @@
       if (p.badVotes >= state.badSport.warnAt && !tag) tag = '<span class="tag warn">⚠️ bad sport</span>';
       if (!p.connected) tag = '<span class="tag">away</span>';
       return `<li class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        <span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
         ${state.phase === 'lobby' ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span><span class="score">${fmt(p.score)}</span>`}
       </li>`;
@@ -327,6 +406,8 @@
       }
     }
 
+    if (['voting', 'tiebreak', 'spending'].includes(phase)) stage = avatar(state.buzzerName, true) + stage;
+
     app.innerHTML = `
       <div class="topbar"><span>Game <b>${state.code}</b></span><span>Your chips: ${me.chips.join(' ') || 'none'}</span></div>
       <section class="stage">${badSportBanners()}${stage}</section>
@@ -346,7 +427,7 @@
     const top = ranked[0];
     const tied = ranked.filter((p) => p.score === top.score);
     app.innerHTML = `
-      <p class="podium">🏆</p>
+      ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
       <p class="sub">Someone spent their last chip, so the game is over.</p>
