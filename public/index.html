@@ -104,6 +104,11 @@
   .math .result { font-weight: 700; font-variant-numeric: tabular-nums; }
   .math .win .result { color: var(--accent); }
   .round-tag { color: var(--accent); font-weight: 700; }
+  .styles { display: flex; flex-direction: column; gap: 8px; }
+  .style-opt { display: grid; grid-template-columns: 34px 1fr; column-gap: 10px; text-align: left; align-items: center; background: var(--bg); color: var(--text); border: 2px solid var(--line); font-size: 16px; padding: 10px 12px; }
+  .style-opt .style-icon { grid-row: span 2; font-size: 24px; text-align: center; }
+  .style-opt small { color: var(--muted); font-weight: 400; font-size: 13px; }
+  .style-opt.on { border-color: var(--accent); background: rgba(255, 207, 63, .08); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -138,6 +143,7 @@
   socket.on('state', (s) => {
     if (s.phase !== 'armed') { tapStart = null; myCircle = null; }
     if (s.phase === 'reveal' && lastPhase === 'armed') navigator.vibrate?.(40);
+    if (s.phase === 'voting' && lastPhase === 'armed') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60); // classic
     if (s.phase === 'voting' && lastPhase === 'reveal') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
     if (circleDrawing && s.phase === 'armed') { state = s; return; }
     circleDrawing = false;
@@ -153,9 +159,41 @@
   const myStrikes = () => state.players.find((p) => p.isMe)?.badVotes ?? 0;
   const secs = (ms) => `${(ms / 1000).toFixed(3)} s`;
 
+  // ---------- buzz styles (the game master picks one per round) ----------
+  const STYLES = {
+    classic: { name: 'Classic', icon: '🔴', how: 'First to buzz wins.' },
+    half: { name: 'Half second', icon: '⏱️', how: 'Tap twice, half a second apart. Closest wins.' },
+    circle: { name: 'Circle', icon: '⭕', how: 'Draw the most perfect circle. Roundest wins.' },
+  };
+  const chosenStyle = { 1: 'half', 2: 'circle' }; // the game master's picks before each round starts
+
+  function stylePicker(round) {
+    return `<div class="card"><label>Round ${round}: how players buzz in</label>
+      <div class="styles">${Object.entries(STYLES).map(([key, st]) =>
+        `<button type="button" class="style-opt ${chosenStyle[round] === key ? 'on' : ''}" data-style="${key}" data-round="${round}">
+          <span class="style-icon">${st.icon}</span><b>${st.name}</b><small>${st.how}</small></button>`).join('')}</div></div>`;
+  }
+
+  function wireStylePicker() {
+    document.querySelectorAll('[data-style]').forEach((b) => (b.onclick = () => {
+      chosenStyle[b.dataset.round] = b.dataset.style;
+      render();
+    }));
+  }
+
+  /** "Bo buzzed in first!" / "You were closest!" and so on, for the current style. */
+  function winHeadline(who, mine) {
+    const lines = {
+      classic: ['buzzed in first!', 'You buzzed in first!'],
+      half: ['was closest!', 'You were closest!'],
+      circle: ['drew the roundest circle!', 'Your circle was roundest!'],
+    }[state.style];
+    return `<p class="big">${mine ? lines[1] : `${who} ${lines[0]}`}</p>`;
+  }
+
   /** First tap starts the clock, second tap sends the gap to the server. */
   function tap(time) {
-    if (state?.phase !== 'armed' || state.me.isGM || state.me.myTap !== undefined) return;
+    if (state?.phase !== 'armed' || state.style !== 'half' || state.me.isGM || state.me.myTap !== undefined) return;
     if (tapStart === null || time - tapStart > 3000) {
       tapStart = time;
       navigator.vibrate?.(10);
@@ -237,9 +275,9 @@
     const rv = state.reveal;
     const items = rv.entries.map((e) => {
       const win = e.name === rv.winnerName;
-      const result = rv.round === 1 ? `${secs(e.ms)} · ${e.off} ms off` : `${e.score}%`;
+      const result = rv.style === 'half' ? `${secs(e.ms)} · ${e.off} ms off` : `${e.score}%`;
       const mark = win ? '🏆' : e.counts ? '✓' : '✗';
-      return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${rv.round === 1 ? avatar(e.name) : circleSvg({ points: e.points }, 64)}
+      return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${rv.style === 'half' ? avatar(e.name) : circleSvg({ points: e.points }, 64)}
         <span class="who">${esc(e.name)}</span><span class="result">${result} ${mark}</span></li>`;
     });
     const foot = rv.winnerName
@@ -354,7 +392,7 @@
     const code = (params.get('code') || '').toUpperCase();
     app.innerHTML = `
       <h1>Half<span>Second</span></h1>
-      <p class="sub">Tap twice, half a second apart. Closest gets to answer.</p>
+      <p class="sub">A party buzzer with three ways to buzz in. Your friends judge the answers.</p>
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
@@ -425,12 +463,13 @@
         ${count ? playerList() : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
       ${state.me.isGM
-        ? `<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
+        ? `${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, tap Next question, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start'));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1] }));
+    wireStylePicker();
     document.getElementById('share').onclick = async (e) => {
       try {
         if (navigator.share) await navigator.share({ title: 'Join my Half Second game', url: shareUrl });
@@ -446,7 +485,7 @@
       return `<div class="banner warn">The game master voided that buzz<small>No points, chips or strikes changed.</small></div>`;
     }
     if (r.kind === 'miss') {
-      const what = r.round === 2 ? `Nobody's circle scored ${state.minCircleScore}% or more` : `Nobody was within ${secs(state.maxOffMs)} of half a second`;
+      const what = r.style === 'circle' ? `Nobody's circle scored ${state.minCircleScore}% or more` : `Nobody was within ${secs(state.maxOffMs)} of half a second`;
       return `<div class="banner bad">${what}<small>Nobody answers. Get ready to try again.</small></div>${tapResults(r.taps)}`;
     }
     if (r.kind === 'wrong') {
@@ -492,9 +531,13 @@
       stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
     } else if (phase === 'armed' && me.isGM) {
       const players = state.players.filter((p) => p.connected);
-      const what = state.round === 1 ? 'tapped' : 'circles in';
-      stage = `<button class="buzzer off" disabled>Buzzer open<small>${players.filter((p) => p.tapped).length} of ${players.length} ${what}</small></button>`;
-    } else if (phase === 'armed' && state.round === 2) {
+      const what = { classic: 'waiting to buzz', half: 'tapped', circle: 'circles in' }[state.style];
+      stage = state.style === 'classic'
+        ? `<button class="buzzer off" disabled>Buzzer open<small>first to buzz wins</small></button>`
+        : `<button class="buzzer off" disabled>Buzzer open<small>${players.filter((p) => p.tapped).length} of ${players.length} ${what}</small></button>`;
+    } else if (phase === 'armed' && state.style === 'classic') {
+      stage = `<button class="buzzer" id="classic-buzz">BUZZ</button><p class="sub">First to buzz wins.</p>`;
+    } else if (phase === 'armed' && state.style === 'circle') {
       if (me.submitted) {
         const left = state.players.filter((p) => p.connected && !p.tapped).length;
         stage = `${myCircle ? circleSvg({ points: myCircle }, 200) : ''}<p class="big">Circle sent!</p>
@@ -520,16 +563,16 @@
       }
     } else if (phase === 'voting' && me.isGM) {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
-      stage = `<p class="big">${who} ${state.round === 2 ? 'drew the roundest circle!' : 'was closest!'}</p><p class="sub">The players are judging the answer. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
+      stage = `${winHeadline(who)}<p class="sub">The players are judging the answer. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
     } else if (phase === 'voting') {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
       if (me.isBuzzer) {
-        stage = `<p class="big">${state.round === 2 ? 'Your circle was roundest!' : 'You were closest!'}</p><p class="sub">Give your answer out loud. The others are judging it.</p>${tapResults()}`;
+        stage = `${winHeadline(who, true)}<p class="sub">Give your answer out loud. The others are judging it.</p>${tapResults()}`;
       } else if (me.myVote === undefined) {
-        stage = `<p class="big">${who} ${state.round === 2 ? 'drew the roundest circle!' : 'was closest!'}</p><p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
+        stage = `${winHeadline(who)}<p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
           <div class="row"><button class="yes" data-vote="1">Correct</button><button class="no" data-vote="0">Wrong</button></div>${tapResults()}`;
       } else {
-        stage = `<p class="big">${who} ${state.round === 2 ? 'drew the roundest circle!' : 'was closest!'}</p><p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
+        stage = `${winHeadline(who)}<p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
       }
     } else if (phase === 'tiebreak') {
       const t = state.tally;
@@ -558,7 +601,7 @@
     if (['voting', 'tiebreak', 'spending'].includes(phase)) stage = avatar(state.buzzerName, true) + stage;
 
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round}</span></span><span>${me.isGM ? '👑 Game master' : `Chips: ${me.chips.join(' ') || 'none'}`}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? '👑 Game master' : `Chips: ${me.chips.join(' ') || 'none'}`}</span></div>
       <section class="stage">${badSportBanners()}${stage}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -570,6 +613,7 @@
     app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
     document.getElementById('next')?.addEventListener('click', () => socket.emit('next'));
     document.getElementById('continue')?.addEventListener('click', () => socket.emit('continue'));
+    document.getElementById('classic-buzz')?.addEventListener('pointerdown', (e) => { e.preventDefault(); socket.emit('buzz', {}); }, { once: true });
     setUpCirclePad();
     document.getElementById('void')?.addEventListener('click', () => {
       const early = ['waiting', 'armed'].includes(state.phase);
@@ -584,11 +628,11 @@
       <p class="big">Round 1 is over!</p>
       ${badSportBanners()}${resultBanner()}
       <div class="card">${playerList()}</div>
-      <div class="card"><p class="big" style="font-size:22px">Round 2: circles</p>
-        <p class="sub">To buzz in, draw the most perfect circle you can in one stroke. Everyone gets a fresh set of chips, and scores carry over.</p></div>
-      ${state.me.isGM ? '<button id="round2">Start round 2</button>' : '<p class="sub">The game master 👑 starts round 2.</p>'}
+      <p class="sub">Round 2: everyone gets a fresh set of chips, and scores carry over.</p>
+      ${state.me.isGM ? `${stylePicker(2)}<button id="round2">Start round 2</button>` : '<p class="sub">The game master 👑 is picking how to buzz in for round 2…</p>'}
       <button class="link" id="leave">Leave game</button>`;
-    document.getElementById('round2')?.addEventListener('click', () => socket.emit('nextRound'));
+    document.getElementById('round2')?.addEventListener('click', () => socket.emit('nextRound', { style: chosenStyle[2] }));
+    wireStylePicker();
     document.getElementById('leave').onclick = leave;
   }
 
@@ -610,7 +654,9 @@
 
   // Spacebar taps on a laptop.
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !e.repeat && state?.phase === 'armed') { e.preventDefault(); tap(e.timeStamp); }
+    if (e.code !== 'Space' || e.repeat || state?.phase !== 'armed' || state.me.isGM) return;
+    if (state.style === 'classic') { e.preventDefault(); socket.emit('buzz', {}); }
+    if (state.style === 'half') { e.preventDefault(); tap(e.timeStamp); }
   });
 
   render();

@@ -16,6 +16,13 @@ const TARGET_MS = 500; // aim for this gap between your two taps
 const MAX_OFF_MS = Number(process.env.MAX_OFF_MS ?? 250); // further off than this doesn't count
 const BUZZ_WINDOW_MS = Number(process.env.BUZZ_WINDOW_MS ?? 3000); // after the first double-tap, others get this long
 const MAX_TAP_MS = 5000;
+// The game master picks one of these for each round.
+//   classic: the first buzz wins
+//   half:    tap twice, as close to half a second apart as you can
+//   circle:  draw the most perfect circle
+const STYLES = ['classic', 'half', 'circle'];
+const DEFAULT_STYLES = { 1: 'half', 2: 'circle' };
+const pickStyle = (style, round) => (STYLES.includes(style) ? style : DEFAULT_STYLES[round]);
 // Round 2: buzz in by drawing the most perfect circle.
 const CIRCLE_WINDOW_MS = Number(process.env.CIRCLE_WINDOW_MS ?? 5000); // after the first circle, others get this long
 const MIN_CIRCLE_SCORE = Number(process.env.MIN_CIRCLE_SCORE ?? 70); // below this a circle doesn't count
@@ -67,7 +74,8 @@ function createRoom() {
     gm: null, // token of the game master
     tiebreaker: null, // token of the player who settles a tied vote
     phase: 'lobby', // lobby | ready | waiting | armed | reveal | voting | tiebreak | spending | roundover | over
-    round: 1, // 1: tap twice half a second apart; 2: draw the most perfect circle
+    round: 1, // there are two rounds; round 1 ending leads into round 2
+    style: 'half', // how players buzz in this round: classic | half | circle (the game master picks)
     reveal: null, // the math behind the latest buzz
     pendingBuzzer: null, // who gets to answer once the reveal is over
     buzzer: null, // token of the player who buzzed in
@@ -148,15 +156,15 @@ function checkBuzz(room) {
   if (contestants(room).filter((p) => p.connected).every((p) => p.token in room.attempts)) resolveBuzz(room);
 }
 
-/** Rank everyone's attempt, then show the math to everybody before anyone answers.
- *  Round 1: the double-tap closest to half a second wins. Round 2: the roundest circle wins.
- *  An exact tie goes to whoever finished first. */
+/** Rank everyone's attempt, then show the results to everybody before anyone answers.
+ *  Half second: the double-tap closest to half a second wins. Circle: the roundest circle wins.
+ *  An exact tie goes to whoever finished first. (Classic never gets here: the first buzz wins outright.) */
 function resolveBuzz(room) {
   if (room.phase !== 'armed') return;
   clearTimeout(room.timer);
   const entries = Object.entries(room.attempts).map(([token, a]) => {
     const base = { token, name: nameOf(room, token), at: a.at };
-    if (room.round === 1) {
+    if (room.style === 'half') {
       const off = Math.abs(a.ms - TARGET_MS);
       return { ...base, ms: a.ms, off, counts: off <= MAX_OFF_MS, rank: off };
     }
@@ -164,7 +172,7 @@ function resolveBuzz(room) {
   }).sort((a, b) => a.rank - b.rank || a.at - b.at);
   const winner = entries.find((e) => e.counts);
   room.reveal = {
-    round: room.round,
+    style: room.style,
     entries: entries.map(({ token, at, rank, ...shown }) => shown),
     winnerName: winner ? winner.name : null,
   };
@@ -184,7 +192,7 @@ function finishReveal(room) {
   clearTimeout(room.timer);
   const { entries } = room.reveal;
   if (!room.pendingBuzzer) {
-    room.lastResult = { kind: 'miss', round: room.round, taps: entries };
+    room.lastResult = { kind: 'miss', style: room.style, taps: entries };
     reopenBuzzer(room);
     return;
   }
@@ -286,7 +294,7 @@ function resetGame(room) {
     p.badVotes = 0;
   }
   clearBuzz(room);
-  Object.assign(room, { phase: 'lobby', round: 1, lastResult: null, notes: [] });
+  Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], lastResult: null, notes: [] });
 }
 
 // ---------- what each phone sees ----------
@@ -326,6 +334,7 @@ function viewFor(room, token) {
     targetMs: TARGET_MS,
     maxOffMs: MAX_OFF_MS,
     round: room.round,
+    style: room.style,
     minCircleScore: MIN_CIRCLE_SCORE,
     reveal: room.phase === 'reveal' ? room.reveal : null,
     tally: room.phase === 'tiebreak' ? tallyVotes(room) : null,
@@ -408,11 +417,13 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('start', () => {
+  socket.on('start', ({ style } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (contestants(room).filter((p) => p.connected).length < 2) return; // the host doesn't count
     room.players = room.players.filter((p) => p.connected);
+    room.round = 1;
+    room.style = pickStyle(style, 1);
     room.lastResult = null;
     endQuestion(room); // the game master opens the buzzer once the first question is read
     broadcast(room);
@@ -427,10 +438,11 @@ io.on('connection', (socket) => {
   });
 
   // Round 1 is over: everyone gets a fresh set of chips, scores carry over.
-  socket.on('nextRound', () => {
+  socket.on('nextRound', ({ style } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'roundover') return;
     room.round = 2;
+    room.style = pickStyle(style, 2);
     for (const p of room.players) p.chips = new Set(CHIP_VALUES);
     room.lastResult = null;
     room.notes = [];
@@ -459,12 +471,23 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // The phone measures the gap between its own two taps, so network lag doesn't matter.
-  // Round 2: the phone sends the stroke, and the server does the scoring.
+  // Classic: the first buzz to reach the server wins, straight to judging.
+  // Half second: the phone measures the gap between its own two taps, so network lag doesn't matter.
+  // Circle: the phone sends the stroke, and the server does the scoring.
   socket.on('buzz', ({ ms, points } = {}) => {
     const { room, player } = ctx();
     if (!room || room.phase !== 'armed' || player.token === room.gm || player.token in room.attempts) return;
-    if (room.round === 1) {
+    if (room.style === 'classic') {
+      clearBuzz(room);
+      room.phase = 'voting';
+      room.buzzer = player.token;
+      room.lastResult = null;
+      room.notes = [];
+      checkVotes(room);
+      broadcast(room);
+      return;
+    }
+    if (room.style === 'half') {
       ms = Number(ms);
       if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TAP_MS) return;
       room.attempts[player.token] = { ms: Math.round(ms), at: Date.now() };
@@ -477,7 +500,7 @@ io.on('connection', (socket) => {
       room.timer = setTimeout(() => {
         resolveBuzz(room);
         broadcast(room);
-      }, room.round === 1 ? BUZZ_WINDOW_MS : CIRCLE_WINDOW_MS);
+      }, room.style === 'half' ? BUZZ_WINDOW_MS : CIRCLE_WINDOW_MS);
     }
     checkBuzz(room);
     broadcast(room);

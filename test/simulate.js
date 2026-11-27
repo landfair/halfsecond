@@ -166,7 +166,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   A.s.emit('buzz', { points: ring(80, 0.06) }); C2.s.emit('buzz', { points: box });
   B.s.emit('buzz', { points: ring(80) });
   st = await sawReveal2;
-  assert.equal(st.reveal.round, 2);
+  assert.equal(st.reveal.style, 'circle', 'round 2 defaults to circles');
   assert.equal(st.reveal.winnerName, 'Bo', 'roundest circle wins');
   assert.deepEqual(st.reveal.entries.map((e) => `${e.name} ${e.counts}`), ['Bo true', 'Ann true', 'Cy false'], 'a square scores under the cutoff');
   assert.ok(st.reveal.entries[0].score > 99 && st.reveal.entries[0].points.length > 10);
@@ -244,17 +244,19 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   for (const p of [Q, R, S, T]) assert.ok((await p.call('join', { code: code3, name: p.name })).ok);
   await P.until((s) => s.players.length === 4);
   assert.equal(P.state.host.name, 'Pat');
-  P.s.emit('start');
-  await Q.until(phase('ready'));
+  P.s.emit('start', { style: 'classic' }); // this game buzzes the classic way: first buzz wins
+  st = await Q.until(phase('ready'));
+  assert.equal(st.style, 'classic');
   Q.s.emit('next'); // only the game master opens the buzzer
   await new Promise((r) => setTimeout(r, 150));
   assert.equal(Q.state.phase, 'ready');
   P.s.emit('next');
   await Q.until(phase('armed'));
 
-  // Quin buzzes before the question was read; the game master voids it.
-  Q.s.emit('buzz', { ms: 500 });
-  await P.until(phase('voting'));
+  // Quin buzzes before the question was read (Rae a moment later); the game master voids it.
+  Q.s.emit('buzz', {}); R.s.emit('buzz', {});
+  st = await P.until(phase('voting'));
+  assert.equal(st.buzzerName, 'Quin', 'classic: the first buzz wins outright, no reveal');
   R.s.emit('void'); // only the game master can void
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(P.state.phase, 'voting');
