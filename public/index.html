@@ -65,6 +65,7 @@
     color: white; box-shadow: 0 12px 0 #7d1320, 0 20px 40px rgba(255, 77, 94, .35);
     transition: transform .05s, box-shadow .05s; user-select: none; -webkit-user-select: none;
   }
+  .buzzer { -webkit-touch-callout: none; touch-action: none; }
   .buzzer:active { transform: translateY(10px); box-shadow: 0 2px 0 #7d1320, 0 6px 16px rgba(255, 77, 94, .35); }
   .buzzer.off { background: var(--panel); color: var(--muted); box-shadow: 0 12px 0 #0c0b14; font-size: 24px; opacity: 1; }
   .big { font-size: 30px; font-weight: 800; text-align: center; margin: 0; }
@@ -137,11 +138,11 @@
   });
 
   let lastPhase = null;
-  let tapStart = null; // time of your first tap, until the second one
+  let holdStart = null; // half-second style: when you pressed the button, until you let go
   let circleDrawing = false; // a round-2 stroke is in progress: hold off re-rendering so it isn't wiped
   let myCircle = null; // the stroke you sent, to show while others finish
   socket.on('state', (s) => {
-    if (s.phase !== 'armed') { tapStart = null; myCircle = null; }
+    if (s.phase !== 'armed') { holdStart = null; myCircle = null; }
     if (s.phase === 'reveal' && lastPhase === 'armed') navigator.vibrate?.(40);
     if (s.phase === 'voting' && lastPhase === 'armed') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60); // classic
     if (s.phase === 'voting' && lastPhase === 'reveal') navigator.vibrate?.(s.me.isBuzzer ? [80, 40, 80] : 60);
@@ -162,7 +163,7 @@
   // ---------- buzz styles (the game master picks one per round) ----------
   const STYLES = {
     classic: { name: 'Classic', icon: '🔴', how: 'First to buzz wins.' },
-    half: { name: 'Half second', icon: '⏱️', how: 'Tap twice, half a second apart. Closest wins.' },
+    half: { name: 'Half second', icon: '⏱️', how: 'Hold the button for exactly half a second. Closest wins.' },
     circle: { name: 'Circle', icon: '⭕', how: 'Draw the most perfect circle. Roundest wins.' },
   };
   const chosenStyle = { 1: 'half', 2: 'circle', 3: 'classic' }; // the game master's picks before each round starts
@@ -191,19 +192,27 @@
     return `<p class="big">${mine ? lines[1] : `${who} ${lines[0]}`}</p>`;
   }
 
-  /** First tap starts the clock, second tap sends the gap to the server. */
-  function tap(time) {
-    if (state?.phase !== 'armed' || state.style !== 'half' || state.me.isGM || state.me.myTap !== undefined) return;
-    if (tapStart === null || time - tapStart > 3000) {
-      tapStart = time;
-      navigator.vibrate?.(10);
-    } else {
-      socket.emit('buzz', { ms: time - tapStart });
-      state.me.myTap = Math.round(time - tapStart); // show it right away; the server confirms
-      tapStart = null;
+  /** Half second: pressing starts the clock, letting go sends how long you held. */
+  const canHold = () => state?.phase === 'armed' && state.style === 'half' && !state.me.isGM && state.me.myTap === undefined;
+  function pressHold(time) {
+    if (!canHold() || holdStart !== null) return;
+    holdStart = time;
+    navigator.vibrate?.(10);
+    render();
+  }
+  function releaseHold(time) {
+    if (holdStart === null) return;
+    const ms = time - holdStart;
+    holdStart = null;
+    if (canHold()) {
+      socket.emit('buzz', { ms });
+      state.me.myTap = Math.round(ms); // show it right away; the server confirms
     }
     render();
   }
+  // Listen on the whole page: the button is redrawn while you hold it, and you might slide off it.
+  document.addEventListener('pointerup', (e) => releaseHold(e.timeStamp));
+  document.addEventListener('pointercancel', () => { if (holdStart !== null) { holdStart = null; render(); } });
 
   function tapResults(taps = state.buzzResults) {
     if (!taps) return '';
@@ -336,7 +345,9 @@
       try { pad.setPointerCapture(e.pointerId); } catch { /* keep drawing without capture */ }
       last = at(e);
       ctx.strokeStyle = inks[inkIndex];
-      ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...last); ctx.stroke(); // a tap leaves a dot
+      // A tap leaves a dot. (A zero-length line doesn't show up in every browser, iPhone Safari included.)
+      ctx.fillStyle = inks[inkIndex];
+      ctx.beginPath(); ctx.arc(...last, ctx.lineWidth / 2, 0, 2 * Math.PI); ctx.fill();
     };
     pad.onpointermove = (e) => {
       if (!last) return;
@@ -431,7 +442,7 @@
       if (showProgress && !p.isBuzzer && p.connected) {
         const done = state.phase === 'voting' ? p.voted : state.phase === 'spending' ? p.spent : null;
         if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
-        if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">tapped</span>';
+        if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
       }
       if (p.badVotes >= state.badSport.warnAt && !tag) tag = '<span class="tag warn">⚠️ bad sport</span>';
       if (!p.connected) tag = '<span class="tag">away</span>';
@@ -531,7 +542,7 @@
       stage = `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>`;
     } else if (phase === 'armed' && me.isGM) {
       const players = state.players.filter((p) => p.connected);
-      const what = { classic: 'waiting to buzz', half: 'tapped', circle: 'circles in' }[state.style];
+      const what = { classic: 'waiting to buzz', half: 'done', circle: 'circles in' }[state.style];
       stage = state.style === 'classic'
         ? `<button class="buzzer off" disabled>Buzzer open<small>first to buzz wins</small></button>`
         : `<button class="buzzer off" disabled>Buzzer open<small>${players.filter((p) => p.tapped).length} of ${players.length} ${what}</small></button>`;
@@ -556,10 +567,11 @@
         stage = `<button class="buzzer off" disabled>${secs(me.myTap)}<small>${off} ms off${off > state.maxOffMs ? ' · too far, doesn\'t count' : ''}</small></button>
           <p class="sub">${left ? `Waiting on ${plural(left, 'more player')}…` : 'Checking who was closest…'}</p>`;
       } else {
-        stage = tapStart === null
-          ? `<button class="buzzer" id="buzz">TAP<small>then tap again in 0.5 s</small></button>
+        stage = holdStart === null
+          ? `<button class="buzzer" id="buzz">HOLD<small>for half a second, then let go</small></button>
              <p class="sub">Within ${secs(state.maxOffMs)} of half a second to count.</p>`
-          : `<button class="buzzer primed" id="buzz">AGAIN!</button>`;
+          : `<button class="buzzer primed" id="buzz">HOLDING…<small>let go at half a second</small></button>
+             <p class="sub">Within ${secs(state.maxOffMs)} of half a second to count.</p>`;
       }
     } else if (phase === 'voting' && me.isGM) {
       const waiting = state.players.filter((p) => p.connected && !p.isBuzzer && !p.voted).length;
@@ -601,14 +613,17 @@
     if (['voting', 'tiebreak', 'spending'].includes(phase)) stage = avatar(state.buzzerName, true) + stage;
 
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? '👑 Game master' : `Chips: ${me.chips.join(' ') || 'none'}`}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? '👑 Game master' : plural(me.chips.length, 'chip') + ' left'}</span></div>
       <section class="stage">${badSportBanners()}${stage}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
 
     document.getElementById('leave').onclick = leave;
     const buzz = document.getElementById('buzz');
-    if (buzz) buzz.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(e.timeStamp); }, { once: true });
+    if (buzz) {
+      buzz.addEventListener('pointerdown', (e) => { e.preventDefault(); pressHold(e.timeStamp); });
+      buzz.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press mustn't open a menu
+    }
     app.querySelectorAll('[data-vote]').forEach((b) => (b.onclick = () => socket.emit('vote', { correct: b.dataset.vote === '1' })));
     app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
     document.getElementById('next')?.addEventListener('click', () => socket.emit('next'));
@@ -653,12 +668,13 @@
     document.getElementById('leave').onclick = leave;
   }
 
-  // Spacebar taps on a laptop.
+  // The spacebar works as the button on a laptop: press to buzz (classic), or hold and let go (half second).
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || e.repeat || state?.phase !== 'armed' || state.me.isGM) return;
     if (state.style === 'classic') { e.preventDefault(); socket.emit('buzz', {}); }
-    if (state.style === 'half') { e.preventDefault(); tap(e.timeStamp); }
+    if (state.style === 'half') { e.preventDefault(); pressHold(e.timeStamp); }
   });
+  document.addEventListener('keyup', (e) => { if (e.code === 'Space') releaseHold(e.timeStamp); });
 
   render();
 </script>

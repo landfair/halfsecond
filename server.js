@@ -12,13 +12,13 @@ const { analyzeCircle } = require('./circle');
 const PORT = process.env.PORT || 3000;
 const CHIP_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const WRONG_PENALTY = 3;
-const TARGET_MS = 500; // aim for this gap between your two taps
+const TARGET_MS = 500; // half second style: aim to hold the button this long
 const MAX_OFF_MS = Number(process.env.MAX_OFF_MS ?? 250); // further off than this doesn't count
-const BUZZ_WINDOW_MS = Number(process.env.BUZZ_WINDOW_MS ?? 3000); // after the first double-tap, others get this long
+const BUZZ_WINDOW_MS = Number(process.env.BUZZ_WINDOW_MS ?? 3000); // after the first player lets go, others get this long
 const MAX_TAP_MS = 5000;
 // The game master picks one of these for each round.
 //   classic: the first buzz wins
-//   half:    tap twice, as close to half a second apart as you can
+//   half:    hold the button for as close to half a second as you can
 //   circle:  draw the most perfect circle
 const STYLES = ['classic', 'half', 'circle'];
 const ROUNDS = 3;
@@ -80,7 +80,7 @@ function createRoom() {
     reveal: null, // the math behind the latest buzz
     pendingBuzzer: null, // who gets to answer once the reveal is over
     buzzer: null, // token of the player who buzzed in
-    attempts: {}, // token -> { ms, at }: each player's double-tap this question
+    attempts: {}, // token -> each player's attempt this question (how long they held, or their circle)
     buzzResults: null, // everyone's taps, closest first, once the buzz is decided
     votes: {}, // token -> true (correct) | false (wrong)
     spends: {}, // token -> chip value
@@ -151,14 +151,14 @@ function reopenBuzzer(room) {
   }, delay);
 }
 
-/** Everyone connected has tapped: no need to wait out the window. */
+/** Everyone connected has had their go: no need to wait out the window. */
 function checkBuzz(room) {
   if (room.phase !== 'armed' || !Object.keys(room.attempts).length) return;
   if (contestants(room).filter((p) => p.connected).every((p) => p.token in room.attempts)) resolveBuzz(room);
 }
 
 /** Rank everyone's attempt, then show the results to everybody before anyone answers.
- *  Half second: the double-tap closest to half a second wins. Circle: the roundest circle wins.
+ *  Half second: the hold closest to half a second wins. Circle: the roundest circle wins.
  *  An exact tie goes to whoever finished first. (Classic never gets here: the first buzz wins outright.) */
 function resolveBuzz(room) {
   if (room.phase !== 'armed') return;
@@ -474,7 +474,7 @@ io.on('connection', (socket) => {
   });
 
   // Classic: the first buzz to reach the server wins, straight to judging.
-  // Half second: the phone measures the gap between its own two taps, so network lag doesn't matter.
+  // Half second: the phone measures how long the button was held, so network lag doesn't matter.
   // Circle: the phone sends the stroke, and the server does the scoring.
   socket.on('buzz', ({ ms, points } = {}) => {
     const { room, player } = ctx();

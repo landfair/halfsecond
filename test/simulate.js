@@ -69,12 +69,12 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   assert.deepEqual(st.lastResult.taps.map((r) => `${r.name} ${r.off} ${r.counts}`), ['Cy 251 false', 'Ann 400 false', 'Bo 400 false']);
   assert.ok(st.players.every((p) => p.score === 0 && p.chipsLeft === 10), 'a miss costs nothing');
 
-  // Round 1: everyone double-taps; Bo is closest to half a second. Votes tie 1–1, a random judge (Ann or Cy) rules correct.
+  // Round 1: everyone holds the button; Bo is closest to half a second. Votes tie 1–1, a random judge (Ann or Cy) rules correct.
   await Promise.all([A, B, C].map((p) => p.until(phase('armed'))));
   const sawReveal1 = C.until(phase('reveal'));
   C.s.emit('buzz', { ms: 9000 }); // nonsense times are ignored
   B.s.emit('buzz', { ms: 510 }); A.s.emit('buzz', { ms: 650 });
-  B.s.emit('buzz', { ms: 500 }); // only your first double-tap counts
+  B.s.emit('buzz', { ms: 500 }); // only your first press counts
   C.s.emit('buzz', { ms: 470 });
   st = await sawReveal1; // everyone sees the math before judging
   assert.equal(st.reveal.winnerName, 'Bo');

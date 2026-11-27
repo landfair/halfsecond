@@ -1,13 +1,13 @@
 # Half Second
 
-A party buzzer for phones. Instead of racing to buzz first, you tap twice, trying to get exactly half a second between the taps. The closest player answers, and the other players judge the answer.
+A party buzzer for phones. Buzz in by being first, by holding the button for exactly half a second, or by drawing the most perfect circle. The winner answers, and the other players judge the answer.
 
 ## How a game works
 
 A game has three rounds. Before each round, the game master picks how players buzz in:
 
 - **Classic:** the first to buzz wins.
-- **Half second:** tap twice, as close to half a second apart as you can.
+- **Half second:** hold the button down for as close to exactly half a second as you can, then let go.
 - **Circle:** draw the most perfect circle you can, in one stroke.
 
 If the game master doesn't change the picks, round 1 is Half second, round 2 is Circle and round 3 is Classic. The same style can be used more than once.
@@ -15,7 +15,7 @@ If the game master doesn't change the picks, round 1 is Half second, round 2 is 
 
 1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑. The game master hosts and doesn't play: they read the questions, start games and rematches, open the buzzer for each question and void bad buzzes. They don't buzz, vote, spend chips or appear on the scoreboard. Everyone else joins with the code and a name. Before joining, everyone (the game master too) must draw their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. The game master starts the game once at least 2 players (not counting the game master) are in.
 2. **Next question.** The game master reads a question out loud, then taps *Next question*. After a random 3–5 seconds (the same for everyone), the buzzer appears on every phone at once.
-3. **Buzz in.** In *Classic*, the first buzz to reach the server wins outright and judging starts right away. In *Half second*: Each player gets one double-tap, trying for exactly 0.5 s between taps. Once everyone has tapped, or 3 seconds after the first player finishes, the gap closest to 0.5 s wins. An exact tie goes to whoever finished first. A gap more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens for the same question. Players who don't tap are simply out for that question, with no penalty. Each phone times its own taps, so Wi-Fi lag doesn't count against you.
+3. **Buzz in.** In *Classic*, the first buzz to reach the server wins outright and judging starts right away. In *Half second*: each player gets one press, trying to hold the button for exactly 0.5 s. Once everyone has let go, or 3 seconds after the first player lets go, the hold closest to 0.5 s wins. An exact tie goes to whoever finished first. A hold more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers and the buzzer reopens for the same question. Players who don't press are simply out for that question, with no penalty. Each phone times its own press, so Wi-Fi lag doesn't count against you. On a laptop, the spacebar works as the button.
    - **In *Circle*** you draw one circle instead. The server scores it as *roundness × ends meet × goes around*: roundness is 1 − (widest − narrowest radius) ÷ average radius, ends meet is 1 minus the gap between your start and end as a share of the circumference, and goes around is how much of a full turn the stroke covers. Others get 5 seconds after the first circle comes in. The highest score wins, and under 25% doesn't count.
    - **Results:** before anyone answers, everyone sees each player's result for 6 seconds (their time, or their drawing and score) and who got in. The game master can skip ahead. Then the winner answers out loud.
 4. **Judge.** Every other player votes *Correct* or *Wrong*:
@@ -73,8 +73,8 @@ Cloud Run scales to zero when nobody is playing, so the first visit after a quie
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `3000` | Port to listen on |
-| `BUZZ_WINDOW_MS` | `3000` | How long others have to tap after the first double-tap |
-| `MAX_OFF_MS` | `250` | How far from 0.5 s a double-tap can be and still count |
+| `BUZZ_WINDOW_MS` | `3000` | Half second style: how long others have after the first player lets go |
+| `MAX_OFF_MS` | `250` | How far from 0.5 s a hold can be and still count |
 | `CIRCLE_WINDOW_MS` | `5000` | Circle style: how long others have to draw after the first circle |
 | `MIN_CIRCLE_SCORE` | `25` | Circle style: the lowest circle score that counts |
 | `REVEAL_MS` | `6000` | How long everyone's results are shown before judging |
