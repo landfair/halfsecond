@@ -9,7 +9,7 @@ const PORT = 3999;
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40, QUESTIONS_PER_ROUND: 3 },
+  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40, QUESTIONS_PER_ROUND: 3, LIB_SHOW_ALL_MS: 30, LIB_FLASH_MS: 20 },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -470,6 +470,80 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   flat.close();
   console.log('Same value and Climbing work.');
 
+  // Library / Dictionary: fake answers, find the real one; the game master rotates; one round per player.
+  const [LA, LB, LC, LD] = ['Lia', 'Lev', 'Lux', 'Lou'].map((n) => Object.assign(player(n), { autoNext: false }));
+  const libCode = (await LA.call('create', { name: 'Lia', game: 'library' })).code;
+  for (const p of [LB, LC, LD]) assert.ok((await p.call('join', { code: libCode, name: p.name })).ok);
+  st = await LA.until((s) => s.players.length === 4);
+  assert.equal(st.game, 'library');
+  assert.ok(st.players.some((p) => p.name === 'Lia' && p.isGM), 'in Library the game master is listed and plays');
+  LA.s.emit('start', {});
+  st = await LB.until(phase('prompt'));
+  assert.equal(st.lib.rounds, 4);
+  LB.s.emit('lib-prompt', { prompt: 'nope', answer: 'nope' }); // only the game master writes the prompt
+  LA.s.emit('lib-prompt', { prompt: 'Flibbertigibbet', answer: 'A frivolous, flighty person' });
+  st = await LB.until(phase('writing'));
+  assert.equal(st.lib.prompt, 'Flibbertigibbet');
+  assert.equal(st.lib.key, undefined, "players never see the real answer early");
+  LB.s.emit('lib-write', { text: 'A small songbird' });
+  LC.s.emit('lib-write', { text: 'a frivolous flighty person!' }); // wrote the real answer by accident
+  LD.s.emit('lib-write', { text: 'A spinning toy' });
+  const showing = await LB.until(phase('showing'));
+  assert.equal(showing.lib.entries.length, 3, "the duplicate of the real answer isn't shown");
+  assert.ok(showing.lib.entries.every((e) => e.author === undefined && e.isKey === undefined), 'no authors or key before the reveal');
+  st = await LB.until(phase('guessing'));
+  const entriesOf = (p) => p.state.lib.entries;
+  const keyId = LA.state.lib.entries.find((e) => e.isKey).id; // only the game master's phone knows
+  const loursId = entriesOf(LD).find((e) => e.mine).id;
+  LB.s.emit('lib-guess', { id: entriesOf(LB).find((e) => e.mine).id }); // can't pick your own
+  LC.s.emit('lib-guess', { id: keyId }); // Lux already knows it: sits out
+  LB.s.emit('lib-guess', { id: loursId }); // fooled by Lou
+  LD.s.emit('lib-guess', { id: keyId }); // found it
+  st = await LA.until(phase('reveal'));
+  const libScore = (n) => st.players.find((p) => p.name === n).score;
+  assert.equal(libScore('Lou'), 3, '+2 found it, +1 fooled Lev');
+  assert.equal(libScore('Lux'), 2, 'wrote the real answer');
+  assert.equal(libScore('Lev'), 0);
+  assert.equal(libScore('Lia'), 0, 'somebody found it, so no stumper bonus');
+  assert.ok(st.lib.entries.find((e) => e.isKey).author === 'Lia');
+  LB.s.emit('lib-fav', { id: loursId });
+  LD.s.emit('lib-fav', { id: loursId }); // not your own
+  await new Promise((r) => setTimeout(r, 50));
+  LA.s.emit('lib-continue');
+  st = await LB.until((s) => s.phase === 'prompt' && s.lib.roundNo === 2);
+  assert.ok(st.players.find((p) => p.name === 'Lev').isGM, 'the game master role moves to the next player');
+  assert.equal(st.players.find((p) => p.name === 'Lou').likes, 1);
+  // Round 2: nobody finds it -> the game master (Lev) gets +3.
+  LB.s.emit('lib-prompt', { prompt: 'Quidnunc', answer: 'A gossip' });
+  await LA.until(phase('writing'));
+  for (const p of [LA, LC, LD]) p.s.emit('lib-write', { text: `${p.name}'s guess at a meaning` });
+  await LA.until(phase('guessing'));
+  const key2 = LB.state.lib.entries.find((e) => e.isKey).id; // Lev is game master: their phone knows
+  for (const p of [LA, LC, LD]) p.s.emit('lib-guess', { id: entriesOf(p).find((e) => !e.mine && e.id !== key2).id }); // everyone picks a fake
+  st = await LB.until(phase('reveal'));
+  assert.equal(st.lib.results.stumped, true);
+  assert.equal(st.players.find((p) => p.name === 'Lev').score, 3);
+  // Rounds 3 and 4, moved along by the game master; then the game is over.
+  let lastAsker = LB;
+  for (const asker of [LC, LD]) {
+    lastAsker.s.emit('lib-continue');
+    await asker.until((s) => s.phase === 'prompt' && s.me.isGM);
+    asker.s.emit('lib-prompt', { prompt: 'P', answer: 'A' });
+    await asker.until(phase('writing'));
+    asker.s.emit('lib-continue'); // don't wait for writers
+    await asker.until(phase('showing'));
+    asker.s.emit('lib-continue'); // skip the slideshow
+    await asker.until(phase('guessing'));
+    asker.s.emit('lib-continue'); // reveal now
+    await asker.until(phase('reveal'));
+    lastAsker = asker; // whoever is game master moves on next
+  }
+  LD.s.emit('lib-continue');
+  st = await LA.until(phase('over'));
+  console.log('Library works:', st.players.map((p) => `${p.name} ${p.score}${p.likes ? ' ❤️' + p.likes : ''}`).join(', '));
+  [LA, LB, LC, LD].forEach((p) => p.s.close());
+
   console.log('All checks passed.');
   srv.kill();
+  process.exit(0); // don't wait on any connection a step above left open
 })().catch((e) => { console.error(e); srv.kill(); process.exit(1); });

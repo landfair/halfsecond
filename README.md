@@ -2,6 +2,26 @@
 
 A party buzzer for phones. Buzz in by being first, by holding the button for exactly half a second, or by drawing the most perfect circle. The winner answers, and the other players judge the answer.
 
+## Games
+
+The home screen offers three games. Pick one to start or host it; joining with a code joins whatever that room is playing.
+
+- **🔔 Trivia:** the buzzer game described below.
+- **📚 Library / Dictionary:** see the next section.
+- **💬 Aaron's prompt game:** coming soon.
+
+## Library / Dictionary
+
+Everyone plays, including the game master. Each round:
+
+1. **Prompt.** The round's game master writes a prompt (a word, a book title, anything) and its real answer, secretly.
+2. **Fakes.** Everyone else writes a convincing fake answer on their phone. Answers are anonymous, and a player can change theirs until everyone's in. The game master can move on without stragglers. A player who happens to write the real answer gets +2, and their entry is quietly left out.
+3. **Showing.** The answers are shown together in a shuffled order, then flashed one at a time (on the big screen and on phones), so they can be read aloud.
+4. **Guessing.** Players vote for the answer they think is real. They can't pick their own, and can change their pick until everyone has voted.
+5. **Reveal.** The real answer is shown, along with who wrote each fake and who fell for it. Then everyone can ❤️ a favorite.
+
+Scoring: **+2** for finding the real answer, **+1** to a fake's author for each player it fooled, and **+3** to the game master if nobody finds it. Favorites are tallied as ❤️ on the leaderboard and don't count as points; the end screen names the most liked player. The game master role moves to the next player after every round, and there are as many rounds as players (at least 3).
+
 ## Big screen (optional)
 
 Like Drawful, a game can run on a shared screen that everyone watches. On a laptop or TV, open the site and tap **📺 Host on a big screen**. The screen shows a QR code, the join address and the game code. Players join on their phones, and **the first phone in becomes the game master**, who can hand the role to someone else in the lobby.
@@ -108,6 +128,7 @@ Cloud Run scales to zero when nobody is playing, so the first visit after a quie
 | `CIRCLE_WINDOW_MS` | `5000` | Circle style: how long others have to draw after the first circle |
 | `MIN_CIRCLE_SCORE` | `25` | Circle style: the lowest circle score that counts |
 | `QUESTIONS_PER_ROUND` | `10` | Same value and Climbing modes: questions per round |
+| `LIB_SHOW_ALL_MS` / `LIB_FLASH_MS` | `6000` / `4500` | Library: how long all answers, then each answer, are shown |
 | `REVEAL_MS` | `6000` | How long everyone's results are shown before judging |
 | `RECONNECT_GRACE_MS` | `30000` | How long a dropped player keeps their seat |
 | `ALLOWED_ORIGINS` | both sites' `.web.app` and `.firebaseapp.com` addresses | Comma-separated origins allowed to connect from another host |

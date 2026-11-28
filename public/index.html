@@ -352,6 +352,51 @@
   body.ewp .players li.up .score, body.ewp .players li.up .delta { color: #2e7d32; }
   body.ewp .players li.down .score, body.ewp .players li.down .delta { color: #c62828; }
   @media (prefers-reduced-motion: reduce) { .players li.scored, .players li.scored .score, .delta { animation-duration: .01s; } }
+  /* ---------- game menu ---------- */
+  .games { display: grid; gap: 10px; }
+  .game-card { display: grid; grid-template-columns: 44px 1fr; column-gap: 10px; align-items: center; text-align: left; background: white; padding: 12px 14px; }
+  .game-card .game-icon { grid-row: span 2; font-size: 32px; text-align: center; }
+  .game-card small { color: var(--ink-soft); font-weight: 500; font-size: 14px; }
+  .game-card.on { background: var(--sunny); }
+  .game-card.on small { color: var(--ink); }
+  .game-card:disabled { opacity: .55; }
+  body.ewp .game-card { text-transform: none; letter-spacing: 0; background: white; color: var(--ink); border-color: #ddd; font-size: 15px; }
+  body.ewp .game-card.on { background: var(--nyu-light); border-color: var(--nyu); }
+
+  /* ---------- Library ---------- */
+  textarea { width: 100%; font: inherit; font-size: 18px; padding: 10px 12px; border-radius: 14px; border: var(--stroke); background: white; color: var(--ink); resize: vertical; }
+  textarea:focus { outline: none; box-shadow: 0 0 0 4px var(--sunny); }
+  body.ewp textarea { border: 1.5px solid #ddd; border-radius: 8px; }
+  .lib-stage { justify-content: flex-start; min-height: 0; }
+  .prompt-card .prompt { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .answers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .answer { display: flex; align-items: flex-start; gap: 12px; background: white; border: var(--stroke); border-radius: 16px; padding: 10px 12px; box-shadow: var(--pop); }
+  .answer .num { flex: none; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; background: var(--sky); border: 2px solid var(--ink); }
+  .answer-body { flex: 1; }
+  .answer-body p { margin: 0; }
+  .answer .by { font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
+  .answer.key { background: var(--mint-soft); }
+  .answer.key .num { background: var(--mint); }
+  .answer.mine { opacity: .7; }
+  .answer.chosen { background: var(--sunny-soft); box-shadow: 0 0 0 3px var(--sunny), var(--pop); }
+  .answer .pick { flex: none; font-size: 15px; padding: 8px 12px; }
+  .answer .pick.on { background: var(--mint); }
+  .answer .likes { flex: none; font-weight: 700; }
+  .answer-flash { flex-direction: row; align-items: center; gap: 16px; font-size: 24px; font-weight: 600; }
+  .answer-flash .num { flex: none; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; background: var(--sky); border: var(--stroke); }
+  .answer-flash p { margin: 0; }
+  body.screen .big-prompt .prompt { font-size: 52px; }
+  body.screen .answer-flash.huge { font-size: 46px; padding: 32px 40px; animation: drop-in .35s ease-out; }
+  body.screen .answer-flash.huge .num { width: 96px; height: 96px; font-size: 48px; }
+  body.screen .answers { font-size: 24px; }
+  body.screen .answer .num { width: 44px; height: 44px; font-size: 22px; }
+  body.screen .answer .by { font-size: 18px; }
+  body.ewp .answer { border: 1.5px solid #e4e4e4; border-radius: 10px; box-shadow: none; }
+  body.ewp .answer .num, body.ewp .answer-flash .num { background: var(--nyu-light); color: var(--nyu); border: 1.5px solid var(--nyu); }
+  body.ewp .answer.key { background: #f3f9f3; border-color: #2e7d32; }
+  body.ewp .answer.key .num { background: #2e7d32; color: white; border-color: #2e7d32; }
+  body.ewp .answer.chosen { background: var(--nyu-light); box-shadow: inset 4px 0 0 var(--nyu); }
+  body.ewp .answer .pick { padding: 8px 12px; font-size: 12px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -454,7 +499,7 @@
   };
   let chosenScoring = 'after';
   let chosenFlatValue = 5;
-  const noChips = () => state.scoring === 'flat' || state.scoring === 'climb';
+  const noChips = () => state.game === 'library' || state.scoring === 'flat' || state.scoring === 'climb';
   /** "Question 3 of 10 · worth 3 points" for the no-chip modes. */
   const questionLine = (n, value) => `Question ${n} of ${state.questionsPerRound} · worth <b>${fmt(value)}</b> ${value === 1 ? 'point' : 'points'}`;
   function scoringPicker() {
@@ -721,6 +766,149 @@
   }
 
   // ---------- screens ----------
+  // ---------- Library / Dictionary ----------
+  function libLobbyControls(count) {
+    if (!state.me.isGM) return `<p class="sub">Waiting for the first game master 👑 to start…</p>`;
+    return `<div class="card"><label>📚 Library / Dictionary</label>
+        <p class="sub" style="text-align:left">Each round, the game master gives a prompt and its real answer. Everyone else writes a convincing fake.
+        Then everyone guesses which answer is real: <b>+2</b> for finding it, <b>+1</b> for each player your fake fools,
+        and <b>+3</b> to the game master if nobody finds it. The game master role moves on each round, one round per player.</p></div>
+      <button id="start" ${count < 3 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 3 ? 'You need at least 3 players.' : `${count} rounds: everyone asks once. You go first.`}</p>`;
+  }
+
+  function mostLiked() {
+    const top = Math.max(0, ...state.players.map((p) => p.likes || 0));
+    if (!top) return '';
+    return `❤️ Most liked: ${state.players.filter((p) => p.likes === top).map((p) => esc(p.name)).join(' & ')} (${top}).`;
+  }
+
+  const promptCard = () => (state.lib.prompt ? `<div class="card prompt-card"><label>The prompt</label><p class="prompt">${esc(state.lib.prompt)}</p></div>` : '');
+
+  /** The answers, numbered. Players can pick one (to guess, or to ❤️); after the reveal, who wrote what. */
+  function answerList({ pick = null, reveal = false, showKey = false } = {}) {
+    const lib = state.lib;
+    return `<ol class="answers">${lib.entries.map((e) => {
+      const chosen = pick === 'guess' ? lib.myGuess === e.id : pick === 'fav' ? lib.myFav === e.id : false;
+      const key = (reveal || showKey) && e.isKey;
+      let by = '';
+      if (reveal) {
+        const who = e.votes.length ? ` · ${e.isKey ? 'found by' : 'fooled'} ${e.votes.map(esc).join(', ')}` : '';
+        by = `<p class="by">${e.isKey ? `✅ The real answer, from ${esc(e.author)}` : `Fake by ${esc(e.author)}`}${who}</p>`;
+      } else if (e.mine) by = '<p class="by">Yours</p>';
+      else if (key) by = '<p class="by">✅ The real one (only you can see this)</p>';
+      const button = pick && !e.mine
+        ? `<button class="pick ${chosen ? 'on' : ''}" data-${pick}="${e.id}">${pick === 'guess' ? (chosen ? '✓ Picked' : 'Pick') : `❤️${e.likes ? ` ${e.likes}` : ''}`}</button>`
+        : reveal && e.likes ? `<span class="likes">❤️ ${e.likes}</span>` : '';
+      return `<li class="answer ${key ? 'key' : ''} ${chosen ? 'chosen' : ''} ${e.mine ? 'mine' : ''}">
+        <span class="num">${e.n}</span><div class="answer-body"><p>${esc(e.text)}</p>${by}</div>${button}</li>`;
+    }).join('')}</ol>`;
+  }
+
+  function libResultsBanner() {
+    const r = state.lib.results;
+    if (!r) return '';
+    const gains = Object.entries(r.gained).map(([name, n]) => `${esc(name)} +${n}`).join(' · ');
+    const head = r.stumped ? `Nobody found it! 👑 ${esc(r.gmName)} +3` : 'The real answer is revealed';
+    return `<div class="banner ${r.stumped ? 'warn' : 'good'}">${head}<small>${gains || 'No points this round'}${r.wroteReal.length ? ` · ${r.wroteReal.map(esc).join(', ')} wrote the real answer!` : ''}</small></div>`;
+  }
+
+  function renderLibrary() {
+    const { phase, me, lib } = state;
+    const gm = esc(state.host?.name ?? 'The game master');
+    const left = (flag) => state.players.filter((p) => p.connected && !p.isGM && !p[flag]).length;
+    let stage = '';
+    if (phase === 'prompt') {
+      stage = me.isGM
+        ? `<p class="big">Your turn to ask!</p>
+           <p class="sub">Give a prompt (a word, a book title, a strange fact…) and its real answer. Everyone else writes a fake.</p>
+           <form class="card" id="lib-prompt-form">
+             <label for="lib-prompt">Prompt</label><input id="lib-prompt" maxlength="200" placeholder="e.g. Flibbertigibbet" required>
+             <label for="lib-answer">The real answer (secret)</label>
+             <textarea id="lib-answer" maxlength="300" rows="3" placeholder="e.g. A frivolous, flighty person" required></textarea>
+             <button type="submit">Send the prompt</button></form>`
+        : `<p class="big">👑 ${gm} is choosing a prompt…</p><p class="sub">Get ready to write a convincing fake answer.</p>`;
+    } else if (phase === 'writing') {
+      if (me.isGM) {
+        stage = `${promptCard()}<div class="card"><label>Your real answer (secret)</label><p>${esc(lib.key)}</p></div>
+          <p class="sub">Everyone is writing a fake. Waiting on ${plural(left('wrote'), 'player')}…</p>
+          <button class="secondary" id="lib-continue">Move on without them</button>`;
+      } else {
+        const sent = lib.myEntry || lib.wroteReal;
+        stage = `${promptCard()}${lib.wroteReal ? '<div class="banner good">You wrote the real answer! +2<small>It won\'t be shown, so it doesn\'t give anything away.</small></div>' : ''}
+          <form class="card" id="lib-write-form"><label for="lib-text">${sent ? 'Your answer (you can still change it)' : 'Write a fake answer that sounds real'}</label>
+            <textarea id="lib-text" maxlength="300" rows="4" required>${esc(lib.myEntry ?? '')}</textarea>
+            <button type="submit">${sent ? 'Update' : 'Send'}</button></form>
+          ${sent ? `<p class="sub">Sent! Waiting on ${plural(left('wrote'), 'more player')}…</p>` : ''}`;
+      }
+    } else if (phase === 'showing') {
+      const one = lib.showIndex >= 0 ? lib.entries[lib.showIndex] : null;
+      stage = `${promptCard()}${one
+        ? `<p class="sub">Answer ${one.n} of ${lib.entries.length}</p><div class="card answer-flash"><span class="num">${one.n}</span><p>${esc(one.text)}</p></div>`
+        : `<p class="sub">Here are all the answers. One of them is real.</p>${answerList({ showKey: me.isGM })}`}
+        ${me.isGM ? '<button class="secondary" id="lib-continue">Skip to voting</button>' : ''}`;
+    } else if (phase === 'guessing') {
+      if (me.isGM) {
+        stage = `${promptCard()}${answerList({ showKey: true })}<p class="sub">Players are voting. Waiting on ${plural(left('guessed'), 'player')}…</p>
+          <button class="secondary" id="lib-continue">Reveal now</button>`;
+      } else if (lib.wroteReal) {
+        stage = `${promptCard()}<p class="sub">You already know the real answer, so you sit this vote out.</p>${answerList()}`;
+      } else {
+        stage = `${promptCard()}<p class="big">Which one is real?</p>${answerList({ pick: 'guess' })}
+          ${lib.myGuess ? `<p class="sub">You can change your pick until everyone's in. Waiting on ${plural(left('guessed'), 'player')}…</p>` : ''}`;
+      }
+    } else if (phase === 'reveal') {
+      stage = `${promptCard()}${libResultsBanner()}${answerList({ reveal: true, pick: 'fav' })}<p class="sub">Tap ❤️ on your favorite.</p>
+        ${me.isGM ? `<button id="lib-continue">${lib.roundNo >= lib.rounds ? 'Final results' : 'Next round'}</button>` : ''}`;
+    }
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">📚 Round ${lib.roundNo} of ${lib.rounds}</span></span>
+        <span>${me.isGM ? '👑 You ask this round' : `👑 ${gm} asks`}</span></div>
+      <section class="stage lib-stage">${stage}</section>
+      ${playerList({ showProgress: true })}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    document.getElementById('lib-continue')?.addEventListener('click', () => socket.emit('lib-continue'));
+    document.getElementById('lib-prompt-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      socket.emit('lib-prompt', { prompt: document.getElementById('lib-prompt').value, answer: document.getElementById('lib-answer').value });
+    });
+    document.getElementById('lib-write-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      socket.emit('lib-write', { text: document.getElementById('lib-text').value });
+    });
+    app.querySelectorAll('[data-guess]').forEach((b) => (b.onclick = () => socket.emit('lib-guess', { id: Number(b.dataset.guess) })));
+    app.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => socket.emit('lib-fav', { id: Number(b.dataset.fav) })));
+  }
+
+  /** Library on the big screen. */
+  function screenLibrary() {
+    const s = state;
+    const lib = s.lib;
+    const gm = esc(s.host?.name ?? '');
+    const prompt = lib.prompt ? `<div class="card prompt-card big-prompt"><label>Round ${lib.roundNo} of ${lib.rounds} · 👑 ${gm} asks</label><p class="prompt">${esc(lib.prompt)}</p></div>` : '';
+    const left = (flag) => s.players.filter((p) => p.connected && !p.isGM && !p[flag]).length;
+    switch (s.phase) {
+      case 'prompt':
+        return `<p class="screen-big">Round ${lib.roundNo}</p><p class="screen-say">👑 <b>${gm}</b> is choosing a prompt…</p>`;
+      case 'writing':
+        return `${prompt}<p class="screen-say">Write a fake answer that sounds real. Waiting on <b>${left('wrote')}</b>…</p>`;
+      case 'showing': {
+        const one = lib.showIndex >= 0 ? lib.entries[lib.showIndex] : null;
+        return one
+          ? `${prompt}<div class="card answer-flash huge"><span class="num">${one.n}</span><p>${esc(one.text)}</p></div>
+             <p class="screen-say">Answer ${one.n} of ${lib.entries.length}</p>`
+          : `${prompt}<p class="screen-say">One of these is real…</p>${answerList()}`;
+      }
+      case 'guessing':
+        return `${prompt}${answerList()}<p class="screen-say">Which one is real? Vote on your phone. Waiting on <b>${left('guessed')}</b>…</p>`;
+      case 'reveal':
+        return `${prompt}${libResultsBanner()}${answerList({ reveal: true })}<p class="screen-say">❤️ your favorite on your phone.</p>`;
+      default:
+        return '';
+    }
+  }
+
   // ---------- the big screen ----------
   let audio = null;
   let soundOn = false;
@@ -774,6 +962,7 @@
 
   function screenStage() {
     const s = state;
+    if (s.game === 'library' && !['lobby', 'over'].includes(s.phase)) return screenLibrary();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
     const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
@@ -791,7 +980,7 @@
             </div>
           </div>
           <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is the game master and starts the game when everyone's in.` : 'The first player to join becomes the game master 👑.'}</p>
-          <div class="tiles">${s.host ? `<div class="tile gm">${avatar(s.host.name, true)}<span>👑 ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
+          <div class="tiles">${s.host && s.game !== 'library' ? `<div class="tile gm">${avatar(s.host.name, true)}<span>👑 ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
       }
       case 'pricing': {
         const left = s.players.filter((p) => p.connected && !p.spent && p.chipsLeft).length;
@@ -846,12 +1035,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = STYLES[state.style];
+    const st = state.game === 'library' ? { icon: '📚', name: 'Library' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">Round ${state.round} · ${st.icon} ${st.name}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -978,9 +1167,17 @@
     document.body.classList.remove('screen');
     if (!state) return renderHome();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || renderGame)();
+    (screens[state.phase] || (state.game === 'library' ? renderLibrary : renderGame))();
     animateScores();
   }
+
+  // ---------- the games ----------
+  const GAMES = {
+    trivia: { name: 'Trivia', icon: '🔔', how: 'Buzz in by being first, holding for half a second, or drawing a circle.' },
+    library: { name: 'Library', icon: '📚', how: 'Library / Dictionary: write fake answers to a prompt, then find the real one.' },
+    aaron: { name: "Aaron's prompt game", icon: '💬', soon: true },
+  };
+  let chosenGame = GAMES[store.getItem('game')] && !GAMES[store.getItem('game')].soon ? store.getItem('game') : 'trivia';
 
   // Show a problem without redrawing the form, so nothing typed or drawn is lost.
   function showHomeError(text) {
@@ -995,7 +1192,10 @@
     const code = (params.get('code') || '').toUpperCase();
     app.innerHTML = `
       <h1>Half<span>Second</span></h1>
-      <p class="sub">${currentTheme() === 'ewp' ? 'A classroom buzzer: be first to buzz in, then the class judges the answer.' : 'A party buzzer with three ways to buzz in. Your friends judge the answers.'}</p>
+      <p class="sub">${currentTheme() === 'ewp' ? 'Classroom games: buzz in, or write answers and find the real one.' : 'Party games for phones. Pick one to start, or join with a code.'}</p>
+      <div class="games">${Object.entries(GAMES).map(([key, g]) => `
+        <button type="button" class="game-card ${chosenGame === key ? 'on' : ''}" data-game="${key}" ${g.soon ? 'disabled' : ''}>
+          <span class="game-icon">${g.icon}</span><b>${g.name}</b><small>${g.soon ? 'Coming soon' : g.how}</small></button>`).join('')}</div>
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
@@ -1006,15 +1206,15 @@
         <input id="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD">
         <button type="submit">Join game</button>
         <div class="divider">or</div>
-        <button type="button" class="secondary" id="create-btn">Start a new game</button>
+        <button type="button" class="secondary" id="create-btn">Start a new ${GAMES[chosenGame].name} game</button>
       </form>
       <p class="error">${esc(homeError)}</p>
       <div class="card screen-offer">
-        <button type="button" class="secondary" id="screen-btn">📺 Host on a big screen</button>
+        <button type="button" class="secondary" id="screen-btn">📺 Host ${GAMES[chosenGame].name} on a big screen</button>
         <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and who got in. Players join on their phones, and the first one in is the game master.</p>
       </div>`;
     document.getElementById('screen-btn').onclick = () => {
-      socket.emit('host-screen', {}, (res) => {
+      socket.emit('host-screen', { game: chosenGame }, (res) => {
         if (!res.ok) return showHomeError(res.error);
         store.setItem('display', res.code);
         displayCode = res.code;
@@ -1033,8 +1233,14 @@
     document.getElementById('create-btn').onclick = () => {
       if (!nameEl.value.trim()) return showHomeError('Enter your name first.');
       if (!store.getItem('avatar')) return showHomeError('Draw your profile picture first.');
-      enterRoom('create', { name: nameEl.value });
+      enterRoom('create', { name: nameEl.value, game: chosenGame });
     };
+    app.querySelectorAll('[data-game]').forEach((b) => (b.onclick = () => {
+      chosenGame = b.dataset.game;
+      store.setItem('game', chosenGame);
+      store.setItem('name', nameEl.value); // keep what was typed through the redraw
+      render();
+    }));
   }
 
   function playerList({ showProgress = false, handoff = false } = {}) {
@@ -1045,6 +1251,11 @@
         const done = state.phase === 'voting' ? p.voted : ['spending', 'pricing'].includes(state.phase) ? p.spent : null;
         if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
         if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
+        if (state.game === 'library') {
+          const libDone = state.phase === 'writing' ? p.wrote : state.phase === 'guessing' ? p.guessed : null;
+          tag = p.isGM && ['prompt', 'writing', 'guessing'].includes(state.phase) ? '<span class="tag">👑 asking</span>'
+            : libDone === null ? '' : `<span class="tag ${libDone ? 'done' : ''}">${libDone ? 'done' : 'thinking…'}</span>`;
+        }
       }
       if (p.badVotes >= state.badSport.warnAt && !tag) tag = '<span class="tag warn">⚠️ bad sport</span>';
       if (!p.connected) tag = '<span class="tag">away</span>';
@@ -1052,7 +1263,7 @@
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -1072,11 +1283,11 @@
       <p class="room-code">${state.code}</p>
       <p class="sub">Friends join at <b>${esc(location.host)}</b> with this code.</p>
       <div class="card">
-        ${hostLine()}
+        ${state.game === 'library' ? '' : hostLine()}
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.me.isGM
+      ${state.game === 'library' ? libLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
@@ -1305,7 +1516,7 @@
       ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
-      <p class="sub">Someone spent their last chip in the final round, so the game is over.</p>
+      <p class="sub">${state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
       <div class="card">${playerList()}</div>
       ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
       <button class="link" id="leave">Leave game</button>`;

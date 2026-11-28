@@ -89,6 +89,8 @@ function createRoom() {
     notes: [], // bad-sport warnings and penalties from the latest vote
     timer: null,
     cleanupTimer: null,
+    game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one)
+    lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
     //   after:  once an answer is judged correct, everyone else spends a chip; the answerer earns the average
@@ -106,7 +108,7 @@ function createRoom() {
 }
 
 function newPlayer(token, name, socketId, avatar) {
-  return { token, name, socketId, avatar, connected: true, score: 0, chips: new Set(CHIP_VALUES), badVotes: 0 };
+  return { token, name, socketId, avatar, connected: true, score: 0, chips: new Set(CHIP_VALUES), badVotes: 0, likes: 0 };
 }
 
 /** Only accept a PNG data URL, so a drawing can't smuggle anything else into other players' pages. */
@@ -319,6 +321,153 @@ function checkPricing(room) {
   room.phase = 'ready';
 }
 
+// ---------- Library / Dictionary ----------
+// Each round, the game master gives a prompt (a word, a book title…) and the real answer, secretly.
+// Everyone else writes a convincing fake. All answers are shown together, then one at a time;
+// players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
+// The game master role moves to the next player each round; there are as many rounds as players.
+const GAMES = ['trivia', 'library'];
+const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
+const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
+const LIB_MAX_PROMPT = 200;
+const LIB_MAX_ANSWER = 300;
+const LIB_POINTS = { foundReal: 2, fooled: 1, stumped: 3, wroteReal: 2 };
+const cleanText = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+const libWriters = (room) => room.players.filter((p) => p.connected && p.token !== room.gm);
+const libWrote = (room, token) => room.lib.entries.some((e) => e.author === token) || room.lib.wroteReal.includes(token);
+/** Who still has to guess: writers who didn't already write the real answer and have something to pick. */
+const libGuessers = (room) => libWriters(room).filter((p) => !room.lib.wroteReal.includes(p.token));
+
+function libNewRound(room) {
+  clearTimeout(room.timer);
+  Object.assign(room.lib, { prompt: null, entries: [], order: [], showIndex: -1, guesses: {}, favorites: {}, wroteReal: [], results: null, nextId: 1 });
+  room.phase = 'prompt';
+}
+
+function libCheckWriting(room) {
+  if (room.phase !== 'writing') return;
+  if (libWriters(room).every((p) => libWrote(room, p.token))) libShow(room);
+}
+
+/** All the answers together, then each one on its own, then voting. */
+function libShow(room) {
+  clearTimeout(room.timer);
+  room.lib.order = shuffle(room.lib.entries.map((e) => e.id));
+  room.lib.showIndex = -1;
+  room.phase = 'showing';
+  const step = () => {
+    if (room.phase !== 'showing') return;
+    if (room.lib.showIndex >= room.lib.order.length - 1) libGuessing(room);
+    else {
+      room.lib.showIndex += 1;
+      room.timer = setTimeout(step, LIB_FLASH_MS);
+    }
+    broadcast(room);
+  };
+  room.timer = setTimeout(step, LIB_SHOW_ALL_MS);
+}
+
+function libGuessing(room) {
+  clearTimeout(room.timer);
+  room.phase = 'guessing';
+  libCheckGuessing(room);
+}
+
+function libCheckGuessing(room) {
+  if (room.phase !== 'guessing') return;
+  if (libGuessers(room).every((p) => p.token in room.lib.guesses)) libReveal(room);
+}
+
+function libReveal(room) {
+  clearTimeout(room.timer);
+  const lib = room.lib;
+  const gained = {};
+  const add = (token, n) => { gained[token] = (gained[token] ?? 0) + n; };
+  for (const token of lib.wroteReal) add(token, LIB_POINTS.wroteReal);
+  let found = 0;
+  for (const [token, id] of Object.entries(lib.guesses)) {
+    const entry = lib.entries.find((e) => e.id === id);
+    if (!entry) continue;
+    if (entry.isKey) { add(token, LIB_POINTS.foundReal); found++; }
+    else if (entry.author !== token) add(entry.author, LIB_POINTS.fooled);
+  }
+  const stumped = !found && Object.keys(lib.guesses).length > 0;
+  if (stumped) add(room.gm, LIB_POINTS.stumped);
+  for (const [token, n] of Object.entries(gained)) {
+    const p = find(room, token);
+    if (p) p.score = round1(p.score + n);
+  }
+  lib.results = {
+    gained: Object.fromEntries(Object.entries(gained).map(([token, n]) => [nameOf(room, token), n])),
+    stumped,
+    wroteReal: lib.wroteReal.map((token) => nameOf(room, token)),
+    gmName: nameOf(room, room.gm),
+  };
+  room.phase = 'reveal';
+}
+
+/** Count the round's ❤️s, then pass the game master role to the next player (or end the game). */
+function libNext(room) {
+  const lib = room.lib;
+  for (const id of Object.values(lib.favorites)) {
+    const entry = lib.entries.find((e) => e.id === id);
+    const author = entry && find(room, entry.author);
+    if (author) author.likes += 1;
+  }
+  if (lib.roundNo >= lib.rounds) {
+    room.phase = 'over';
+    return;
+  }
+  lib.roundNo += 1;
+  const at = room.players.findIndex((p) => p.token === room.gm);
+  for (let k = 1; k <= room.players.length; k++) {
+    const next = room.players[(at + k) % room.players.length];
+    if (next.connected) { room.gm = next.token; break; }
+  }
+  libNewRound(room);
+}
+
+/** The Library part of what a phone (or, with no token, the big screen) sees. Nothing secret before the reveal. */
+function libView(room, token) {
+  const lib = room.lib;
+  if (!lib) return null;
+  const isGM = !!token && token === room.gm;
+  const reveal = room.phase === 'reveal';
+  const shown = ['showing', 'guessing', 'reveal'].includes(room.phase);
+  const entries = shown ? lib.order.map((id, i) => {
+    const e = lib.entries.find((x) => x.id === id);
+    return {
+      id, n: i + 1, text: e.text,
+      mine: !!token && e.author === token,
+      isKey: reveal || isGM ? e.isKey : undefined,
+      author: reveal ? nameOf(room, e.author) : undefined,
+      votes: reveal ? Object.entries(lib.guesses).filter(([, g]) => g === id).map(([t]) => nameOf(room, t)) : undefined,
+      likes: reveal ? Object.values(lib.favorites).filter((f) => f === id).length : undefined,
+    };
+  }) : [];
+  const mine = token && lib.entries.find((e) => e.author === token && !e.isKey);
+  return {
+    roundNo: lib.roundNo, rounds: lib.rounds,
+    prompt: room.phase === 'prompt' ? null : lib.prompt,
+    key: isGM ? lib.entries.find((e) => e.isKey)?.text : undefined,
+    entries, showIndex: lib.showIndex,
+    myEntry: mine ? mine.text : null,
+    wroteReal: !!token && lib.wroteReal.includes(token),
+    myGuess: token ? lib.guesses[token] ?? null : null,
+    myFav: token ? lib.favorites[token] ?? null : null,
+    results: reveal ? lib.results : null,
+  };
+}
+
 function resetGame(room) {
   clearTimeout(room.timer);
   room.players = room.players.filter((p) => p.connected);
@@ -326,8 +475,10 @@ function resetGame(room) {
     p.score = 0;
     p.chips = new Set(CHIP_VALUES);
     p.badVotes = 0;
+    p.likes = 0;
   }
   clearBuzz(room);
+  room.lib = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
@@ -338,8 +489,10 @@ function viewFor(room, token) {
   const me = token ? find(room, token) : null;
   return {
     code: room.code,
+    game: room.game,
     phase: room.phase,
     theme: room.theme,
+    lib: libView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -352,11 +505,16 @@ function viewFor(room, token) {
       mySpend: room.spends[token],
     },
     host: room.gm ? { name: nameOf(room, room.gm), connected: !!find(room, room.gm)?.connected } : null,
-    players: contestants(room).map((p) => ({
+    // In Trivia the game master hosts and isn't listed; in Library everyone plays, game master included.
+    players: (room.game === 'library' ? room.players : contestants(room)).map((p) => ({
       name: p.name,
       score: p.score,
       chipsLeft: p.chips.size,
       badVotes: p.badVotes,
+      likes: p.likes,
+      wrote: room.lib ? libWrote(room, p.token) : false,
+      guessed: room.lib ? p.token in room.lib.guesses : false,
+      faved: room.lib ? p.token in room.lib.favorites : false,
       connected: p.connected,
       isGM: room.gm === p.token,
       isMe: !!token && p.token === token,
@@ -442,7 +600,8 @@ io.on('connection', (socket) => {
     socket.emit('state', viewFor(room, null));
   }
 
-  socket.on('host-screen', (_ = {}, ack) => watch(createRoom(), ack));
+  const newRoom = (game) => Object.assign(createRoom(), { game: GAMES.includes(game) ? game : 'trivia' });
+  socket.on('host-screen', ({ game } = {}, ack) => watch(newRoom(game), ack));
 
   socket.on('watch', ({ code } = {}, ack) => {
     const room = rooms.get(String(code ?? '').trim().toUpperCase());
@@ -471,12 +630,12 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('create', ({ name, token, avatar } = {}, ack) => {
+  socket.on('create', ({ name, token, avatar, game } = {}, ack) => {
     name = cleanName(name);
     if (!name) return ack?.({ ok: false, error: 'Enter your name.' });
     if (!cleanAvatar(avatar)) return ack?.({ ok: false, error: 'Draw your profile picture first.' }); // required, Drawful-style
     if (!token) return ack?.({ ok: false, error: 'Missing player token.' });
-    const room = createRoom();
+    const room = newRoom(game);
     const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
     room.players.push(player);
     room.gm = token; // first in becomes game master
@@ -520,6 +679,13 @@ io.on('connection', (socket) => {
   socket.on('start', ({ style, scoring, flatValue } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
+    if (room.game === 'library') {
+      if (room.players.filter((p) => p.connected).length < 3) return; // a game master and two writers
+      room.players = room.players.filter((p) => p.connected);
+      room.lib = { roundNo: 1, rounds: room.players.length };
+      libNewRound(room);
+      return broadcast(room);
+    }
     if (contestants(room).filter((p) => p.connected).length < 2) return; // the host doesn't count
     room.players = room.players.filter((p) => p.connected);
     room.round = 1;
@@ -666,6 +832,71 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- Library -----
+  const libCtx = (phase) => {
+    const { room, player } = ctx();
+    return room && room.game === 'library' && room.phase === phase ? { room, player, isGM: room.gm === player.token } : {};
+  };
+
+  socket.on('lib-prompt', ({ prompt, answer } = {}) => {
+    const { room, isGM } = libCtx('prompt');
+    if (!isGM) return;
+    prompt = cleanText(prompt, LIB_MAX_PROMPT);
+    answer = cleanText(answer, LIB_MAX_ANSWER);
+    if (!prompt || !answer) return;
+    room.lib.prompt = prompt;
+    room.lib.entries = [{ id: room.lib.nextId++, text: answer, author: room.gm, isKey: true }];
+    room.phase = 'writing';
+    libCheckWriting(room);
+    broadcast(room);
+  });
+
+  // A fake answer; it can be changed until everyone's in. Writing the real answer scores and drops out.
+  socket.on('lib-write', ({ text } = {}) => {
+    const { room, player, isGM } = libCtx('writing');
+    if (!room || isGM) return;
+    text = cleanText(text, LIB_MAX_ANSWER);
+    if (!text) return;
+    const lib = room.lib;
+    lib.entries = lib.entries.filter((e) => e.author !== player.token || e.isKey);
+    lib.wroteReal = lib.wroteReal.filter((t) => t !== player.token);
+    if (plain(text) === plain(lib.entries.find((e) => e.isKey).text)) lib.wroteReal.push(player.token);
+    else lib.entries.push({ id: lib.nextId++, text, author: player.token, isKey: false });
+    libCheckWriting(room);
+    broadcast(room);
+  });
+
+  // The game master moves things along: stop waiting for writers, skip the slideshow, or reveal now.
+  socket.on('lib-continue', () => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'library' || room.gm !== player.token) return;
+    if (room.phase === 'writing') libShow(room);
+    else if (room.phase === 'showing') libGuessing(room);
+    else if (room.phase === 'guessing') libReveal(room);
+    else if (room.phase === 'reveal') libNext(room);
+    else return;
+    broadcast(room);
+  });
+
+  socket.on('lib-guess', ({ id } = {}) => {
+    const { room, player, isGM } = libCtx('guessing');
+    if (!room || isGM || room.lib.wroteReal.includes(player.token)) return;
+    const entry = room.lib.entries.find((e) => e.id === id);
+    if (!entry || entry.author === player.token) return; // not your own
+    room.lib.guesses[player.token] = id;
+    libCheckGuessing(room);
+    broadcast(room);
+  });
+
+  socket.on('lib-fav', ({ id } = {}) => {
+    const { room, player } = libCtx('reveal');
+    if (!room) return;
+    const entry = room.lib.entries.find((e) => e.id === id);
+    if (!entry || entry.author === player.token) return; // not your own
+    room.lib.favorites[player.token] = id;
+    broadcast(room);
+  });
+
   socket.on('playAgain', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'over') return;
@@ -716,6 +947,7 @@ function afterDeparture(room) {
   checkVotes(room);
   checkSpends(room);
   checkPricing(room);
+  if (room.game === 'library' && room.lib) { libCheckWriting(room); libCheckGuessing(room); }
   broadcast(room);
 }
 
