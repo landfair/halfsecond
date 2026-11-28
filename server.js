@@ -23,6 +23,9 @@ const MAX_TAP_MS = 5000;
 const STYLES = ['classic', 'half', 'circle'];
 const ROUNDS = 3;
 const DEFAULT_STYLES = { 1: 'half', 2: 'circle', 3: 'classic' };
+ const SCORINGS = ['after', 'before', 'flat', 'climb'];
+const usesChips = (room) => room.scoring === 'after' || room.scoring === 'before';
+const QUESTIONS_PER_ROUND = Number(process.env.QUESTIONS_PER_ROUND ?? 10); // rounds without chips
 const pickStyle = (style, round) => (STYLES.includes(style) ? style : DEFAULT_STYLES[round]);
 // Round 2: buzz in by drawing the most perfect circle.
 const CIRCLE_WINDOW_MS = Number(process.env.CIRCLE_WINDOW_MS ?? 5000); // after the first circle, others get this long
@@ -90,8 +93,12 @@ function createRoom() {
     // How questions get their point value (the game master picks in the lobby):
     //   after:  once an answer is judged correct, everyone else spends a chip; the answerer earns the average
     //   before: before the buzzer opens, every player spends a chip; the question is worth the average
+    //   flat:   every question is worth the same (flatValue), 10 questions a round, no chips
+    //   climb:  question 1 is worth 1, question 2 is worth 2, ... 10 questions a round, no chips
     scoring: 'after',
-    questionValue: null, // "before" scoring: what the current question is worth, once everyone has spent
+    questionValue: null, // what the current question is worth ("before", "flat" and "climb" scoring)
+    flatValue: 5,
+    questionNo: 0, // "flat" and "climb": questions started this round
     theme: 'fun', // fun | ewp (the NYU Expository Writing Program look, unlocked with the Konami code)
   };
   rooms.set(room.code, room);
@@ -230,8 +237,11 @@ function markWrong(room) {
 }
 
 /** A round ends as soon as anyone has spent their last chip; after the last round, the game is over. */
+function roundIsOver(room) {
+  return usesChips(room) ? contestants(room).some((p) => p.chips.size === 0) : room.questionNo >= QUESTIONS_PER_ROUND;
+}
 function endQuestionOrRound(room) {
-  if (contestants(room).some((p) => p.chips.size === 0)) {
+  if (roundIsOver(room)) {
     clearBuzz(room);
     room.questionValue = null;
     room.phase = room.round < ROUNDS ? 'roundover' : 'over';
@@ -241,8 +251,8 @@ function endQuestionOrRound(room) {
 }
 
 function markCorrect(room, { byMajority = false } = {}) {
-  if (room.scoring === 'before') {
-    // The question's value was set before the buzzer opened: pay it out now.
+  if (room.scoring !== 'after') {
+    // The question's value was settled before the buzzer opened: pay it out now.
     const value = room.questionValue ?? 0;
     const winner = find(room, room.buzzer);
     if (winner) winner.score = round1(winner.score + value);
@@ -318,7 +328,7 @@ function resetGame(room) {
     p.badVotes = 0;
   }
   clearBuzz(room);
-  Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, lastResult: null, notes: [] });
+  Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
 // ---------- what each phone sees ----------
@@ -363,6 +373,10 @@ function viewFor(room, token) {
     rounds: ROUNDS,
     scoring: room.scoring,
     questionValue: room.questionValue,
+    questionNo: room.questionNo,
+    questionsPerRound: usesChips(room) ? null : QUESTIONS_PER_ROUND,
+    // What the next new question will be worth (no-chip modes), for "coming up" hints.
+    nextValue: room.scoring === 'flat' ? room.flatValue : room.scoring === 'climb' ? room.questionNo + 1 : null,
     style: room.style,
     minCircleScore: MIN_CIRCLE_SCORE,
     reveal: room.phase === 'reveal' ? room.reveal : null,
@@ -503,15 +517,18 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('start', ({ style, scoring } = {}) => {
+  socket.on('start', ({ style, scoring, flatValue } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (contestants(room).filter((p) => p.connected).length < 2) return; // the host doesn't count
     room.players = room.players.filter((p) => p.connected);
     room.round = 1;
     room.style = pickStyle(style, 1);
-    room.scoring = scoring === 'before' ? 'before' : 'after';
+    room.scoring = SCORINGS.includes(scoring) ? scoring : 'after';
+    const flat = Math.round(Number(flatValue));
+    room.flatValue = flat >= 1 && flat <= 100 ? flat : 5;
     room.questionValue = null;
+    room.questionNo = 0;
     room.lastResult = null;
     endQuestion(room); // the game master opens the buzzer once the first question is read
     broadcast(room);
@@ -535,6 +552,7 @@ io.on('connection', (socket) => {
     room.lastResult = null;
     room.notes = [];
     room.questionValue = null;
+    room.questionNo = 0;
     endQuestion(room);
     broadcast(room);
   });
@@ -554,10 +572,16 @@ io.on('connection', (socket) => {
   });
 
   // The game master opens the buzzer the instant they finish reading the question.
-  socket.on('next', () => {
+  socket.on('next', ({ fresh } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'ready') return;
     if (room.scoring === 'before' && room.questionValue === null) return; // set the value first
+    if (!usesChips(room) && (fresh || room.questionValue === null)) {
+      // A new question (rather than reopening one nobody got): it gets its value now.
+      if (room.questionNo >= QUESTIONS_PER_ROUND) { endQuestionOrRound(room); return broadcast(room); }
+      room.questionNo += 1;
+      room.questionValue = room.scoring === 'flat' ? room.flatValue : room.questionNo;
+    }
     clearBuzz(room);
     room.lastResult = null;
     room.notes = [];

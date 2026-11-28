@@ -329,6 +329,8 @@
   body.ewp.screen .ewp-bar { padding: 14px 32px; }
   body.ewp.screen .ewp-bar img { height: 44px; }
   .buzzer.wordy { font-size: 40px; line-height: 1.05; }
+  .inline-field { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 15px; }
+  .inline-field input { width: 90px; font-size: 20px; padding: 6px 10px; }
   .worth { text-align: center; margin: 0; font-size: 20px; }
   .worth b { font-size: 28px; color: var(--grape); }
   body.screen .worth { font-size: 32px; }
@@ -435,6 +437,8 @@
 
   function wireStylePicker() {
     document.querySelectorAll('[data-scoring]').forEach((b) => (b.onclick = () => { chosenScoring = b.dataset.scoring; render(); }));
+    const flatInput = document.getElementById('flat-value');
+    if (flatInput) flatInput.oninput = () => { chosenFlatValue = Math.min(100, Math.max(1, Math.round(Number(flatInput.value) || 5))); };
     document.querySelectorAll('[data-style]').forEach((b) => (b.onclick = () => {
       chosenStyle[b.dataset.round] = b.dataset.style;
       render();
@@ -445,13 +449,21 @@
   const SCORINGS = {
     after: { name: 'Value after', icon: '🎯', how: 'When an answer is right, everyone else spends a chip. The answerer earns the average.' },
     before: { name: 'Value before', icon: '🏷️', how: 'Before the buzzer opens, every player spends a chip. The question is worth the average.' },
+    flat: { name: 'Same value', icon: '🟰', how: 'Every question is worth the same. No chips; 10 questions a round.' },
+    climb: { name: 'Climbing', icon: '📈', how: 'Question 1 is worth 1 point, question 2 is worth 2, and so on. No chips; 10 questions a round.' },
   };
   let chosenScoring = 'after';
+  let chosenFlatValue = 5;
+  const noChips = () => state.scoring === 'flat' || state.scoring === 'climb';
+  /** "Question 3 of 10 · worth 3 points" for the no-chip modes. */
+  const questionLine = (n, value) => `Question ${n} of ${state.questionsPerRound} · worth <b>${fmt(value)}</b> ${value === 1 ? 'point' : 'points'}`;
   function scoringPicker() {
     return `<div class="card"><label>Scoring: when questions get their point value</label>
       <div class="styles">${Object.entries(SCORINGS).map(([key, sc]) =>
         `<button type="button" class="style-opt ${chosenScoring === key ? 'on' : ''}" data-scoring="${key}">
-          <span class="style-icon">${sc.icon}</span><b>${sc.name}</b><small>${sc.how}</small></button>`).join('')}</div></div>`;
+          <span class="style-icon">${sc.icon}</span><b>${sc.name}</b><small>${sc.how}</small></button>`).join('')}</div>
+      ${chosenScoring === 'flat' ? `<label class="inline-field">Each question is worth
+        <input id="flat-value" type="number" min="1" max="100" inputmode="numeric" value="${chosenFlatValue}"> points</label>` : ''}</div>`;
   }
   function chipGrid() {
     return `<div class="chipgrid">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => {
@@ -787,6 +799,11 @@
           <p class="screen-say">Every player is spending a chip. The question is worth the average. Waiting on ${plural(left, 'player')}…</p>`;
       }
       case 'ready':
+        if (noChips()) {
+          const pending = s.questionValue !== null && s.questionValue !== undefined;
+          return `${resultBanner()}${badSportBanners()}<p class="screen-big">Listen…</p>
+            <p class="worth">${pending ? `Same question · worth <b>${fmt(s.questionValue)}</b>` : questionLine(s.questionNo + 1, s.nextValue)}</p>`;
+        }
         if (s.scoring === 'before' && s.questionValue !== null) {
           return `${resultBanner()}<p class="screen-big">Get ready…</p>${worthLine()}`;
         }
@@ -810,7 +827,7 @@
           <p class="screen-say">Everyone else is spending a chip. Waiting on ${plural(left('spent'), 'player')}…</p>`;
       case 'roundover':
         return `${resultBanner()}<p class="screen-big">Round ${s.round} of ${s.rounds} is over!</p>
-          <p class="screen-say">Fresh chips for everyone. Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
+          <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
         const order = [1, 0, 2].filter((i) => top[i]);
@@ -1035,7 +1052,7 @@
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span><span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
+        ${state.phase === 'lobby' ? '' : `${noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -1065,7 +1082,7 @@
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring }));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue }));
     wireStylePicker();
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
@@ -1096,7 +1113,7 @@
       return `<div class="banner bad">${esc(r.name)} was wrong: −${r.penalty} points<small>Votes: ${r.yes} correct, ${r.no} wrong</small></div>`;
     }
     const chips = r.spent.map((s) => `${esc(s.name)} ${s.value}`).join(' · ');
-    return `<div class="banner good">${esc(r.name)} earns ${fmt(r.points)} points<small>${chips || (state.scoring === 'before' ? 'The value set before the buzzer opened' : 'No chips spent')}</small></div>`;
+    return `<div class="banner good">${esc(r.name)} earns ${fmt(r.points)} points<small>${chips || (noChips() ? `Question ${state.questionNo} of ${state.questionsPerRound}` : state.scoring === 'before' ? 'The value set before the buzzer opened' : 'No chips spent')}</small></div>`;
   }
 
   function badSportBanners() {
@@ -1150,6 +1167,18 @@
       } else {
         stage = `<p class="big">${me.mySpend ? `You spent a ${me.mySpend}` : 'No chips left'}</p><p class="sub">Waiting on ${plural(waiting, 'more player')}…</p>`;
       }
+    } else if (phase === 'ready' && noChips()) {
+      const gm = state.host;
+      const pending = state.questionValue !== null && state.questionValue !== undefined; // a question nobody has gotten yet
+      const last = state.questionNo >= state.questionsPerRound;
+      stage = me.isGM
+        ? (pending
+          ? `${resultBanner()}<button class="buzzer primed flash" id="next">OPEN<small>same question</small></button>${worthLine()}
+             <p class="sub">Nobody got it yet. Reopen it, or <button class="link" id="next-fresh">${last ? 'end the round' : `skip to question ${state.questionNo + 1}`}</button>.</p>`
+          : `${resultBanner()}<button class="buzzer primed flash" id="next">OPEN<small>the buzzer</small></button>
+             <p class="sub">${questionLine(state.questionNo + 1, state.nextValue)}.<br>Tap <b>the instant you finish reading the question</b>.</p>`)
+        : `${resultBanner()}<button class="buzzer off" disabled>Listen…</button>
+           <p class="sub">${pending ? `Same question, ${worthLine().replace(/<\/?p[^>]*>/g, '').toLowerCase()}` : questionLine(state.questionNo + 1, state.nextValue)}.<br>The buzzer opens the moment 👑 ${esc(gm?.name ?? 'the game master')} finishes the question.</p>`;
     } else if (phase === 'ready') {
       const gm = state.host;
       const sameQuestion = ['wrong', 'miss'].includes(state.lastResult?.kind);
@@ -1227,7 +1256,7 @@
     if (['voting', 'tiebreak', 'spending'].includes(phase)) stage = avatar(state.buzzerName, true) + stage;
 
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? '👑 Game master' : plural(me.chips.length, 'chip') + ' left'}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? '👑 Game master' : noChips() ? `Question ${Math.max(1, state.questionNo)} of ${state.questionsPerRound}` : plural(me.chips.length, 'chip') + ' left'}</span></div>
       <section class="stage">${badSportBanners()}${stage}${['armed', 'reveal', 'voting', 'tiebreak'].includes(phase) ? worthLine() : ''}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -1242,6 +1271,7 @@
     app.querySelectorAll('[data-tie]').forEach((b) => (b.onclick = () => socket.emit('tiebreak', { correct: b.dataset.tie === '1' })));
     document.getElementById('next')?.addEventListener('click', () => socket.emit('next'));
     document.getElementById('price')?.addEventListener('click', () => socket.emit('price'));
+    document.getElementById('next-fresh')?.addEventListener('click', () => socket.emit('next', { fresh: true }));
     document.getElementById('continue')?.addEventListener('click', () => socket.emit('continue'));
     document.getElementById('classic-buzz')?.addEventListener('pointerdown', (e) => { e.preventDefault(); socket.emit('buzz', {}); }, { once: true });
     setUpCirclePad();
@@ -1259,7 +1289,7 @@
       <p class="big">Round ${state.round} of ${state.rounds} is over!</p>
       ${badSportBanners()}${resultBanner()}
       <div class="card">${playerList()}</div>
-      <p class="sub">Round ${next}: everyone gets a fresh set of chips, and scores carry over.</p>
+      <p class="sub">Round ${next}: ${noChips() ? `${state.questionsPerRound} more questions` : 'everyone gets a fresh set of chips'}, and scores carry over.</p>
       ${state.me.isGM ? `${stylePicker(next)}<button id="next-round">Start round ${next}</button>` : `<p class="sub">The game master 👑 is picking how to buzz in for round ${next}…</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('next-round')?.addEventListener('click', () => socket.emit('nextRound', { style: chosenStyle[next] }));

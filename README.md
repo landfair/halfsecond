@@ -25,6 +25,11 @@ The game master picks one in the lobby:
 - **Value after** (the default): when an answer is judged correct, every other player spends a chip, and the answerer earns the average. This is the flow described below.
 - **Value before**: the game master reads the question and taps **Set value**. Every player secretly spends a chip, and the question is worth the average ("This question is worth 6.3 points"). The game master then opens the buzzer. A correct answer earns that value right away. A wrong answer still costs 3, and the question keeps its value if the game master reopens it. Since everyone spends a chip on every question, everyone runs out together, so each round is 10 questions. The game master can cancel a pricing before it finishes, and nobody's chip is used.
 
+- **Same value**: every question is worth the same number of points (the game master sets it in the lobby; 5 by default). No chips.
+- **Climbing**: question 1 is worth 1 point, question 2 is worth 2, and so on, starting over each round. No chips.
+
+In the two no-chip modes, each round is 10 questions (`QUESTIONS_PER_ROUND`). Tapping *Open* starts the next question. After a wrong answer or a miss, the game master can reopen the same question at the same value, or skip to the next one.
+
 Scores animate when they change, on phones and on the big screen: the number counts to its new value, the row pulses, and the gain or loss floats up.
 
 ## How a game works
@@ -102,6 +107,7 @@ Cloud Run scales to zero when nobody is playing, so the first visit after a quie
 | `MAX_OFF_MS` | `250` | How far from 0.5 s a hold can be and still count |
 | `CIRCLE_WINDOW_MS` | `5000` | Circle style: how long others have to draw after the first circle |
 | `MIN_CIRCLE_SCORE` | `25` | Circle style: the lowest circle score that counts |
+| `QUESTIONS_PER_ROUND` | `10` | Same value and Climbing modes: questions per round |
 | `REVEAL_MS` | `6000` | How long everyone's results are shown before judging |
 | `RECONNECT_GRACE_MS` | `30000` | How long a dropped player keeps their seat |
 | `ALLOWED_ORIGINS` | both sites' `.web.app` and `.firebaseapp.com` addresses | Comma-separated origins allowed to connect from another host |

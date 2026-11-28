@@ -9,7 +9,7 @@ const PORT = 3999;
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40 },
+  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40, QUESTIONS_PER_ROUND: 3 },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -420,6 +420,55 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   assert.ok(st.players.every((p) => p.chipsLeft === 0));
   console.log('Value-before scoring works.');
   [N, O, Q2, R2].forEach((p) => p.s.close());
+
+  // "Climbing" and "Same value" scoring: no chips; rounds are a fixed number of questions (3 in this test).
+  const noChipGame = async (scoring, extra = {}) => {
+    const [G, X, Y, Z] = ['Gia', 'Xu', 'Yas', 'Zo'].map((n) => Object.assign(player(n + scoring), { autoNext: false })); // Gia hosts
+    const c = (await G.call('create', { name: G.name })).code;
+    for (const p of [X, Y, Z]) assert.ok((await p.call('join', { code: c, name: p.name })).ok);
+    await G.until((s) => s.players.length === 3);
+    G.s.emit('start', { style: 'classic', scoring, ...extra });
+    await X.until(phase('ready'));
+    const ask = async (buzzer, right, fresh = false) => {
+      G.s.emit('next', fresh ? { fresh: true } : {});
+      await X.until(phase('armed'));
+      buzzer.s.emit('buzz', {});
+      await G.until(phase('voting'));
+      [X, Y, Z].filter((p) => p !== buzzer).forEach((p) => p.s.emit('vote', { correct: right }));
+      return G.until((s) => (s.phase === 'ready' && s.lastResult?.kind === (right ? 'correct' : 'wrong')) || s.phase === 'roundover');
+    };
+    return { G, X, Y, Z, ask, close: () => [G, X, Y, Z].forEach((p) => p.s.close()) };
+  };
+  const pts = (st, p) => score(st, p.name);
+
+  const climb = await noChipGame('climb');
+  st = await climb.ask(climb.X, true); // question 1: +1
+  assert.equal(st.questionNo, 1);
+  assert.equal(pts(st, climb.X), 1);
+  st = await climb.ask(climb.Y, false); // question 2: Yas is wrong, -3; it stays worth 2
+  assert.equal(st.questionValue, 2);
+  st = await climb.ask(climb.Z, true); // reopened: Zo gets question 2 for 2 points
+  assert.equal(pts(st, climb.Z), 2);
+  assert.equal(st.questionNo, 2, 'reopening is the same question');
+  st = await climb.ask(climb.X, true); // question 3: +3, and the round (3 questions) is over
+  assert.equal(st.phase, 'roundover');
+  assert.equal(pts(st, climb.X), 4);
+  assert.equal(pts(st, climb.Y), -3);
+  assert.ok(st.players.every((p) => p.chipsLeft === 10), 'no chips used');
+  climb.G.s.emit('nextRound', { style: 'classic' });
+  st = await climb.X.until((s) => s.round === 2);
+  assert.equal(st.nextValue, 1, 'climbing starts over each round');
+  climb.close();
+
+  const flat = await noChipGame('flat', { flatValue: 7 });
+  st = await flat.ask(flat.Y, true);
+  assert.equal(pts(st, flat.Y), 7);
+  st = await flat.ask(flat.Z, false); // question 2 nobody gets…
+  st = await flat.ask(flat.X, true, true); // …so skip to question 3: worth 7 too, and the round ends
+  assert.equal(pts(st, flat.X), 7);
+  assert.equal(st.phase, 'roundover');
+  flat.close();
+  console.log('Same value and Climbing work.');
 
   console.log('All checks passed.');
   srv.kill();
