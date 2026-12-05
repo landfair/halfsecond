@@ -32,6 +32,7 @@ A building game by Rowan Wojczuk Landfair, played live on 2–4 phones (and opti
 - **Scoring:** 4 or more connected blocks of one color (side to side or up and down, never diagonally) score and leave the board: wood 1, grey 3, brown 5, black 7, plus 1 for each block past four. Only unobscured blocks count (a block is hidden when it's covered on top and on all four sides). Blocks above a scored group drop down, and any group that forms as a result, by dropping or by uncovering a hidden block, also goes to the same player.
 - **Green** is wild. Three connected greens win the game instantly. If one green could finish groups of two colors, the player to the placer's right (the previous player) chooses which one scores.
 - **End:** when every block is played or no one can move. The highest score wins.
+- **Turning the board:** ↺ and ↻ under the board turn it a quarter turn at a time, so you can see it from every side. Each phone and the big screen turns its own view; a small 🐜 marks one corner of the board.
 
 The rules engine is in `anthill.js`, with its own checks in `test/anthill.test.js`.
 
