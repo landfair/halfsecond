@@ -637,6 +637,54 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   for (let g = 0; g < 4; g++) lengths.push(await dilGame());
   console.log(`Prisoner's Dilemma works: games of ${lengths.join(', ')} rounds.`);
 
+  // Sea Battle: two players aim by position, tilt and power; ships stay secret until sunk.
+  const [SA, SB] = ['Sal', 'Sky'].map((n) => Object.assign(player(n), { autoNext: false }));
+  const seaCode = (await SA.call('create', { name: 'Sal', game: 'sea' })).code;
+  assert.ok((await SB.call('join', { code: seaCode, name: 'Sky' })).ok);
+  await SA.until((s) => s.players.length === 2);
+  SA.s.emit('start', {});
+  st = await SA.until(phase('placing'));
+  assert.equal(st.sea.myFleet.length, 5);
+  assert.deepEqual(st.sea.seas.Sky.ships, [], "Sky's ships are secret");
+  const before = JSON.stringify(st.sea.myFleet);
+  SA.s.emit('sea-shuffle');
+  st = await SA.until((s) => JSON.stringify(s.sea.myFleet) !== before);
+  SA.s.emit('sea-ready'); SB.s.emit('sea-ready');
+  st = await SA.until(phase('battle'));
+  await SB.until(phase('battle'));
+  // Aim at the middle of a square: 45° and just enough power to reach it; slide the cannon to cancel the wind.
+  const aimAt = (s, col, row) => {
+    const range = col + 0.5;
+    const drift = s.sea.wind * 1.2 * (range / 12) * (0.6 + 45 / 75);
+    return { y: Math.min(9.5, Math.max(0.5, row + 0.5 - drift)), angle: 45, power: 100 * Math.sqrt(range / 12) };
+  };
+  const targets = { Sal: [], Sky: [] };
+  for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) { targets.Sal.push([c, r]); targets.Sky.push([c, r]); }
+  let fired = 0;
+  for (;;) {
+    const s0 = SA.state;
+    if (s0.phase === 'over') break;
+    const shooter = s0.sea.myTurn ? SA : SB;
+    const other = shooter === SA ? SB : SA;
+    assert.ok(shooter.state.sea.myTurn && !other.state.sea.myTurn, 'one shooter at a time');
+    other.s.emit('sea-fire', { y: 5, angle: 45, power: 50 }); // not their turn: ignored
+    const [col, row] = targets[shooter.name].shift();
+    shooter.s.emit('sea-fire', aimAt(shooter.state, col, row));
+    const id = s0.sea.lastShot?.id ?? 0;
+    st = await SA.until((s) => (s.sea.lastShot?.id ?? 0) === id + 1);
+    await SB.until((s) => (s.sea.lastShot?.id ?? 0) === id + 1);
+    // Secrecy: what each player sees of the other's sea is only sunk ships.
+    const skyAsSalSees = SA.state.sea.seas.Sky.ships;
+    if (SA.state.phase !== 'over') assert.ok(skyAsSalSees.every((ship) => !ship.hits), "only sunk ships are shown, with no hit details");
+    fired++;
+    assert.ok(fired < 400, 'the game ends');
+  }
+  const hits = (n) => st.sea.seas[n === 'Sal' ? 'Sky' : 'Sal'].shotsAtIt.filter((s) => s.result === 'hit' || s.result === 'sunk').length;
+  for (const p of st.players) assert.equal(p.score, hits(p.name), 'score counts hits');
+  assert.ok(st.sea.seas[st.players.find((p) => p.name !== st.sea.winner).name].ships.every((ship) => ship.hits.every(Boolean)), "the loser's fleet is all sunk");
+  console.log(`Sea Battle works: ${st.sea.winner} won after ${fired} shots.`);
+  [SA, SB].forEach((p) => p.s.close());
+
   console.log('All checks passed.');
   srv.kill();
   process.exit(0); // don't wait on any connection a step above left open

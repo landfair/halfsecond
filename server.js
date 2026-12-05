@@ -9,6 +9,8 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
 const Anthill = require('./anthill');
+const Sea = require('./seabattle');
+const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
 const CHIP_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -70,9 +72,9 @@ function newCode() {
   return code;
 }
 
-function createRoom() {
+function createRoom(code = newCode()) {
   const room = {
-    code: newCode(),
+    code,
     players: [], // in join order; players[0] is the first to join
     gm: null, // token of the game master
     tiebreaker: null, // token of the player who settles a tied vote
@@ -93,6 +95,7 @@ function createRoom() {
     game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one) | anthill (the building game)
     ant: null, // Anthill state for the current game
     dil: null, // Prisoner's Dilemma state for the current game
+    sea: null, // Sea Battle state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -329,7 +332,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'sea'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -625,16 +628,18 @@ function dilCheck(room) {
   room.dil.history.push({ round: room.dil.round, picks: { [a.name]: pa, [b.name]: pb }, points: { [a.name]: ga, [b.name]: gb } });
   room.phase = 'result';
   clearTimeout(room.timer);
-  room.timer = setTimeout(() => {
-    if (room.phase !== 'result') return;
-    if (room.dil.round >= room.dil.rounds) room.phase = 'over';
-    else {
-      room.dil.round += 1;
-      room.dil.picks = {};
-      room.phase = 'choosing';
-    }
-    broadcast(room);
-  }, DIL_RESULT_MS);
+  room.timer = setTimeout(() => dilAdvance(room), DIL_RESULT_MS);
+}
+
+function dilAdvance(room) {
+  if (room.phase !== 'result') return;
+  if (room.dil.round >= room.dil.rounds) room.phase = 'over';
+  else {
+    room.dil.round += 1;
+    room.dil.picks = {};
+    room.phase = 'choosing';
+  }
+  broadcast(room);
 }
 
 function dilView(room, token) {
@@ -652,6 +657,76 @@ function dilView(room, token) {
   };
 }
 
+// ---------- Sea Battle (2 players) ----------
+// Battleship without coordinates: slide your cannon along the Y axis, set tilt and power, fire.
+// Each player's ships stay on the server until they're sunk; see seabattle.js for the physics.
+function seaStart(room) {
+  room.sea = {
+    fleets: Object.fromEntries(room.players.map((p) => [p.token, Sea.randomFleet()])),
+    ready: {},
+    shots: Object.fromEntries(room.players.map((p) => [p.token, []])), // shots each player fired
+    turn: null,
+    wind: Sea.randomWind(),
+    lastShot: null,
+    shotCount: 0,
+    winner: null,
+  };
+  room.phase = 'placing';
+}
+
+const seaOpponent = (room, token) => room.players.find((p) => p.token !== token)?.token;
+
+function seaFire(room, token, aim) {
+  const sea = room.sea;
+  const foe = seaOpponent(room, token);
+  const land = Sea.landing({ ...aim, wind: sea.wind });
+  const hit = Sea.strike(sea.fleets[foe], land.x, land.y, sea.shots[token]);
+  const shot = {
+    id: ++sea.shotCount, by: nameOf(room, token), at: nameOf(room, foe),
+    x: land.x, y: land.y, // where it landed
+    cannonY: land.from.y, angle: land.from.angle, power: land.from.power, wind: sea.wind,
+    ...hit,
+  };
+  sea.shots[token].push(shot);
+  sea.lastShot = shot;
+  if (hit.result === 'hit' || hit.result === 'sunk') find(room, token).score += 1;
+  if (Sea.fleetSunk(sea.fleets[foe])) {
+    sea.winner = token;
+    room.phase = 'over';
+    return;
+  }
+  sea.turn = foe;
+  sea.wind = Sea.randomWind();
+}
+
+function seaView(room, token) {
+  const sea = room.sea;
+  if (!sea) return null;
+  const over = room.phase === 'over';
+  const sunkOnly = (fleet) => fleet.filter((s) => s.hits.every(Boolean)).map(({ name, cells }) => ({ name, cells }));
+  // Every player's sea as others may see it: shots that landed on it, and only the ships already sunk
+  // (all ships once the game is over).
+  const seas = Object.fromEntries(room.players.map((p) => {
+    const foe = seaOpponent(room, p.token);
+    return [p.name, {
+      shotsAtIt: foe ? sea.shots[foe] : [],
+      ships: over ? sea.fleets[p.token].map(({ name, cells, hits }) => ({ name, cells, hits })) : sunkOnly(sea.fleets[p.token]),
+    }];
+  }));
+  const mine = token && sea.fleets[token];
+  return {
+    seas,
+    myFleet: mine ? mine.map(({ name, cells, hits }) => ({ name, cells, hits })) : null,
+    ready: Object.fromEntries(room.players.map((p) => [p.name, !!sea.ready[p.token]])),
+    turnName: room.phase === 'battle' ? nameOf(room, sea.turn) : null,
+    myTurn: room.phase === 'battle' && sea.turn === token,
+    wind: sea.wind,
+    lastShot: sea.lastShot,
+    winner: sea.winner ? nameOf(room, sea.winner) : null,
+    limits: Sea.LIMITS,
+  };
+}
+
 function resetGame(room) {
   clearTimeout(room.timer);
   room.players = room.players.filter((p) => p.connected);
@@ -665,6 +740,7 @@ function resetGame(room) {
   room.lib = null;
   room.ant = null;
   room.dil = null;
+  room.sea = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
@@ -681,6 +757,7 @@ function viewFor(room, token) {
     lib: libView(room, token),
     ant: antView(room, token),
     dil: dilView(room, token),
+    sea: seaView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -737,6 +814,7 @@ function viewFor(room, token) {
 }
 
 function broadcast(room) {
+  scheduleSave(room);
   for (const p of room.players) {
     if (p.connected && p.socketId) io.to(p.socketId).emit('state', viewFor(room, p.token));
   }
@@ -744,6 +822,62 @@ function broadcast(room) {
     const view = viewFor(room, null);
     for (const id of room.displays) io.to(id).emit('state', view);
   }
+}
+
+// ---------- saving games (see store.js) ----------
+// Every change is broadcast, so that's where a save is scheduled. Saves are batched a moment later.
+const SAVE_DELAY_MS = 300;
+
+/** The game without what can't (or needn't) be saved: timers, live connections, and drawings. */
+function saveable(room) {
+  const { timer, cleanupTimer, saveTimer, savedAvatars, displays, ...rest } = room;
+  return { ...rest, players: room.players.map(({ dropTimer, socketId, avatar, ...p }) => p) };
+}
+
+function scheduleSave(room) {
+  clearTimeout(room.saveTimer);
+  room.saveTimer = setTimeout(() => {
+    room.savedAvatars ??= new Set();
+    const fresh = Object.fromEntries(room.players.filter((p) => p.avatar && !room.savedAvatars.has(p.token)).map((p) => [p.token, p.avatar]));
+    store.save(room.code, saveable(room), fresh)
+      .then(() => Object.keys(fresh).forEach((t) => room.savedAvatars.add(t)))
+      .catch((e) => console.error(`Couldn't save game ${room.code}:`, e.message));
+  }, SAVE_DELAY_MS);
+}
+
+/** Pick a restored game back up where its timers left off. */
+function resumeTimers(room) {
+  if (room.phase === 'armed' && Object.keys(room.attempts ?? {}).length) {
+    room.timer = setTimeout(() => { resolveBuzz(room); broadcast(room); }, room.style === 'half' ? BUZZ_WINDOW_MS : CIRCLE_WINDOW_MS);
+  }
+  if (room.phase === 'reveal') room.timer = setTimeout(() => { finishReveal(room); broadcast(room); }, REVEAL_MS);
+  if (room.phase === 'showing' && room.lib) libGuessing(room); // skip the rest of the slideshow
+  if (room.phase === 'result' && room.dil) room.timer = setTimeout(() => dilAdvance(room), DIL_RESULT_MS);
+}
+
+/** A game the server doesn't have in memory (say, after a restart): load it from storage. */
+const restoring = new Map();
+function restoreRoom(code) {
+  if (rooms.has(code)) return Promise.resolve(rooms.get(code));
+  if (!restoring.has(code)) {
+    restoring.set(code, store.load(code).then((saved) => {
+      if (!saved || rooms.has(code)) return rooms.get(code) ?? null;
+      const room = Object.assign(createRoom(code), saved.room, {
+        displays: new Set(), timer: null, cleanupTimer: null, saveTimer: null,
+        savedAvatars: new Set(Object.keys(saved.avatars)),
+      });
+      // Everyone is away until they reconnect (a reload rejoins them automatically).
+      for (const p of room.players) Object.assign(p, { connected: false, socketId: null, avatar: saved.avatars[p.token] ?? null });
+      resumeTimers(room);
+      scheduleCleanup(room);
+      console.log(`Restored game ${code} (${room.game}, ${room.phase}).`);
+      return room;
+    }).catch((e) => {
+      console.error(`Couldn't load game ${code}:`, e.message);
+      return null;
+    }).finally(() => restoring.delete(code)));
+  }
+  return restoring.get(code);
 }
 
 const avatarsOf = (room) => Object.fromEntries(room.players.map((p) => [p.name, p.avatar]));
@@ -754,7 +888,9 @@ function scheduleCleanup(room) {
   room.cleanupTimer = setTimeout(() => {
     if (room.displays.size || room.players.some((p) => p.connected)) return;
     clearTimeout(room.timer);
+    clearTimeout(room.saveTimer);
     rooms.delete(room.code);
+    store.remove(room.code).catch(() => {});
   }, EMPTY_ROOM_TTL_MS);
 }
 
@@ -793,8 +929,8 @@ io.on('connection', (socket) => {
   const newRoom = (game) => Object.assign(createRoom(), { game: GAMES.includes(game) ? game : 'trivia' });
   socket.on('host-screen', ({ game } = {}, ack) => watch(newRoom(game), ack));
 
-  socket.on('watch', ({ code } = {}, ack) => {
-    const room = rooms.get(String(code ?? '').trim().toUpperCase());
+  socket.on('watch', async ({ code } = {}, ack) => {
+    const room = await restoreRoom(String(code ?? '').trim().toUpperCase());
     if (!room) return ack?.({ ok: false, error: 'That game has ended.' });
     watch(room, ack);
   });
@@ -832,10 +968,10 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('join', ({ code, name, token, avatar } = {}, ack) => {
+  socket.on('join', async ({ code, name, token, avatar } = {}, ack) => {
     code = String(code ?? '').trim().toUpperCase();
     name = cleanName(name);
-    const room = rooms.get(code);
+    const room = await restoreRoom(code); // in memory, or saved before a server restart
     if (!room) return ack?.({ ok: false, error: `No game with code ${code || '(blank)'}.` });
     if (!token) return ack?.({ ok: false, error: 'Missing player token.' });
 
@@ -858,6 +994,7 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
+    if (room.game === 'sea' && room.players.length >= 2) return ack?.({ ok: false, error: 'Sea Battle is for 2 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= 2) return ack?.({ ok: false, error: "Prisoner's Dilemma is for 2 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
@@ -871,6 +1008,14 @@ io.on('connection', (socket) => {
   socket.on('start', ({ style, scoring, flatValue } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
+    if (room.game === 'sea') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length !== 2) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      seaStart(room);
+      return broadcast(room);
+    }
     if (room.game === 'dilemma') {
       const here = room.players.filter((p) => p.connected);
       if (here.length !== 2) return;
@@ -1037,6 +1182,33 @@ io.on('connection', (socket) => {
     room.spends[player.token] = value;
     checkSpends(room);
     checkPricing(room);
+    broadcast(room);
+  });
+
+  // ----- Sea Battle -----
+  socket.on('sea-shuffle', () => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'sea' || room.phase !== 'placing' || room.sea.ready[player.token]) return;
+    room.sea.fleets[player.token] = Sea.randomFleet();
+    broadcast(room);
+  });
+
+  socket.on('sea-ready', () => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'sea' || room.phase !== 'placing') return;
+    room.sea.ready[player.token] = true;
+    if (room.players.every((p) => room.sea.ready[p.token])) {
+      room.sea.turn = room.players[Math.floor(Math.random() * 2)].token;
+      room.phase = 'battle';
+    }
+    broadcast(room);
+  });
+
+  socket.on('sea-fire', ({ y, angle, power } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'sea' || room.phase !== 'battle' || room.sea.turn !== player.token) return;
+    if (![y, angle, power].every((v) => Number.isFinite(Number(v)))) return;
+    seaFire(room, player.token, { y, angle, power });
     broadcast(room);
   });
 

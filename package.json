@@ -5,12 +5,13 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/anthill.test.js && node test/simulate.js",
+    "test": "node test/anthill.test.js && node test/seabattle.test.js && node test/restart.test.js && node test/simulate.js",
     "vendor": "cp node_modules/socket.io-client/dist/socket.io.min.js node_modules/qrcode-generator/dist/qrcode.js public/vendor/"
   },
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@google-cloud/firestore": "^9.4.1",
     "express": "^5.3.0",
     "qrcode-generator": "^2.0.4",
     "socket.io": "^4.8.4",
