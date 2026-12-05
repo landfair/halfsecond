@@ -475,6 +475,26 @@
   body.ewp .ant-pick { text-transform: none; letter-spacing: 0; color: var(--ink); background: white; border-color: #ddd; }
   body.ewp .ant-pick.on { background: var(--nyu-light); border-color: var(--nyu); }
   body.ewp .ant-group { border: 1px solid #ccc; }
+  /* ---------- Prisoner's Dilemma ---------- */
+  .dil-stage { min-height: 0; justify-content: flex-start; }
+  .dil-choices button { font-size: 24px; padding: 22px 10px; line-height: 1.3; }
+  .dil-reveal { gap: 14px; }
+  .dil-card { align-items: center; text-align: center; gap: 4px; }
+  .dil-card.C { background: var(--mint-soft); }
+  .dil-card.D { background: var(--tomato-soft); }
+  .dil-icon { font-size: 48px; line-height: 1.1; }
+  .dil-pts { font-size: 26px; font-weight: 700; }
+  .dil-matrix, .dil-history { width: 100%; border-collapse: collapse; text-align: center; font-variant-numeric: tabular-nums; }
+  .dil-matrix th, .dil-matrix td, .dil-history th, .dil-history td { padding: 6px 4px; border-bottom: 2px solid rgba(42, 31, 61, .12); }
+  .dil-matrix th, .dil-history th { font-size: 14px; color: var(--ink-soft); }
+  .dil-matrix td { font-weight: 700; font-size: 18px; }
+  .dil-history small { color: #1f9d63; font-weight: 700; }
+  body.screen .dil-card .av.big { width: 140px; height: 140px; }
+  body.screen .dil-icon { font-size: 110px; }
+  body.screen .dil-pts { font-size: 44px; }
+  body.screen .dil-card b { font-size: 30px; }
+  body.screen .dil-reveal { max-width: 900px; width: 100%; margin: 0 auto; }
+  body.screen .dil-history { font-size: 20px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -844,6 +864,92 @@
   }
 
   // ---------- screens ----------
+  // ---------- Prisoner's Dilemma ----------
+  const DIL = { C: { icon: '🤝', name: 'Cooperate', past: 'cooperated' }, D: { icon: '🗡️', name: 'Defect', past: 'defected' } };
+
+  function dilLobbyControls(count) {
+    if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    return `<div class="card"><label>⛓️ Prisoner's Dilemma</label>
+        <p class="sub" style="text-align:left">Each round, you and the other player secretly choose to <b>cooperate</b> or <b>defect</b>.
+        Both cooperate: 3 points each. Both defect: 1 each. If one defects and the other cooperates, the defector gets 5 and the cooperator 0.
+        The game lasts somewhere between 5 and 11 rounds, and nobody knows how many until it's over.</p></div>
+      <button id="start" ${count !== 2 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 2 ? "Prisoner's Dilemma is for exactly 2 players." : 'Ready when you are.'}</p>`;
+  }
+
+  const dilMatrix = (you = 'You', them = 'Them') => `<div class="card dil-matrix-card"><label>Points (${esc(you)} / ${esc(them)})</label>
+    <table class="dil-matrix"><tr><th></th><th>${esc(them)} ${DIL.C.icon}</th><th>${esc(them)} ${DIL.D.icon}</th></tr>
+    <tr><th>${esc(you)} ${DIL.C.icon}</th><td>3 / 3</td><td>0 / 5</td></tr>
+    <tr><th>${esc(you)} ${DIL.D.icon}</th><td>5 / 0</td><td>1 / 1</td></tr></table></div>`;
+
+  /** Every round so far. On a phone, "you" comes first; on the big screen, join order. */
+  function dilHistory() {
+    const h = state.dil.history;
+    if (!h.length) return '';
+    const names = state.me ? [state.me.name, state.players.find((p) => !p.isMe)?.name] : state.players.map((p) => p.name);
+    return `<div class="card"><label>${state.phase === 'over' ? 'Every round' : 'Rounds so far'}</label><table class="dil-history">
+      <tr><th>Round</th>${names.map((n) => `<th>${esc(n)}${state.me && n === state.me.name ? ' (you)' : ''}</th>`).join('')}</tr>
+      ${h.map((r) => `<tr><td>${r.round}</td>${names.map((n) => `<td>${DIL[r.picks[n]].icon} <small>+${r.points[n]}</small></td>`).join('')}</tr>`).join('')}
+    </table></div>`;
+  }
+
+  /** "You both cooperated", "Bo defected on you"… */
+  function dilOutcome(r, me, other) {
+    const a = r.picks[me], b = r.picks[other];
+    if (a === 'C' && b === 'C') return state.me ? 'You both cooperated.' : `${esc(me)} and ${esc(other)} both cooperated.`;
+    if (a === 'D' && b === 'D') return state.me ? 'You both defected.' : `${esc(me)} and ${esc(other)} both defected.`;
+    const [traitor, victim] = a === 'D' ? [me, other] : [other, me];
+    if (!state.me) return `${esc(traitor)} defected on ${esc(victim)}!`;
+    return traitor === me ? `You defected on ${esc(other)}!` : `${esc(other)} defected on you!`;
+  }
+
+  function renderDilemma() {
+    const d = state.dil;
+    const me = state.me.name;
+    const other = state.players.find((p) => !p.isMe)?.name ?? 'Them';
+    let stage;
+    if (state.phase === 'choosing') {
+      stage = d.myPick
+        ? `<p class="big">You chose ${DIL[d.myPick].icon} ${DIL[d.myPick].name}</p>
+           <p class="sub">${d.picked[other] ? 'Revealing…' : `Waiting for ${esc(other)}… You can still change your mind.`}</p>
+           <button class="secondary" data-pick="${d.myPick === 'C' ? 'D' : 'C'}">Switch to ${DIL[d.myPick === 'C' ? 'D' : 'C'].icon} ${DIL[d.myPick === 'C' ? 'D' : 'C'].name}</button>`
+        : `<p class="big">Round ${d.round}</p><p class="sub">Cooperate or defect? ${esc(other)} is deciding too.</p>
+           <div class="row dil-choices"><button class="yes" data-pick="C">${DIL.C.icon}<br>Cooperate</button><button class="no" data-pick="D">${DIL.D.icon}<br>Defect</button></div>`;
+    } else {
+      const r = d.history.at(-1);
+      stage = `<p class="sub">Round ${r.round}</p><p class="big">${dilOutcome(r, me, other)}</p>
+        <div class="row dil-reveal">
+          <div class="card dil-card ${r.picks[me]}"><label>You</label><span class="dil-icon">${DIL[r.picks[me]].icon}</span><b>${DIL[r.picks[me]].name}</b><span class="dil-pts">+${r.points[me]}</span></div>
+          <div class="card dil-card ${r.picks[other]}"><label>${esc(other)}</label><span class="dil-icon">${DIL[r.picks[other]].icon}</span><b>${DIL[r.picks[other]].name}</b><span class="dil-pts">+${r.points[other]}</span></div>
+        </div>
+        <p class="sub">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>`;
+    }
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">⛓️ Round ${d.round}</span></span><span>Rounds: ?</span></div>
+      <section class="stage dil-stage">${stage}</section>
+      ${playerList({ showProgress: true })}
+      ${dilHistory()}${dilMatrix('You', other)}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    app.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => socket.emit('dil-pick', { choice: b.dataset.pick })));
+  }
+
+  function screenDilemma() {
+    const d = state.dil;
+    const [a, b] = state.players.map((p) => p.name);
+    if (state.phase === 'choosing') {
+      return `<p class="screen-big">Round ${d.round}</p>
+        <div class="row dil-reveal">${[a, b].map((n) => `<div class="card dil-card"><label>${esc(n)}</label>${avatar(n, true)}
+          <b>${d.picked[n] ? '✓ Locked in' : 'Thinking…'}</b></div>`).join('')}</div>
+        <p class="screen-say">Cooperate or defect? Nobody knows how many rounds are left.</p>${dilHistory()}`;
+    }
+    const r = d.history.at(-1);
+    return `<p class="screen-say">Round ${r.round}</p><p class="screen-big">${dilOutcome(r, a, b)}</p>
+      <div class="row dil-reveal">${[a, b].map((n) => `<div class="card dil-card ${r.picks[n]}"><label>${esc(n)}</label>
+        <span class="dil-icon">${DIL[r.picks[n]].icon}</span><b>${DIL[r.picks[n]].name}</b><span class="dil-pts">+${r.points[n]}</span></div>`).join('')}</div>
+      <p class="screen-say">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>${dilHistory()}`;
+  }
+
   // ---------- Anthill (a building game by Rowan Wojczuk Landfair) ----------
   const ANT_COLORS = {
     wood: { name: 'Wood', fill: '#e6c995', points: 1 },
@@ -1172,6 +1278,7 @@
     const s = state;
     if (s.game === 'library' && !['lobby', 'over'].includes(s.phase)) return screenLibrary();
     if (s.game === 'anthill' && !['lobby', 'over'].includes(s.phase)) return screenAnthill();
+    if (s.game === 'dilemma' && !['lobby', 'over'].includes(s.phase)) return screenDilemma();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
     const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
@@ -1228,6 +1335,8 @@
           <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
+        if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
+          <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
         if (s.ant?.instant) return `<p class="screen-big">🐜 ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div><div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
         const order = [1, 0, 2].filter((i) => top[i]);
@@ -1246,12 +1355,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
+    const st = state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -1379,7 +1488,7 @@
     if (!state) return renderHome();
     document.body.classList.remove('landing');
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma }[state.game] ?? renderGame))();
     animateScores();
   }
 
@@ -1391,6 +1500,8 @@
       how: 'Library / Dictionary: write fake answers to a prompt, then find the real one.' },
     anthill: { name: 'Anthill', icon: '🐜', players: '2–4 players', color: 'var(--mint)',
       how: 'A building game by Rowan Wojczuk Landfair. Stack blocks; groups of four score.' },
+    dilemma: { name: "Prisoner's Dilemma", icon: '⛓️', players: '2 players', color: 'var(--sunny)',
+      how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
     aaron: { name: "Aaron's prompt game", icon: '💬', players: '', color: 'var(--grape)', soon: true },
   };
 
@@ -1507,6 +1618,7 @@
         if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
         if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
         if (state.game === 'anthill') tag = p.isTurn ? '<span class="tag done">turn</span>' : '';
+        if (state.game === 'dilemma' && state.phase === 'choosing') tag = state.dil.picked[p.name] ? '<span class="tag done">locked in</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'library') {
           const libDone = state.phase === 'writing' ? p.wrote : state.phase === 'guessing' ? p.guessed : null;
           tag = p.isGM && ['prompt', 'writing', 'guessing'].includes(state.phase) ? '<span class="tag">👑 asking</span>'
@@ -1517,7 +1629,7 @@
       if (!p.connected) tag = '<span class="tag">away</span>';
       if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make 👑</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (state.game !== 'anthill' || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
         ${state.phase === 'lobby' ? '' : `${state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
       </li>`;
@@ -1543,7 +1655,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.me.isGM
+      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
@@ -1773,7 +1885,8 @@
       ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
-      <p class="sub">${state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! 🐜` : 'Every block has been played, so the game is over.')
+      ${state.game === 'dilemma' ? `<p class="sub">The game lasted <b>${state.dil.rounds} rounds</b>.</p>${dilHistory()}` : ''}
+      <p class="sub">${state.game === 'dilemma' ? '' : state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! 🐜` : 'Every block has been played, so the game is over.')
         : state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
       ${state.game === 'anthill' ? antScoredCard() : ''}
       <div class="card">${playerList()}</div>

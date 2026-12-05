@@ -92,6 +92,7 @@ function createRoom() {
     cleanupTimer: null,
     game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one) | anthill (the building game)
     ant: null, // Anthill state for the current game
+    dil: null, // Prisoner's Dilemma state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -328,7 +329,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -593,6 +594,64 @@ function antView(room, token) {
   };
 }
 
+// ---------- Prisoner's Dilemma (2 players) ----------
+// Each round both players secretly choose to cooperate or defect, then both choices are revealed.
+// The game lasts 5–11 rounds, picked at random and kept secret until it's over.
+const DIL_MIN_ROUNDS = 5;
+const DIL_MAX_ROUNDS = 11;
+const DIL_RESULT_MS = Number(process.env.DIL_RESULT_MS ?? 5000); // how long each round's result shows
+// [my points, their points] for [my choice][their choice]
+const DIL_PAYOFF = { C: { C: [3, 3], D: [0, 5] }, D: { C: [5, 0], D: [1, 1] } };
+
+function dilStart(room) {
+  room.dil = {
+    rounds: DIL_MIN_ROUNDS + Math.floor(Math.random() * (DIL_MAX_ROUNDS - DIL_MIN_ROUNDS + 1)), // secret
+    round: 1,
+    picks: {},
+    history: [],
+  };
+  room.phase = 'choosing';
+}
+
+function dilCheck(room) {
+  if (room.phase !== 'choosing') return;
+  const [a, b] = room.players;
+  if (!(a.token in room.dil.picks) || !(b.token in room.dil.picks)) return;
+  const pa = room.dil.picks[a.token];
+  const pb = room.dil.picks[b.token];
+  const [ga, gb] = DIL_PAYOFF[pa][pb];
+  a.score += ga;
+  b.score += gb;
+  room.dil.history.push({ round: room.dil.round, picks: { [a.name]: pa, [b.name]: pb }, points: { [a.name]: ga, [b.name]: gb } });
+  room.phase = 'result';
+  clearTimeout(room.timer);
+  room.timer = setTimeout(() => {
+    if (room.phase !== 'result') return;
+    if (room.dil.round >= room.dil.rounds) room.phase = 'over';
+    else {
+      room.dil.round += 1;
+      room.dil.picks = {};
+      room.phase = 'choosing';
+    }
+    broadcast(room);
+  }, DIL_RESULT_MS);
+}
+
+function dilView(room, token) {
+  const dil = room.dil;
+  if (!dil) return null;
+  const over = room.phase === 'over';
+  return {
+    round: dil.round,
+    rounds: over ? dil.rounds : null, // never sent before the end
+    history: dil.history,
+    myPick: token ? dil.picks[token] ?? null : null,
+    picked: Object.fromEntries(room.players.map((p) => [p.name, p.token in dil.picks])),
+    lastRound: room.phase === 'result' && dil.round >= dil.rounds,
+    payoff: DIL_PAYOFF,
+  };
+}
+
 function resetGame(room) {
   clearTimeout(room.timer);
   room.players = room.players.filter((p) => p.connected);
@@ -605,6 +664,7 @@ function resetGame(room) {
   clearBuzz(room);
   room.lib = null;
   room.ant = null;
+  room.dil = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
@@ -620,6 +680,7 @@ function viewFor(room, token) {
     theme: room.theme,
     lib: libView(room, token),
     ant: antView(room, token),
+    dil: dilView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -797,6 +858,7 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
+    if (room.game === 'dilemma' && room.players.length >= 2) return ack?.({ ok: false, error: "Prisoner's Dilemma is for 2 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
     }
@@ -809,6 +871,14 @@ io.on('connection', (socket) => {
   socket.on('start', ({ style, scoring, flatValue } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
+    if (room.game === 'dilemma') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length !== 2) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      dilStart(room);
+      return broadcast(room);
+    }
     if (room.game === 'anthill') {
       const here = room.players.filter((p) => p.connected);
       if (here.length < 2 || here.length > 4) return;
@@ -967,6 +1037,16 @@ io.on('connection', (socket) => {
     room.spends[player.token] = value;
     checkSpends(room);
     checkPricing(room);
+    broadcast(room);
+  });
+
+  // ----- Prisoner's Dilemma -----
+  // A choice can be changed until both are in.
+  socket.on('dil-pick', ({ choice } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'dilemma' || room.phase !== 'choosing' || !['C', 'D'].includes(choice)) return;
+    room.dil.picks[player.token] = choice;
+    dilCheck(room);
     broadcast(room);
   });
 

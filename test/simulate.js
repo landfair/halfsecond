@@ -9,7 +9,7 @@ const PORT = 3999;
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40, QUESTIONS_PER_ROUND: 3, LIB_SHOW_ALL_MS: 30, LIB_FLASH_MS: 20 },
+  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40, QUESTIONS_PER_ROUND: 3, LIB_SHOW_ALL_MS: 30, LIB_FLASH_MS: 20, DIL_RESULT_MS: 40 },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 
@@ -597,6 +597,45 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   for (const p of st.players) assert.equal(p.score, scoredPoints[p.name], 'scores match the scored groups');
   console.log(`Anthill works: ${moves} moves, ${st.ant.instant ? `${st.ant.winner} won with three greens` : st.players.map((p) => `${p.name} ${p.score}`).join(', ')}.`);
   AT.forEach((p) => p.s.close());
+
+  // Prisoner's Dilemma: 2 players, a secret 5–11 rounds, standard payoffs.
+  const dilGame = async () => {
+    const [P1, P2] = ['Pia', 'Pax'].map((n) => Object.assign(player(n), { autoNext: false }));
+    const dc = (await P1.call('create', { name: 'Pia', game: 'dilemma' })).code;
+    assert.ok((await P2.call('join', { code: dc, name: 'Pax' })).ok);
+    const third = player('Pip');
+    assert.equal((await third.call('join', { code: dc, name: 'Pip' })).ok, false, 'two players only');
+    third.s.close();
+    await P1.until((s) => s.players.length === 2);
+    P1.s.emit('start', {});
+    let s1 = await P1.until(phase('choosing'));
+    const expect = { Pia: 0, Pax: 0 };
+    const PAY = { C: { C: [3, 3], D: [0, 5] }, D: { C: [5, 0], D: [1, 1] } };
+    let played = 0;
+    while (s1.phase !== 'over') {
+      assert.equal(s1.dil.rounds, null, 'the number of rounds stays secret');
+      const a = Math.random() < 0.5 ? 'C' : 'D';
+      const b = Math.random() < 0.5 ? 'C' : 'D';
+      P1.s.emit('dil-pick', { choice: a === 'C' ? 'D' : 'C' }); // change of mind…
+      P1.s.emit('dil-pick', { choice: a }); // …only the final choice counts
+      await P1.until((s) => s.dil.myPick === a);
+      P2.s.emit('dil-pick', { choice: b });
+      const round = s1.dil.round;
+      s1 = await P1.until((s) => s.phase === 'result' && s.dil.history.length === round);
+      [expect.Pia, expect.Pax] = [expect.Pia + PAY[a][b][0], expect.Pax + PAY[a][b][1]];
+      assert.deepEqual(s1.dil.history.at(-1).picks, { Pia: a, Pax: b });
+      played++;
+      s1 = await P1.until((s) => s.phase === 'over' || (s.phase === 'choosing' && s.dil.round === round + 1));
+    }
+    assert.ok(played >= 5 && played <= 11, `5–11 rounds (got ${played})`);
+    assert.equal(s1.dil.rounds, played, 'revealed at the end');
+    for (const p of s1.players) assert.equal(p.score, expect[p.name]);
+    [P1, P2].forEach((p) => p.s.close());
+    return played;
+  };
+  const lengths = [];
+  for (let g = 0; g < 4; g++) lengths.push(await dilGame());
+  console.log(`Prisoner's Dilemma works: games of ${lengths.join(', ')} rounds.`);
 
   console.log('All checks passed.');
   srv.kill();

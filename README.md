@@ -9,7 +9,19 @@ The landing page shows a tile for each game and a box for joining with a code. T
 - **🔔 Trivia:** the buzzer game described below.
 - **📚 Library / Dictionary:** see below.
 - **🐜 Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
+- **⛓️ Prisoner's Dilemma:** 2 players. See below.
 - **💬 Aaron's prompt game:** coming soon.
+
+## Prisoner's Dilemma
+
+Two players. Each round both secretly choose 🤝 **Cooperate** or 🗡️ **Defect** (a choice can be changed until both are in), then both choices are revealed:
+
+| | They cooperate | They defect |
+|---|---|---|
+| **You cooperate** | 3 each | you 0, they 5 |
+| **You defect** | you 5, they 0 | 1 each |
+
+The game lasts between 5 and 11 rounds. The number is picked at random when the game starts and never sent to anyone's phone or the big screen until the game is over, so the last round arrives without warning. The end screen shows how many rounds it was and every round's choices.
 
 ## Anthill
 
