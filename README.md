@@ -56,6 +56,8 @@ Connect Four crossed with Tetris, and nobody owns a color. There are as many col
 
 When **four or more of one color** line up (across, up and down, or diagonally), the line flashes three times and clears, and the discs above it fall. Whoever dropped the disc scores **the line's length**: 4 points for four in a row, 5 for five, and so on, no matter who placed the rest. If the falling discs form new lines, those clear too and also score for that player. Lines that cross clear together, and each scores in full. When the board fills up, the game is over and the highest score wins (a tie at the top is a draw).
 
+**Together mode** (the game master picks it in the lobby): everyone is on one team, trying to fill the whole board **without** making four in a row of any color. A line that forms still clears and the discs above it fall, but that move costs the team one of its 3 ❤️ (a chain still costs just one). Fill the board and everyone wins; lose all three hearts and everyone loses.
+
 The board grows with the group: 7×6 for two players, then two more columns and one more row for each extra player (9×7 for three, up to 23×14 for ten). On a computer, point at a column to preview your disc and click to drop it; on a phone, tap a column to preview and tap it again to drop.
 
 ## Saved games

@@ -667,9 +667,10 @@ function dilView(room, token) {
 // diagonally) wins, no matter who placed the rest. The board grows with the number of players:
 // 7×6 for two, plus 2 columns and 1 row for each extra player.
 const FOUR_PALETTE = ['red', 'yellow', 'blue', 'green', 'purple', 'orange', 'pink', 'teal', 'brown', 'white'];
+const FOUR_HEARTS = 3; // Together mode: clears the team can survive
 const fourSize = (n) => ({ cols: 7 + 2 * (n - 2), rows: 6 + (n - 2) });
 
-function fourStart(room) {
+function fourStart(room, mode) {
   const n = room.players.length;
   const { cols, rows } = fourSize(n);
   room.four = {
@@ -683,6 +684,11 @@ function fourStart(room) {
     winner: null,
     draw: false,
     moveId: 0,
+    // compete: lines score for whoever completes them. together: everyone tries to fill the board
+    // without making a line; each move that clears one costs the team a heart.
+    mode: mode === 'together' ? 'together' : 'compete',
+    hearts: FOUR_HEARTS,
+    result: null, // together: 'won' (board full) or 'lost' (out of hearts)
   };
   room.phase = 'turn';
 }
@@ -718,10 +724,17 @@ function fourDrop(room, player, col, color) {
     four.cols = four.cols.map((c, ci) => c.filter((_, ri) => !gone.has(`${ci},${ri}`)));
   }
   const points = steps.reduce((t, st) => t + st.points, 0);
-  player.score += points;
   four.lastMove = { col, row, color, name: player.name, points, chain: steps.length };
   four.steps = steps;
   four.moveId += 1;
+  if (four.mode === 'together') {
+    if (steps.length) four.hearts -= 1;
+    if (four.hearts <= 0) { four.result = 'lost'; room.phase = 'over'; }
+    else if (four.cols.every((c) => c.length >= four.rows)) { four.result = 'won'; room.phase = 'over'; }
+    else fourNextTurn(room);
+    return;
+  }
+  player.score += points;
   if (four.cols.every((c) => c.length >= four.rows)) {
     // The board is full: the game is over, and the highest score wins.
     const top = Math.max(...room.players.map((p) => p.score));
@@ -758,6 +771,11 @@ function fourView(room, token) {
     winner: four.winner ? nameOf(room, four.winner) : null,
     draw: four.draw,
     moveId: four.moveId,
+    mode: four.mode ?? 'compete',
+    hearts: four.hearts ?? FOUR_HEARTS,
+    maxHearts: FOUR_HEARTS,
+    result: four.result ?? null,
+    filled: four.cols.reduce((t, c) => t + c.length, 0),
   };
 }
 
@@ -1039,7 +1057,7 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('start', ({ style, scoring, flatValue } = {}) => {
+  socket.on('start', ({ style, scoring, flatValue, mode } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (room.game === 'four') {
@@ -1047,7 +1065,7 @@ io.on('connection', (socket) => {
       if (here.length < 2 || here.length > 10) return;
       room.players = here;
       for (const p of room.players) p.score = 0;
-      fourStart(room);
+      fourStart(room, mode);
       return broadcast(room);
     }
     if (room.game === 'dilemma') {

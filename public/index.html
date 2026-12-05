@@ -515,6 +515,10 @@
   .four-pick { width: 54px; height: 54px; border-radius: 50%; padding: 0; background: var(--c); border: 3px solid var(--ink); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .18); }
   .four-pick.on { transform: translateY(-4px) scale(1.1); box-shadow: 0 0 0 4px var(--sunny), inset 0 -5px 0 rgba(0, 0, 0, .18); }
   .four-hint { font-size: 14px; margin-top: -4px; }
+  .four-team { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: center; align-items: center; font-weight: 700; }
+  .four-hearts { font-size: 26px; letter-spacing: 2px; }
+  body.screen .four-team { font-size: 22px; }
+  body.screen .four-hearts { font-size: 40px; }
   body.screen .four-board { max-height: 68vh; width: auto; max-width: 100%; margin: 0 auto; }
   body.ewp .four-frame { fill: var(--nyu); stroke: none; }
   body.ewp .four-pick { border: 2px solid #ccc; }
@@ -899,15 +903,31 @@
   let fourOpts = {};
   const FOUR_DROP_MS = 420;
 
+  let fourMode = sessionStorage.getItem('fourMode') || 'compete';
+  const FOUR_TOGETHER_HOW = `Everyone is on one team. Fill the whole board <b>without</b> making four in a row of any color.
+        A line that forms still clears (and the discs above fall), but it costs the team a ❤️. Fill the board to win;
+        lose all ${'❤️'.repeat(3)} and everyone loses. Talk it over!`;
+
   function fourLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     const cols = 7 + 2 * (count - 2), rows = 6 + (count - 2);
-    return `<div class="card"><label>🎯 Either Four</label>
-        <p class="sub" style="text-align:left">Connect Four, except everyone can drop <b>any</b> color, and there are as many colors as players.
+    setTimeout(() => app.querySelectorAll('[data-four-mode]').forEach((b) => (b.onclick = () => {
+      fourMode = b.dataset.fourMode;
+      sessionStorage.setItem('fourMode', fourMode);
+      render();
+    })));
+    const together = fourMode === 'together';
+    return `<div class="card"><label>Mode</label>
+        <div class="styles">
+          <button type="button" class="style-opt ${together ? '' : 'on'}" data-four-mode="compete"><span class="style-icon">🎯</span><b>Compete</b><small>Make lines to score points.</small></button>
+          <button type="button" class="style-opt ${together ? 'on' : ''}" data-four-mode="together"><span class="style-icon">🤝</span><b>Together</b><small>One team: fill the board without making a line.</small></button>
+        </div></div>
+      <div class="card"><label>${together ? '🤝 Together' : '🎯 Compete'}</label>
+        <p class="sub" style="text-align:left">${together ? FOUR_TOGETHER_HOW : `Connect Four, except everyone can drop <b>any</b> color, and there are as many colors as players.
         Pick a color, pick a column, and the disc drops. When <b>four or more of one color</b> line up (across, up and down,
         or diagonally), the line flashes and clears like Tetris, the discs above fall, and whoever dropped the disc scores
         <b>the line's length</b> (4 points for four, 5 for five…), no matter who placed the rest. If the falling discs make new lines, those clear
-        and score for the same player. When the board fills up, the highest score wins. The board grows with more players.</p></div>
+        and score for the same player. When the board fills up, the highest score wins.`} The board grows with more players.</p></div>
       <button id="start" ${count < 2 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 10 ? 'Either Four is for up to 10 players.' : `${count} players, ${count} colors, a ${cols}×${rows} board.`}</p>`;
   }
@@ -968,7 +988,7 @@
       const W = C * S + 2 * pad, half = popup.chain ? 95 : 40; // keep the label on the board
       const mx = Math.min(W - half, Math.max(half, popup.cleared.reduce((a, [c]) => a + cx(c), 0) / popup.cleared.length));
       const my = popup.cleared.reduce((a, [, r]) => a + cy(r), 0) / popup.cleared.length;
-      out += `<text class="four-pop" x="${mx}" y="${my}">+${popup.points}${popup.chain ? ' chain!' : ''}</text>`;
+      out += `<text class="four-pop" x="${mx}" y="${my}">${f.mode === 'together' ? (popup.chain ? 'chain!' : '−1 ❤️') : `+${popup.points}${popup.chain ? ' chain!' : ''}`}</text>`;
     }
     if (clickable) {
       const col = fourPreview ?? fourHover;
@@ -1019,9 +1039,24 @@
     });
   }
 
+  const fourTogether = () => state?.game === 'four' && state.four?.mode === 'together';
+  /** Together mode: the team's hearts and how full the board is. */
+  const fourHearts = (f) => '❤️'.repeat(Math.max(0, f.hearts)) + '🤍'.repeat(Math.max(0, f.maxHearts - f.hearts));
+  const fourTeamBar = () => {
+    const f = state.four;
+    if (f.mode !== 'together') return '';
+    const total = f.cols.length * f.rows;
+    return `<div class="four-team"><span class="four-hearts" aria-label="${f.hearts} hearts left">${fourHearts(f)}</span>
+      <span>Board <b>${Math.round((100 * f.filled) / total)}%</b> full (${f.filled} of ${total})</span></div>`;
+  };
+
   const fourLast = () => {
     const lm = state.four.lastMove;
     if (!lm) return '';
+    if (state.four.mode === 'together') {
+      const oops = lm.chain ? ` That made a line: −1 ❤️${lm.chain > 1 ? ` (and a ${lm.chain}-clear chain)` : ''}.` : '';
+      return `${esc(lm.name)} dropped ${lm.color} in column ${lm.col + 1}.${oops}`;
+    }
     const scored = lm.points ? ` +${lm.points}${lm.chain > 1 ? ` (a ${lm.chain}-clear chain!)` : ''}` : '';
     return `${esc(lm.name)} dropped ${lm.color} in column ${lm.col + 1}.${scored}`;
   };
@@ -1031,10 +1066,11 @@
     if (!f.colors.includes(fourColor)) fourColor = f.colors[0];
     if (!f.myTurn) fourPreview = null;
     const status = f.myTurn
-      ? `<p class="big">Your turn!</p><p class="sub">Pick a color, then a column. Lines of 4+ of one color clear and score their length.</p>`
+      ? `<p class="big">Your turn!</p><p class="sub">${f.mode === 'together' ? "Pick a color, then a column. Don't make four in a row of any color!" : 'Pick a color, then a column. Lines of 4+ of one color clear and score their length.'}</p>`
       : `<p class="big">${esc(f.turnName)}'s turn</p><p class="sub">${fourLast() || 'Watch the board…'}</p>`;
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🎯 Either Four · ${f.cols.length}×${f.rows}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${f.mode === 'together' ? '🤝' : '🎯'} Either Four · ${f.cols.length}×${f.rows}</span></span></div>
+      ${fourTeamBar()}
       <section class="stage four-stage">
         ${status}
         <div class="four-colors">${f.colors.map((c) => `<button type="button" class="four-pick ${c === fourColor ? 'on' : ''}" data-color="${c}" style="--c:${FOUR_FILL[c]}" aria-label="${cap(c)}"></button>`).join('')}</div>
@@ -1058,11 +1094,14 @@
     setTimeout(fourAnimate);
     return `<p class="screen-say"><b>${esc(f.turnName)}</b>'s turn · ${fourLast()}</p>
       <div class="four-wrap">${fourBoardSvg()}</div>
-      <p class="screen-say">Colors: ${f.colors.map((c) => `<span style="color:${FOUR_FILL[c]};-webkit-text-stroke:1px #2a1f3d">⬤</span>`).join(' ')} · lines of 4+ clear and score their length</p>`;
+      ${fourTeamBar()}
+      <p class="screen-say">Colors: ${f.colors.map((c) => `<span style="color:${FOUR_FILL[c]};-webkit-text-stroke:1px #2a1f3d">⬤</span>`).join(' ')} · ${f.mode === 'together' ? 'fill the board together without making four in a row' : 'lines of 4+ clear and score their length'}</p>`;
   }
 
   /** The finished board. */
-  const fourOverBoard = () => `<p class="sub">The board is full. ${state.four.draw ? "It's a tie at the top!" : `${esc(state.four.winner)} has the most points.`}</p>
+  const fourOverBoard = () => (setTimeout(fourAnimate), '') + `<p class="sub">${state.four.mode === 'together'
+      ? (state.four.result === 'won' ? `The board is full${state.four.hearts === state.four.maxHearts ? ', and not a single line. Perfect!' : ` with ${fourHearts(state.four)} to spare.`}` : `Out of hearts, with the board ${Math.round((100 * state.four.filled) / (state.four.cols.length * state.four.rows))}% full.`)
+      : `The board is full. ${state.four.draw ? "It's a tie at the top!" : `${esc(state.four.winner)} has the most points.`}`}</p>
     <div class="four-wrap">${fourBoardSvg()}</div>`;
 
     // ---------- Prisoner's Dilemma ----------
@@ -1661,6 +1700,7 @@
           <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
+        if (s.game === 'four' && s.four.mode === 'together') return `<p class="screen-big">${s.four.result === 'won' ? '🤝 You filled the board!' : '💔 Out of hearts!'}</p>${fourOverBoard()}`;
         if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `🎯 ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
           <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
@@ -1683,7 +1723,7 @@
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
     const st = state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() ? 'The team' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
@@ -1963,7 +2003,7 @@
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'four' ? '<span class="chips">points</span>' : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -1993,7 +2033,7 @@
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue }));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: fourMode }));
     wireStylePicker();
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
@@ -2209,6 +2249,7 @@
   }
 
   function renderOver() {
+    if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
     const instant = state.ant?.instant;
     const top = instant ? state.players.find((p) => p.name === state.ant.winner) : ranked[0];
@@ -2222,6 +2263,19 @@
       <p class="sub">${['dilemma', 'four'].includes(state.game) ? '' : state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! 🐜` : 'Every block has been played, so the game is over.')
         : state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
       ${state.game === 'anthill' ? antScoredCard() : ''}
+      <div class="card">${playerList()}</div>
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
+  }
+
+  function renderFourTogetherOver() {
+    const won = state.four.result === 'won';
+    app.innerHTML = `
+      <p class="podium">${won ? '🤝' : '💔'}</p>
+      <p class="big">${won ? 'Everyone wins!' : 'Out of hearts!'}</p>
+      ${fourOverBoard()}
       <div class="card">${playerList()}</div>
       ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
       <button class="link" id="leave">Leave game</button>`;

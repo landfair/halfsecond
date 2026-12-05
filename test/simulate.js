@@ -638,12 +638,12 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   console.log(`Prisoner's Dilemma works: games of ${lengths.join(', ')} rounds.`);
 
   // Either Four: Connect Four where everyone plays every color; the board and palette grow with the players.
-  const fourGame = async (names) => {
+  const fourGame = async (names, mode) => {
     const ps = names.map((n) => Object.assign(player(n), { autoNext: false }));
     const fc = (await ps[0].call('create', { name: names[0], game: 'four' })).code;
     for (const p of ps.slice(1)) assert.ok((await p.call('join', { code: fc, name: p.name })).ok);
     await ps[0].until((s) => s.players.length === names.length);
-    ps[0].s.emit('start', {});
+    ps[0].s.emit('start', { mode });
     for (const p of ps) await p.until(phase('turn'));
     return { ps, code: fc };
   };
@@ -730,6 +730,36 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   const f3Result = st.four.draw ? 'a tie' : `${st.four.winner} won`;
   F3.forEach((p) => p.s.close());
 
+  // Together mode: one team fills the board without making lines. A move that clears costs a heart
+  // (chain or not), nobody scores, and three of them lose the game.
+  let { ps: T2 } = await fourGame(['Tam', 'Tia'], 'together');
+  st = T2[0].state;
+  assert.deepEqual([st.four.mode, st.four.hearts, st.four.result], ['together', 3, null]);
+  for (const c of [0, 1, 2, 3]) await drop(T2, c, 'red');
+  st = T2[0].state;
+  assert.deepEqual([st.four.hearts, st.phase], [2, 'turn'], 'a line costs a heart and the line still clears');
+  assert.ok(st.players.every((p) => p.score === 0), 'nobody scores');
+  // The chain from before (two clears in one move) costs just one heart.
+  for (const [c, color] of [[0, 'yellow'], [1, 'yellow'], [2, 'yellow'], [3, 'red'], [3, 'yellow'], [4, 'red'], [5, 'red'], [6, 'red']]) await drop(T2, c, color);
+  assert.deepEqual([T2[0].state.four.lastMove.chain, T2[0].state.four.hearts], [2, 1]);
+  for (const c of [0, 1, 2, 3]) await drop(T2, c, 'yellow');
+  st = T2[0].state;
+  assert.deepEqual([st.phase, st.four.result, st.four.hearts], ['over', 'lost', 0], 'out of hearts');
+  T2.forEach((p) => p.s.close());
+  // Three players fill the 9×7 board carefully: everyone wins.
+  let { ps: T3 } = await fourGame(['Uma', 'Uri', 'Ula'], 'together');
+  let tTurns = 0;
+  while (T3[0].state.phase === 'turn') {
+    const f = T3[0].state.four;
+    const col = f.cols.findIndex((c) => c.length < f.rows);
+    const safe = f.colors.filter((color) => { const t = f.cols.map((c) => [...c]); t[col].push(color); return !lineAt(t, col, t[col].length - 1); });
+    await drop(T3, col, safe[tTurns % safe.length] ?? f.colors[0]);
+    assert.ok(++tTurns < 200);
+  }
+  st = T3[0].state;
+  assert.deepEqual([st.four.result, st.four.hearts, st.four.filled, tTurns], ['won', 3, 63, 63], 'a full board with no lines: a perfect win');
+  T3.forEach((p) => p.s.close());
+
   // Ten players: ten colors on a 23×14 board, and an eleventh can't join.
   const tenNames = ['Ha', 'Hb', 'Hc', 'Hd', 'He', 'Hf', 'Hg', 'Hh', 'Hi', 'Hj'];
   const { ps: F10 } = await fourGame(tenNames);
@@ -743,7 +773,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   const eleventh = player('Jk');
   assert.equal((await eleventh.call('join', { code: jc, name: 'Jk' })).ok, false, 'ten players at most');
   [...extra, eleventh].forEach((p) => p.s.close());
-  console.log(`Either Four works: clears, chains, a full board after ${turns} drops (${f3Result}), 10 players.`);
+  console.log(`Either Four works: clears, chains, a full board after ${turns} drops (${f3Result}), Together mode won and lost, 10 players.`);
 
   console.log('All checks passed.');
   srv.kill();
