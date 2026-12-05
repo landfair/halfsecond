@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/anthill.test.js && node test/seabattle.test.js && node test/restart.test.js && node test/simulate.js",
+    "test": "node test/anthill.test.js && node test/restart.test.js && node test/simulate.js",
     "vendor": "cp node_modules/socket.io-client/dist/socket.io.min.js node_modules/qrcode-generator/dist/qrcode.js public/vendor/"
   },
   "license": "ISC",

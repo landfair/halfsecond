@@ -500,45 +500,25 @@
   body.screen .dil-card b { font-size: 30px; }
   body.screen .dil-reveal { max-width: 900px; width: 100%; margin: 0 auto; }
   body.screen .dil-history { font-size: 20px; }
-  /* ---------- Sea Battle ---------- */
-  .sea-stage { min-height: 0; justify-content: flex-start; gap: 12px; }
-  .sea3d-wrap { border: var(--stroke); border-radius: var(--radius); overflow: hidden; box-shadow: var(--pop); background: #9fd3f7; }
-  .sea3d-wrap canvas { display: block; width: 100%; aspect-ratio: 4 / 3; }
-  .big .wind { display: block; font-size: 15px; font-weight: 600; color: var(--ink-soft); margin-top: 4px; }
-  body.ewp .sea3d-wrap { border: 1.5px solid #ddd; box-shadow: none; }
-  .sea { display: block; width: 100%; height: auto; }
-  .sea-water { fill: #3d8fd1; }
-  .sea-grid { stroke: rgba(255, 255, 255, .28); stroke-width: 1; }
-  .sea-label { fill: var(--ink-soft); font-size: 12px; font-weight: 700; text-anchor: middle; }
-  .sea-ship { fill: #8d96a3; stroke: var(--ink); stroke-width: 2; }
-  .sea-ship.sunk { fill: #5a2f2f; stroke: #ff5a4e; stroke-width: 2.5; }
-  .sea-mark .splash { fill: rgba(255, 255, 255, .85); stroke: #2b6fa3; stroke-width: 1.5; }
-  .sea-mark .boom { fill: rgba(255, 90, 78, .85); stroke: var(--ink); stroke-width: 1.5; }
-  .sea-mark text { font-size: 14px; text-anchor: middle; }
-  /* A new hit or splash appears when the shell lands, not before. */
-  .sea-mark.fresh { transform-box: fill-box; transform-origin: center; animation: sea-land .35s ease-out calc(var(--since, 0ms) + 1400ms) both; }
-  @keyframes sea-land { from { opacity: 0; transform: scale(2.4); } to { opacity: 1; transform: scale(1); } }
-  .sea-banner.wait { animation: sea-show .3s ease-out calc(var(--since, 0ms) + 1400ms) both; }
-  @keyframes sea-show { from { opacity: 0; } to { opacity: 1; } }
-  .sea-cannon rect { fill: var(--ink); }
-  .sea-shell { fill: var(--ink); stroke: white; stroke-width: 1.5; }
-  .sea-card.small { max-width: 62%; align-self: center; }
-  .sea-card label .wind { color: var(--ink); text-transform: none; letter-spacing: 0; }
-  .sea-controls input[type=range] { width: 100%; accent-color: var(--tomato); }
-  .aim-row { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; }
-  .aim-sliders { display: flex; flex-direction: column; gap: 6px; }
-  .sea-gauge .ground { stroke: var(--ink); stroke-width: 3; }
-  .sea-gauge .barrel { fill: var(--ink); }
-  .sea-gauge .wheel { fill: var(--tomato); stroke: var(--ink); stroke-width: 3; }
-  .fire { background: var(--tomato); color: white; font-size: 24px; padding: 16px; text-shadow: 2px 2px 0 var(--ink); }
-  .sea-log { width: 100%; border-collapse: collapse; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; }
-  .sea-log th { color: var(--ink-soft); font-size: 12px; }
-  .sea-log td, .sea-log th { padding: 4px; border-bottom: 1.5px solid rgba(42, 31, 61, .12); }
-  .sea-both { gap: 16px; }
-  body.screen .sea-both .sea-card { flex: 1; }
-  body.screen .sea.big { max-height: 62vh; width: auto; max-width: 100%; margin: 0 auto; }
-  body.ewp .fire { background: var(--coral); border-color: var(--coral); text-shadow: none; }
-  body.ewp .sea-ship { stroke: #555; }
+  /* ---------- Either Four ---------- */
+  .four-stage { min-height: 0; justify-content: flex-start; gap: 12px; }
+  .four-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .four-board { display: block; width: 100%; height: auto; min-width: var(--four-min, 0px); }
+  .four-frame { fill: #2f6fdc; stroke: var(--ink); stroke-width: 3; }
+  .four-hole { fill: #e9f3ff; }
+  .four-disc { stroke: rgba(42, 31, 61, .55); stroke-width: 2; }
+  .four-disc.ghost { opacity: .45; stroke-dasharray: 4 3; stroke: var(--ink); }
+  .four-disc.win { animation: four-win .5s ease-in-out infinite alternate; stroke: white; stroke-width: 4; }
+  @keyframes four-win { to { filter: brightness(1.45); } }
+  .four-col { fill: transparent; cursor: pointer; }
+  .four-colors { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .four-pick { width: 54px; height: 54px; border-radius: 50%; padding: 0; background: var(--c); border: 3px solid var(--ink); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .18); }
+  .four-pick.on { transform: translateY(-4px) scale(1.1); box-shadow: 0 0 0 4px var(--sunny), inset 0 -5px 0 rgba(0, 0, 0, .18); }
+  .four-hint { font-size: 14px; margin-top: -4px; }
+  body.screen .four-board { max-height: 68vh; width: auto; max-width: 100%; margin: 0 auto; }
+  body.ewp .four-frame { fill: var(--nyu); stroke: none; }
+  body.ewp .four-pick { border: 2px solid #ccc; }
+  body.ewp .four-pick.on { box-shadow: 0 0 0 3px var(--nyu); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -908,337 +888,138 @@
   }
 
   // ---------- screens ----------
-  // ---------- Sea Battle ----------
-  const ROWS = 'ABCDEFGHIJ';
-  const square = (cx, cy) => `${ROWS[cy]}${cx + 1}`;
-  const SEA = { CELL: 30, LEFT: 46, TOP: 22 };
-  const seaX = (x) => SEA.LEFT + x * SEA.CELL;
-  const seaY = (y) => SEA.TOP + y * SEA.CELL;
-  // Your cannon settings, kept between turns so you can adjust from your last shot.
-  const seaAim = Object.assign({ y: 5, angle: 45, power: 70 }, JSON.parse(sessionStorage.getItem('seaAim') || '{}'));
-  const saveAim = () => sessionStorage.setItem('seaAim', JSON.stringify(seaAim));
-  let seaAnim = { id: 0, start: 0 }; // the shell in flight
-  const SHOT_MS = 1400;
+  // ---------- Either Four ----------
+  const FOUR_FILL = { red: '#ff5a4e', yellow: '#ffcb2e', blue: '#3d7be0', green: '#2fbf71', purple: '#8e5cf2',
+    orange: '#ff8c1a', pink: '#ff6fb5', teal: '#19b5b0', brown: '#8a5530', white: '#f4f1ea' };
+  const cap = (w) => w[0].toUpperCase() + w.slice(1);
+  let fourColor = sessionStorage.getItem('fourColor') || 'red';
+  let fourHover = null; // column under the mouse
+  let fourPreview = null; // touch: column tapped once (tap again to drop)
+  let fourAnim = { id: 0, start: 0, seen: null };
+  let fourOpts = {};
+  const FOUR_DROP_MS = 420;
 
-  function seaLobbyControls(count) {
+  function fourLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
-    return `<div class="card"><label>⚓ Sea Battle</label>
-        <p class="sub" style="text-align:left">Battleship, but you never pick a square. Your cannon sits on the edge of the enemy's sea:
-        slide it up or down, set its <b>tilt</b> and <b>power</b>, and fire. Shells fly like real cannonballs (farthest at 45°), and the wind
-        nudges them sideways. Watch where they land and adjust. Sink all five ships to win.</p></div>
-      <button id="start" ${count !== 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 2 ? 'Sea Battle is for exactly 2 players.' : 'Ready when you are.'}</p>`;
+    const cols = 7 + 2 * (count - 2), rows = 6 + (count - 2);
+    return `<div class="card"><label>🎯 Either Four</label>
+        <p class="sub" style="text-align:left">Connect Four, except everyone can drop <b>any</b> color, and there are as many colors as players.
+        Pick a color, pick a column, and the disc drops. Whoever drops the disc that completes <b>four in a row of that color</b>
+        (across, up and down, or diagonally) wins, no matter who placed the rest. The board grows with more players.</p></div>
+      <button id="start" ${count < 2 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 10 ? 'Either Four is for up to 10 players.' : `${count} players, ${count} colors, a ${cols}×${rows} board.`}</p>`;
   }
 
-  /** One sea: its ships (yours, or ones already sunk), the shots that landed on it, and maybe a cannon. */
-  function seaSvg(sea, { ships = sea.ships, cannon = null, big = false, shell = true } = {}) {
-    const { CELL, LEFT, TOP } = SEA;
-    const W = LEFT + 10 * CELL + 8, H = TOP + 10 * CELL + 6;
-    let out = `<rect class="sea-water" x="${LEFT}" y="${TOP}" width="${10 * CELL}" height="${10 * CELL}" rx="6"/>`;
-    for (let i = 0; i <= 10; i++) {
-      out += `<line class="sea-grid" x1="${seaX(i)}" y1="${TOP}" x2="${seaX(i)}" y2="${TOP + 10 * CELL}"/><line class="sea-grid" x1="${LEFT}" y1="${seaY(i)}" x2="${LEFT + 10 * CELL}" y2="${seaY(i)}"/>`;
-      if (i < 10) out += `<text class="sea-label" x="${seaX(i + 0.5)}" y="${TOP - 7}">${i + 1}</text><text class="sea-label" x="${LEFT - 34}" y="${seaY(i + 0.5) + 4}">${ROWS[i]}</text>`;
+  /** The board. While a disc is dropping, it slides down its column. */
+  function fourBoardSvg({ clickable = false } = {}) {
+    fourOpts = { clickable };
+    const f = state.four, C = f.cols.length, R = f.rows, S = 50, pad = 10;
+    const cx = (c) => pad + c * S + S / 2, cy = (r) => pad + (R - 1 - r) * S + S / 2;
+    const win = new Set((f.winLine ?? []).map((p) => p.join(',')));
+    const lm = f.lastMove;
+    const t = lm && fourAnim.id === f.moveId ? (performance.now() - fourAnim.start) / FOUR_DROP_MS : 1;
+    const dropping = t < 1;
+    if (dropping) clickable = false;
+    let out = `<rect class="four-frame" x="2" y="2" width="${C * S + 2 * pad - 4}" height="${R * S + 2 * pad - 4}" rx="16"/>`;
+    for (let c = 0; c < C; c++) {
+      for (let r = 0; r < R; r++) {
+        const color = f.cols[c][r];
+        out += `<circle class="four-hole" cx="${cx(c)}" cy="${cy(r)}" r="${S * 0.39}"/>`;
+        if (!color || (dropping && c === lm.col && r === lm.row)) continue;
+        out += `<circle class="four-disc ${win.has(`${c},${r}`) ? 'win' : ''}" cx="${cx(c)}" cy="${cy(r)}" r="${S * 0.39}" fill="${FOUR_FILL[color]}"/>`;
+      }
     }
-    for (const ship of ships ?? []) {
-      const xs = ship.cells.map((c) => c[0]), ys = ship.cells.map((c) => c[1]);
-      const x0 = Math.min(...xs), y0 = Math.min(...ys);
-      const sunk = ship.hits ? ship.hits.every(Boolean) : true;
-      out += `<rect class="sea-ship ${sunk ? 'sunk' : ''}" x="${seaX(x0) + 3}" y="${seaY(y0) + 3}" width="${(Math.max(...xs) - x0 + 1) * CELL - 6}" height="${(Math.max(...ys) - y0 + 1) * CELL - 6}" rx="12"><title>${esc(ship.name)}</title></rect>`;
+    if (dropping) {
+      const y = cy(R) + (cy(lm.row) - cy(R)) * t * t; // falls in from above, speeding up
+      out += `<circle class="four-disc" cx="${cx(lm.col)}" cy="${y}" r="${S * 0.39}" fill="${FOUR_FILL[lm.color]}"/>`;
     }
-    const flying = state.sea.lastShot && seaAnim.id === state.sea.lastShot.id && performance.now() - seaAnim.start < SHOT_MS;
-    for (const s of sea.shotsAtIt) {
-      if (s.result === 'off') continue;
-      const fresh = flying && s.id === seaAnim.id;
-      const cx = seaX(s.cx + 0.5), cy = seaY(s.cy + 0.5);
-      out += `<g class="sea-mark ${s.result} ${fresh ? 'fresh' : ''}" style="--since:-${fresh ? Math.round(performance.now() - seaAnim.start) : 0}ms">${s.result === 'hit' || s.result === 'sunk'
-        ? `<circle cx="${cx}" cy="${cy}" r="10" class="boom"/><text x="${cx}" y="${cy + 6}">🔥</text>`
-        : `<circle cx="${cx}" cy="${cy}" r="6" class="splash"/>`}</g>`;
+    if (clickable) {
+      const col = fourPreview ?? fourHover;
+      if (col !== null && f.cols[col] && f.cols[col].length < R) {
+        out += `<circle class="four-disc ghost" cx="${cx(col)}" cy="${cy(f.cols[col].length)}" r="${S * 0.39}" fill="${FOUR_FILL[fourColor]}"/>`;
+      }
+      for (let c = 0; c < C; c++) if (f.cols[c].length < R) out += `<rect class="four-col" data-col="${c}" x="${pad + c * S}" y="0" width="${S}" height="${R * S + 2 * pad}"/>`;
     }
-    if (cannon !== null) {
-      out += `<g class="sea-cannon" id="sea-cannon" transform="translate(${LEFT - 20} ${seaY(cannon)})">
-        <rect x="-6" y="-9" width="18" height="18" rx="5"/><rect x="8" y="-3.5" width="16" height="7" rx="3"/></g>`;
-    }
-    // The shell in flight, if this sea is being shot at right now.
-    const last = state.sea.lastShot;
-    if (shell && flying && sea.shotsAtIt.some((s) => s.id === last.id)) out += '<circle class="sea-shell" id="sea-shell" r="5"/>';
-    return `<svg class="sea ${big ? 'big' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="A sea">${out}</svg>`;
+    return `<svg class="four-board" viewBox="0 0 ${C * S + 2 * pad} ${R * S + 2 * pad}" style="--four-min:${C * 34}px" role="img" aria-label="The board">${out}</svg>`;
   }
 
-  // ---------- Sea Battle in 3D ----------
-  // You stand behind your own sea, facing a tall wall. Your cannon rides along the top of the wall,
-  // and the enemy's sea is hidden behind it: you watch your shell fly over the wall, but where it
-  // lands shows only on your map. Enemy shells come over the wall toward you and land in your sea.
-  //
-  // World axes: l runs left→right across the rows (A at the left), f runs away from you (the wall is
-  // at f = 0; your sea is f < 0, the enemy's f > 0), h is height. Column 1 of your sea is against the
-  // wall and column 10 is nearest you, since enemy shells travel x squares out from the wall.
-  const WALL_H = 6.2;
-  // Up high behind your sea, looking down at it; still below the top of the wall, so you can't see over.
-  const CAM = { l: 5, f: -17, h: 5.9, pitch: (17 * Math.PI) / 180 };
+  /** Start a drop animation for a new move (once), redrawing the board until the disc lands. */
+  function fourAnimate() {
+    const f = state?.four;
+    if (!f) return;
+    if (fourAnim.seen !== state.code) fourAnim = { id: f.moveId, start: -1e9, seen: state.code }; // don't replay on load
+    if (f.moveId !== fourAnim.id) fourAnim = { id: f.moveId, start: performance.now(), seen: state.code };
+    const tick = () => {
+      const wrap = document.querySelector('.four-wrap');
+      if (!wrap || !state?.four) return;
+      const going = performance.now() - fourAnim.start < FOUR_DROP_MS;
+      wrap.innerHTML = fourBoardSvg(fourOpts);
+      if (going) requestAnimationFrame(tick);
+      else render();
+    };
+    if (performance.now() - fourAnim.start < FOUR_DROP_MS) requestAnimationFrame(tick);
+  }
 
-  function seaScene(canvas, { fleet = [], incoming = [], cannon = null, angle = 45, flight = null }) {
-    const dpr = window.devicePixelRatio || 1;
-    const Wd = canvas.clientWidth || 600, Hd = canvas.clientHeight || 400;
-    if (canvas.width !== Math.round(Wd * dpr)) { canvas.width = Math.round(Wd * dpr); canvas.height = Math.round(Hd * dpr); }
-    const g = canvas.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cos = Math.cos(CAM.pitch), sin = Math.sin(CAM.pitch);
-    const P = (l, f, h) => {
-      const df = f - CAM.f, dh = h - CAM.h;
-      const depth = Math.max(0.5, df * cos - dh * sin), up = dh * cos + df * sin;
-      const k = (Wd * 0.7) / depth;
-      return [Wd / 2 + (l - CAM.l) * k, Hd * 0.58 - up * k, k];
-    };
-    const quad = (pts, fill, stroke) => {
-      g.beginPath();
-      pts.forEach(([l, f, h], i) => { const [x, y] = P(l, f, h); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-      g.closePath();
-      if (fill) { g.fillStyle = fill; g.fill(); }
-      if (stroke) { g.strokeStyle = stroke; g.stroke(); }
-    };
-    // Sky and far water.
-    const sky = g.createLinearGradient(0, 0, 0, Hd);
-    sky.addColorStop(0, '#9fd3f7'); sky.addColorStop(0.2, '#d8f0ff'); sky.addColorStop(0.21, '#3d8fd1'); sky.addColorStop(1, '#2d7bbd');
-    g.fillStyle = sky; g.fillRect(0, 0, Wd, Hd);
-    // Your sea, with its grid.
-    quad([[-0.6, -10.4, 0], [10.6, -10.4, 0], [10.6, 0, 0], [-0.6, 0, 0]], '#3d8fd1');
-    g.lineWidth = 1;
-    for (let i = 0; i <= 10; i++) {
-      quad([[i, -10, 0.001], [i, 0, 0.001]], null, 'rgba(255,255,255,.25)');
-      quad([[0, -i, 0.001], [10, -i, 0.001]], null, 'rgba(255,255,255,.25)');
-    }
-    // Your ships, far ones first.
-    const boxes = fleet.map((ship) => {
-      const ls = ship.cells.map((c) => c[1]), xs = ship.cells.map((c) => c[0]);
-      return { ship, l0: Math.min(...ls) + 0.12, l1: Math.max(...ls) + 0.88, f0: -(Math.max(...xs) + 0.88), f1: -(Math.min(...xs) + 0.12) };
-    }).sort((a, b) => b.f1 - a.f1);
-    for (const { ship, l0, l1, f0, f1 } of boxes) {
-      const sunk = ship.hits.every(Boolean), H = 0.55;
-      const body = sunk ? '#5a2f2f' : '#8d96a3';
-      quad([[l0, f0, 0], [l1, f0, 0], [l1, f0, H], [l0, f0, H]], sunk ? '#4a2626' : '#6f7782', '#2a1f3d'); // near side
-      if (CAM.l < l0) quad([[l0, f0, 0], [l0, f1, 0], [l0, f1, H], [l0, f0, H]], sunk ? '#4a2626' : '#7b838e', '#2a1f3d');
-      if (CAM.l > l1) quad([[l1, f0, 0], [l1, f1, 0], [l1, f1, H], [l1, f0, H]], sunk ? '#4a2626' : '#7b838e', '#2a1f3d');
-      quad([[l0, f0, H], [l1, f0, H], [l1, f1, H], [l0, f1, H]], body, '#2a1f3d'); // deck
-      ship.cells.forEach(([cx, cy], i) => {
-        if (!ship.hits[i]) return;
-        const [x, y, k] = P(cy + 0.5, -(cx + 0.5), H);
-        g.font = `${Math.max(10, k * 0.6)}px system-ui`; g.textAlign = 'center'; g.fillText('🔥', x, y + k * 0.15);
+  function fourWireBoard() {
+    const redraw = () => { const w = document.querySelector('.four-wrap'); if (w) { w.innerHTML = fourBoardSvg(fourOpts); fourWireBoard(); } };
+    app.querySelectorAll('.four-col').forEach((r) => {
+      const col = Number(r.dataset.col);
+      r.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && fourHover !== col) { fourHover = col; redraw(); } });
+      r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && fourHover === col) { fourHover = null; redraw(); } });
+      r.addEventListener('pointerup', (e) => {
+        if (e.pointerType !== 'mouse' && fourPreview !== col) { fourPreview = col; redraw(); return; } // touch: first tap previews
+        fourPreview = null;
+        fourHover = null;
+        socket.emit('four-drop', { col, color: fourColor });
       });
-    }
-    // Splashes where enemy shells missed.
-    for (const s of incoming) {
-      if (s.result !== 'miss' && s.result !== 'again') continue;
-      if (flight && flight.dir === 'in' && flight.shot.id === s.id && flight.t < 1) continue;
-      const [x, y, k] = P(s.cy + 0.5, -(s.cx + 0.5), 0.02);
-      g.beginPath(); g.ellipse(x, y, k * 0.22, k * 0.08, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.85)'; g.fill();
-    }
-    // Shell path: up from the wall top, over, and down where it lands.
-    const shellAt = (shot, s, dir) => {
-      const X = Math.max(0.3, shot.x), A = Math.max(2.2, X * Math.tan((shot.angle * Math.PI) / 180) * 0.45);
-      const h0 = WALL_H + 0.5;
-      return [shot.cannonY + (shot.y - shot.cannonY) * s, (dir === 'out' ? 1 : -1) * (0.2 + (X - 0.2) * s), h0 * (1 - s) + 4 * A * s * (1 - s)];
-    };
-    // The shell, with a fading smoke trail behind it.
-    const drawShell = (shot, t, dir) => {
-      for (let i = 8; i >= 1; i--) {
-        const s = t - i * 0.025;
-        if (s <= 0) continue;
-        const [x, y, k] = P(...shellAt(shot, s, dir));
-        g.beginPath(); g.arc(x, y, Math.max(2, k * 0.16) * (1 - i / 10), 0, Math.PI * 2);
-        g.fillStyle = `rgba(255,255,255,${0.55 * (1 - i / 9)})`; g.fill();
-      }
-      const [x, y, k] = P(...shellAt(shot, t, dir));
-      g.beginPath(); g.arc(x, y, Math.max(4.5, k * 0.24), 0, Math.PI * 2); g.fillStyle = '#2a1f3d'; g.fill();
-      g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 1;
-    };
-    if (flight && flight.dir === 'out' && flight.t < 1) drawShell(flight.shot, flight.t, 'out'); // hidden by the wall once it drops
-    // The wall.
-    quad([[-1, 0, 0], [11, 0, 0], [11, 0, WALL_H], [-1, 0, WALL_H]], '#b98b5e', '#2a1f3d');
-    g.strokeStyle = 'rgba(42,31,61,.25)';
-    for (let r = 1; r < 8; r++) quad([[-1, 0, (r * WALL_H) / 8], [11, 0, (r * WALL_H) / 8]], null, 'rgba(42,31,61,.22)');
-    quad([[-1, -0.35, WALL_H], [11, -0.35, WALL_H], [11, 0, WALL_H], [-1, 0, WALL_H]], '#cfa274', '#2a1f3d'); // its top edge
-    // Row letters along the top of the wall, to aim by.
-    for (let r = 0; r < 10; r++) {
-      const [x, y, k] = P(r + 0.5, -0.36, WALL_H - 0.45);
-      g.font = `700 ${Math.max(9, k * 0.42)}px system-ui`; g.fillStyle = '#2a1f3d'; g.textAlign = 'center'; g.fillText(ROWS[r], x, y);
-    }
-    // Your cannon on top of the wall.
-    if (cannon !== null) {
-      const [bx, by, k] = P(cannon, -0.2, WALL_H);
-      g.fillStyle = '#2a1f3d';
-      g.beginPath(); g.roundRect(bx - k * 0.42, by - k * 0.5, k * 0.84, k * 0.5, k * 0.1); g.fill();
-      // The barrel points away from you and up by the tilt: seen from behind, it foreshortens as it levels out.
-      const rad = (angle * Math.PI) / 180;
-      const [tx, ty] = P(cannon, -0.2 + Math.cos(rad) * 1.4, WALL_H + 0.3 + Math.sin(rad) * 1.4);
-      g.lineCap = 'round'; g.lineWidth = Math.max(5, k * 0.26); g.strokeStyle = '#2a1f3d';
-      g.beginPath(); g.moveTo(bx, by - k * 0.25); g.lineTo(tx, ty); g.stroke();
-      g.lineWidth = 1;
-    }
-    // Enemy shells come over the wall toward you.
-    if (flight && flight.dir === 'in') {
-      if (flight.t < 1) drawShell(flight.shot, flight.t, 'in');
-      else if (flight.t < 1.6) {
-        const s = flight.shot, [x, y, k] = P(s.y, -s.x, 0.05), u = (flight.t - 1) / 0.6;
-        g.beginPath(); g.ellipse(x, y, k * (0.3 + u * 0.9), k * (0.1 + u * 0.3), 0, 0, Math.PI * 2);
-        g.strokeStyle = s.result === 'hit' || s.result === 'sunk' ? `rgba(255,90,78,${1 - u})` : `rgba(255,255,255,${1 - u})`;
-        g.lineWidth = 3; g.stroke(); g.lineWidth = 1;
-      }
-    }
-  }
-
-  /** Draw the 3D view, and keep redrawing while a shell is in the air. */
-  function drawSea3D() {
-    const canvas = document.getElementById('sea3d');
-    if (!canvas || !state?.sea) return;
-    const sea = state.sea, me = state.me.name;
-    const foe = state.players.find((p) => !p.isMe)?.name;
-    const shot = sea.lastShot;
-    const t = shot && seaAnim.id === shot.id ? (performance.now() - seaAnim.start) / SHOT_MS : 9;
-    const flight = shot && t < 1.6 ? { shot, t, dir: shot.by === me ? 'out' : 'in' } : null;
-    seaScene(canvas, {
-      fleet: sea.myFleet ?? [],
-      incoming: sea.seas[me]?.shotsAtIt ?? [],
-      cannon: state.phase === 'battle' ? (sea.myTurn ? seaAim.y : (flight?.dir === 'out' ? shot.cannonY : null)) : null,
-      angle: flight?.dir === 'out' ? shot.angle : seaAim.angle,
-      flight,
     });
-    if (flight) requestAnimationFrame(drawSea3D);
   }
 
-  /** Fly the shell from the cannon to where it lands, in an arc (it grows as it rises). */
-  function flyShell() {
-    const shot = state.sea?.lastShot;
-    if (!shot || seaAnim.id !== shot.id) return;
-    const step = () => {
-      const el = document.getElementById('sea-shell');
-      const t = (performance.now() - seaAnim.start) / SHOT_MS;
-      if (!el || t >= 1) { if (el) el.remove(); return; }
-      const x0 = SEA.LEFT - 4, y0 = seaY(shot.cannonY);
-      const x1 = seaX(Math.max(-0.5, Math.min(11, shot.x))), y1 = seaY(Math.max(-0.5, Math.min(10.5, shot.y)));
-      const lift = Math.sin(Math.PI * t);
-      el.setAttribute('cx', x0 + (x1 - x0) * t);
-      el.setAttribute('cy', y0 + (y1 - y0) * t - lift * 40 * (shot.angle / 45));
-      el.setAttribute('r', 4 + lift * 6);
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  }
+  const fourLast = () => {
+    const lm = state.four.lastMove;
+    return lm ? `${esc(lm.name)} dropped ${lm.color} in column ${lm.col + 1}.` : '';
+  };
 
-  function seaShotText(s) {
-    if (!s) return '';
-    const where = s.result === 'off' ? 'off the edge of the sea' : square(s.cx, s.cy);
-    const what = {
-      hit: `🔥 Hit! ${esc(s.by)} hit ${esc(s.at)}'s ship at ${where}.`,
-      sunk: `💥 Sunk! ${esc(s.by)} sank ${esc(s.at)}'s ${esc(s.ship)}!`,
-      miss: `💦 Splash. ${esc(s.by)} missed at ${where}.`,
-      again: `${esc(s.by)} hit ${where} again. Nothing new there.`,
-      off: `${esc(s.by)}'s shell flew ${s.x > 10 ? 'past the far edge' : s.x < 0 ? 'short' : 'off the side'} of the sea.`,
-    }[s.result];
-    return `<div class="banner ${s.result === 'hit' || s.result === 'sunk' ? 'good' : 'warn'} sea-banner ${seaAnim.id === s.id && performance.now() - seaAnim.start < SHOT_MS ? 'wait' : ''}"
-      style="--since:-${seaAnim.id === s.id ? Math.round(performance.now() - seaAnim.start) : 9999}ms">${what}
-      <small>Row ${ROWS[Math.round(s.cannonY - 0.5)]} · tilt ${Math.round(s.angle)}° · power ${Math.round(s.power)} · wind ${s.wind > 0 ? '↓' : s.wind < 0 ? '↑' : ''}${Math.abs(s.wind)}</small></div>`;
-  }
-
-  const windText = (w) => (w === 0 ? 'Wind: calm' : `Wind: ${w > 0 ? '↓ toward J' : '↑ toward A'} · ${'▮'.repeat(Math.max(1, Math.round(Math.abs(w) * 5)))}`);
-
-  /** Your last few shots, so you can adjust. */
-  function seaLog() {
-    const mine = state.sea.seas[state.players.find((p) => !p.isMe)?.name]?.shotsAtIt ?? [];
-    if (!mine.length) return '';
-    return `<div class="card"><label>Your shots</label><table class="sea-log"><tr><th>Row</th><th>Tilt</th><th>Power</th><th>Wind</th><th>Landed</th></tr>
-      ${mine.slice(-6).reverse().map((s) => `<tr><td>${ROWS[Math.round(s.cannonY - 0.5)]}</td><td>${Math.round(s.angle)}°</td><td>${Math.round(s.power)}</td>
-        <td>${s.wind > 0 ? '↓' : s.wind < 0 ? '↑' : ''}${Math.abs(s.wind)}</td><td>${s.result === 'off' ? (s.x > 10 ? 'too far' : 'off') : square(s.cx, s.cy)} ${{ hit: '🔥', sunk: '💥', miss: '💦', again: '·', off: '' }[s.result]}</td></tr>`).join('')}</table></div>`;
-  }
-
-  /** Side view of the cannon: the barrel shows the tilt, the bar shows the power. */
-  const gauge = () => `<svg class="sea-gauge" viewBox="0 0 120 70" aria-hidden="true">
-    <line x1="0" y1="62" x2="120" y2="62" class="ground"/>
-    <g transform="translate(22 56) rotate(${-seaAim.angle})"><rect x="0" y="-5" width="${22 + seaAim.power * 0.35}" height="10" rx="4" class="barrel"/></g>
-    <circle cx="22" cy="56" r="9" class="wheel"/></svg>`;
-
-  function renderSea() {
-    const sea = state.sea;
-    const me = state.me.name;
-    const foe = state.players.find((p) => !p.isMe)?.name;
-    if (sea.lastShot && sea.lastShot.id !== seaAnim.id) seaAnim = { id: sea.lastShot.id, start: performance.now() };
-    let body;
-    if (state.phase === 'placing') {
-      const ready = sea.ready[me];
-      body = `<p class="big">${ready ? 'Ready!' : 'Place your fleet'}</p>
-        <p class="sub">${ready ? `Waiting for ${esc(foe)}…` : 'Ships are placed at random. Shuffle until you like it, then tap Ready.'}</p>
-        ${sea3dView()}
-        ${ready ? '' : '<div class="row"><button class="secondary" id="sea-shuffle">🔀 Shuffle</button><button id="sea-ready">⚓ Ready</button></div>'}`;
-    } else if (sea.myTurn) {
-      const L = sea.limits;
-      body = `${seaShotText(sea.lastShot)}<p class="big">Your shot! <small class="wind">${windText(sea.wind)}</small></p>
-        ${sea3dView()}
-        <div class="card sea-controls">
-          <label for="aim-y">Cannon position <b id="aim-y-out">Row ${ROWS[Math.round(seaAim.y - 0.5)]}</b></label>
-          <input type="range" id="aim-y" min="${L.y[0]}" max="${L.y[1]}" step="0.05" value="${seaAim.y}">
-          <div class="aim-row">${gauge()}<div class="aim-sliders">
-            <label for="aim-angle">Tilt <b id="aim-angle-out">${seaAim.angle}°</b></label>
-            <input type="range" id="aim-angle" min="${L.angle[0]}" max="${L.angle[1]}" step="1" value="${seaAim.angle}">
-            <label for="aim-power">Power <b id="aim-power-out">${seaAim.power}</b></label>
-            <input type="range" id="aim-power" min="${L.power[0]}" max="${L.power[1]}" step="1" value="${seaAim.power}">
-          </div></div>
-          <button id="sea-fire" class="fire">💣 FIRE!</button>
-        </div>
-        ${seaMap(foe)}${seaLog()}`;
-    } else {
-      body = `${seaShotText(sea.lastShot)}<p class="big">${esc(sea.turnName)} is aiming… <small class="wind">${windText(sea.wind)}</small></p>
-        ${sea3dView()}${seaMap(foe)}${seaLog()}`;
-    }
+  function renderFour() {
+    const f = state.four;
+    if (!f.colors.includes(fourColor)) fourColor = f.colors[0];
+    if (!f.myTurn) fourPreview = null;
+    const status = f.myTurn
+      ? `<p class="big">Your turn!</p><p class="sub">Pick a color, then a column. Four in a row of the color you drop wins.</p>`
+      : `<p class="big">${esc(f.turnName)}'s turn</p><p class="sub">${fourLast() || 'Watch the board…'}</p>`;
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">⚓ Sea Battle</span></span></div>
-      <section class="stage sea-stage">${body}</section>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🎯 Either Four · ${f.cols.length}×${f.rows}</span></span></div>
+      <section class="stage four-stage">
+        ${status}
+        <div class="four-colors">${f.colors.map((c) => `<button type="button" class="four-pick ${c === fourColor ? 'on' : ''}" data-color="${c}" style="--c:${FOUR_FILL[c]}" aria-label="${cap(c)}"></button>`).join('')}</div>
+        <div class="four-wrap">${fourBoardSvg({ clickable: f.myTurn })}</div>
+        ${f.myTurn ? `<p class="sub four-hint">${fourPreview !== null ? 'Tap the same column again to drop it.' : 'Point at a column to preview your disc. Click (or tap twice) to drop it.'}</p>` : ''}
+      </section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('sea-shuffle')?.addEventListener('click', () => socket.emit('sea-shuffle'));
-    document.getElementById('sea-ready')?.addEventListener('click', () => socket.emit('sea-ready'));
-    const bind = (id, key, show) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.oninput = () => {
-        seaAim[key] = Number(el.value);
-        saveAim();
-        document.getElementById(`${id}-out`).textContent = show(seaAim[key]);
-        if (key === 'y') document.getElementById('sea-cannon')?.setAttribute('transform', `translate(${SEA.LEFT - 20} ${seaY(seaAim.y)})`);
-        else document.querySelector('.sea-gauge')?.replaceWith(Object.assign(document.createElement('div'), { innerHTML: gauge() }).firstChild);
-        drawSea3D(); // the cannon slides and tilts on the wall
-      };
-    };
-    bind('aim-y', 'y', (v) => `Row ${ROWS[Math.round(v - 0.5)]}`);
-    bind('aim-angle', 'angle', (v) => `${v}°`);
-    bind('aim-power', 'power', (v) => `${v}`);
-    document.getElementById('sea-fire')?.addEventListener('click', () => socket.emit('sea-fire', { ...seaAim }));
-    drawSea3D();
+    app.querySelectorAll('[data-color]').forEach((b) => (b.onclick = () => {
+      fourColor = b.dataset.color;
+      sessionStorage.setItem('fourColor', fourColor);
+      render();
+    }));
+    fourWireBoard();
+    fourAnimate();
   }
 
-  /** The 3D view: your sea, your ships, the wall with your cannon on top. */
-  const sea3dView = () => `<div class="sea3d-wrap"><canvas id="sea3d" aria-label="Your sea and the wall, in 3D"></canvas></div>`;
-
-  /** Your map of the enemy's sea: the only place you see where your shells landed. */
-  const seaMap = (foe) => `<div class="card sea-card"><label>Your map of ${esc(foe)}'s sea</label>
-    ${seaSvg(state.sea.seas[foe], { cannon: state.sea.myTurn ? seaAim.y : null, shell: false })}</div>`;
-
-  /** Sea Battle on the big screen: both seas, whose turn it is, and every shot as it flies. */
-  function screenSea() {
-    const sea = state.sea;
-    if (sea.lastShot && sea.lastShot.id !== seaAnim.id) seaAnim = { id: sea.lastShot.id, start: performance.now() };
-    const names = state.players.map((p) => p.name);
-    const status = state.phase === 'placing'
-      ? `Placing fleets… ${names.map((n) => `${esc(n)} ${sea.ready[n] ? '✓' : '…'}`).join(' · ')}`
-      : `<b>${esc(sea.turnName)}</b> is aiming · ${windText(sea.wind)}`;
-    setTimeout(flyShell);
-    return `${seaShotText(sea.lastShot)}<p class="screen-say">${status}</p>
-      <div class="row sea-both">${names.map((n) => `<div class="card sea-card"><label>${esc(n)}'s fleet</label>${seaSvg(sea.seas[n], { big: true })}</div>`).join('')}</div>`;
+  function screenFour() {
+    const f = state.four;
+    setTimeout(fourAnimate);
+    return `<p class="screen-say"><b>${esc(f.turnName)}</b>'s turn · ${fourLast()}</p>
+      <div class="four-wrap">${fourBoardSvg()}</div>
+      <p class="screen-say">Colors: ${f.colors.map((c) => `<span style="color:${FOUR_FILL[c]};-webkit-text-stroke:1px #2a1f3d">⬤</span>`).join(' ')} · four of the color you drop wins</p>`;
   }
 
-  /** At the end, both fleets in full. */
-  const seaOverSeas = () => `<div class="row sea-both">${state.players.map((p) => `<div class="card sea-card"><label>${esc(p.name)}'s fleet</label>${seaSvg(state.sea.seas[p.name])}</div>`).join('')}</div>`;
+  /** The finished board, with the winning four flashing. */
+  const fourOverBoard = () => `<p class="sub">${state.four.draw ? 'The board is full: a draw!' : `${esc(state.four.winner)} made four in a row!`}</p>
+    <div class="four-wrap">${fourBoardSvg()}</div>`;
 
-  // ---------- Prisoner's Dilemma ----------
+    // ---------- Prisoner's Dilemma ----------
   const DIL = { C: { icon: '🤝', name: 'Cooperate', past: 'cooperated' }, D: { icon: '🗡️', name: 'Defect', past: 'defected' } };
 
   function dilLobbyControls(count) {
@@ -1777,7 +1558,7 @@
     if (s.game === 'library' && !['lobby', 'over'].includes(s.phase)) return screenLibrary();
     if (s.game === 'anthill' && !['lobby', 'over'].includes(s.phase)) return screenAnthill();
     if (s.game === 'dilemma' && !['lobby', 'over'].includes(s.phase)) return screenDilemma();
-    if (s.game === 'sea' && !['lobby', 'over'].includes(s.phase)) return screenSea();
+    if (s.game === 'four' && !['lobby', 'over'].includes(s.phase)) return screenFour();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
     const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
@@ -1834,7 +1615,7 @@
           <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
-        if (s.game === 'sea') return `<p class="screen-big">⚓ ${esc(s.sea.winner)} wins!</p><p class="screen-say">The whole fleet is sunk.</p>${seaOverSeas()}`;
+        if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `🎯 ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
           <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
         if (s.ant?.instant) return `<p class="screen-big">🐜 ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
@@ -1855,12 +1636,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'sea' ? { icon: '⚓', name: 'Sea Battle' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
+    const st = state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sea' ? '⚓ Sea Battle' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -1990,7 +1771,7 @@
     if (!state) return renderHome();
     document.body.classList.remove('landing');
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, sea: renderSea }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour }[state.game] ?? renderGame))();
     animateScores();
   }
 
@@ -2004,8 +1785,8 @@
       how: 'A building game by Rowan Wojczuk Landfair. Stack blocks; groups of four score.' },
     dilemma: { name: "Prisoner's Dilemma", icon: '⛓️', players: '2 players', color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
-    sea: { name: 'Sea Battle', icon: '⚓', players: '2 players', color: 'var(--sky)',
-      how: 'Battleship without coordinates: slide your cannon, set tilt and power, fire!' },
+    four: { name: 'Either Four', icon: '🎯', players: '2–10 players', color: 'var(--tomato)',
+      how: 'Connect Four where everyone plays every color. Complete four of the color you drop to win.' },
     aaron: { name: "Aaron's prompt game", icon: '💬', players: '', color: 'var(--grape)', soon: true },
   };
 
@@ -2122,8 +1903,7 @@
         if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
         if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
         if (state.game === 'anthill') tag = p.isTurn ? '<span class="tag done">turn</span>' : '';
-        if (state.game === 'sea') tag = state.phase === 'placing' ? (state.sea.ready[p.name] ? '<span class="tag done">ready</span>' : '<span class="tag">placing…</span>')
-          : state.sea.turnName === p.name ? '<span class="tag done">aiming</span>' : '';
+        if (state.game === 'four') tag = state.four.turnName === p.name ? '<span class="tag done">turn</span>' : '';
         if (state.game === 'dilemma' && state.phase === 'choosing') tag = state.dil.picked[p.name] ? '<span class="tag done">locked in</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'library') {
           const libDone = state.phase === 'writing' ? p.wrote : state.phase === 'guessing' ? p.guessed : null;
@@ -2135,9 +1915,9 @@
       if (!p.connected) tag = '<span class="tag">away</span>';
       if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make 👑</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'sea'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'sea' ? '<span class="chips">hits</span>' : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'four' ? '<span class="chips">wins</span>' : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -2161,7 +1941,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'sea' ? seaLobbyControls(count) : state.me.isGM
+      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
@@ -2391,9 +2171,9 @@
       ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
-      ${state.game === 'sea' ? `<p class="sub">${esc(state.sea.winner)} sank the whole fleet!</p>${seaOverSeas()}` : ''}
+      ${state.game === 'four' ? fourOverBoard() : ''}
       ${state.game === 'dilemma' ? `<p class="sub">The game lasted <b>${state.dil.rounds} rounds</b>.</p>${dilHistory()}` : ''}
-      <p class="sub">${['dilemma', 'sea'].includes(state.game) ? '' : state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! 🐜` : 'Every block has been played, so the game is over.')
+      <p class="sub">${['dilemma', 'four'].includes(state.game) ? '' : state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! 🐜` : 'Every block has been played, so the game is over.')
         : state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
       ${state.game === 'anthill' ? antScoredCard() : ''}
       <div class="card">${playerList()}</div>

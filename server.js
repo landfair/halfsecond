@@ -9,7 +9,6 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
 const Anthill = require('./anthill');
-const Sea = require('./seabattle');
 const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
@@ -95,7 +94,7 @@ function createRoom(code = newCode()) {
     game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one) | anthill (the building game)
     ant: null, // Anthill state for the current game
     dil: null, // Prisoner's Dilemma state for the current game
-    sea: null, // Sea Battle state for the current game
+    four: null, // Either Four state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -332,7 +331,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'sea'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -662,73 +661,93 @@ function dilView(room, token) {
   };
 }
 
-// ---------- Sea Battle (2 players) ----------
-// Battleship without coordinates: slide your cannon along the Y axis, set tilt and power, fire.
-// Each player's ships stay on the server until they're sunk; see seabattle.js for the physics.
-function seaStart(room) {
-  room.sea = {
-    fleets: Object.fromEntries(room.players.map((p) => [p.token, Sea.randomFleet()])),
-    ready: {},
-    shots: Object.fromEntries(room.players.map((p) => [p.token, []])), // shots each player fired
-    turn: null,
-    wind: Sea.randomWind(),
-    lastShot: null,
-    shotCount: 0,
+// ---------- Either Four (2–10 players) ----------
+// Connect Four where everyone can drop any of the game's colors: as many colors as players.
+// Whoever drops the disc that completes four in a row of that color (across, up and down, or
+// diagonally) wins, no matter who placed the rest. The board grows with the number of players:
+// 7×6 for two, plus 2 columns and 1 row for each extra player.
+const FOUR_PALETTE = ['red', 'yellow', 'blue', 'green', 'purple', 'orange', 'pink', 'teal', 'brown', 'white'];
+const fourSize = (n) => ({ cols: 7 + 2 * (n - 2), rows: 6 + (n - 2) });
+
+function fourStart(room) {
+  const n = room.players.length;
+  const { cols, rows } = fourSize(n);
+  room.four = {
+    cols: Array.from({ length: cols }, () => []), // each column bottom first
+    rows,
+    colors: FOUR_PALETTE.slice(0, n),
+    order: room.players.map((p) => p.token),
+    turn: room.players[Math.floor(Math.random() * n)].token,
+    lastMove: null,
+    winLine: null,
     winner: null,
+    draw: false,
+    moveId: 0,
   };
-  room.phase = 'placing';
+  room.phase = 'turn';
 }
 
-const seaOpponent = (room, token) => room.players.find((p) => p.token !== token)?.token;
-
-function seaFire(room, token, aim) {
-  const sea = room.sea;
-  const foe = seaOpponent(room, token);
-  const land = Sea.landing({ ...aim, wind: sea.wind });
-  const hit = Sea.strike(sea.fleets[foe], land.x, land.y, sea.shots[token]);
-  const shot = {
-    id: ++sea.shotCount, by: nameOf(room, token), at: nameOf(room, foe),
-    x: land.x, y: land.y, // where it landed
-    cannonY: land.from.y, angle: land.from.angle, power: land.from.power, wind: sea.wind,
-    ...hit,
-  };
-  sea.shots[token].push(shot);
-  sea.lastShot = shot;
-  if (hit.result === 'hit' || hit.result === 'sunk') find(room, token).score += 1;
-  if (Sea.fleetSunk(sea.fleets[foe])) {
-    sea.winner = token;
-    room.phase = 'over';
-    return;
+/** The run of same-colored discs through (c, r), if it's 4 or longer. */
+function fourLineAt(cols, c, r) {
+  const color = cols[c][r];
+  for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    const line = [[c, r]];
+    for (const sign of [1, -1]) {
+      for (let i = 1; ; i++) {
+        const cc = c + dc * i * sign, rr = r + dr * i * sign;
+        if (cols[cc]?.[rr] !== color) break;
+        line.push([cc, rr]);
+      }
+    }
+    if (line.length >= 4) return line;
   }
-  sea.turn = foe;
-  sea.wind = Sea.randomWind();
+  return null;
 }
 
-function seaView(room, token) {
-  const sea = room.sea;
-  if (!sea) return null;
-  const over = room.phase === 'over';
-  const sunkOnly = (fleet) => fleet.filter((s) => s.hits.every(Boolean)).map(({ name, cells }) => ({ name, cells }));
-  // Every player's sea as others may see it: shots that landed on it, and only the ships already sunk
-  // (all ships once the game is over).
-  const seas = Object.fromEntries(room.players.map((p) => {
-    const foe = seaOpponent(room, p.token);
-    return [p.name, {
-      shotsAtIt: foe ? sea.shots[foe] : [],
-      ships: over ? sea.fleets[p.token].map(({ name, cells, hits }) => ({ name, cells, hits })) : sunkOnly(sea.fleets[p.token]),
-    }];
-  }));
-  const mine = token && sea.fleets[token];
+function fourDrop(room, player, col, color) {
+  const four = room.four;
+  four.cols[col].push(color);
+  const row = four.cols[col].length - 1;
+  four.lastMove = { col, row, color, name: player.name };
+  four.moveId += 1;
+  const line = fourLineAt(four.cols, col, row);
+  if (line) {
+    four.winLine = line;
+    four.winner = player.token;
+    player.score += 1;
+    room.phase = 'over';
+  } else if (four.cols.every((c) => c.length >= four.rows)) {
+    four.draw = true;
+    room.phase = 'over';
+  } else {
+    fourNextTurn(room);
+  }
+}
+
+/** The next player in join order who is still here. */
+function fourNextTurn(room) {
+  const { order } = room.four;
+  const at = order.indexOf(room.four.turn);
+  for (let k = 1; k <= order.length; k++) {
+    const t = order[(at + k) % order.length];
+    if (find(room, t)?.connected) { room.four.turn = t; return; }
+  }
+}
+
+function fourView(room, token) {
+  const four = room.four;
+  if (!four) return null;
   return {
-    seas,
-    myFleet: mine ? mine.map(({ name, cells, hits }) => ({ name, cells, hits })) : null,
-    ready: Object.fromEntries(room.players.map((p) => [p.name, !!sea.ready[p.token]])),
-    turnName: room.phase === 'battle' ? nameOf(room, sea.turn) : null,
-    myTurn: room.phase === 'battle' && sea.turn === token,
-    wind: sea.wind,
-    lastShot: sea.lastShot,
-    winner: sea.winner ? nameOf(room, sea.winner) : null,
-    limits: Sea.LIMITS,
+    cols: four.cols,
+    rows: four.rows,
+    colors: four.colors,
+    turnName: room.phase === 'turn' ? nameOf(room, four.turn) : null,
+    myTurn: room.phase === 'turn' && four.turn === token,
+    lastMove: four.lastMove,
+    winLine: four.winLine,
+    winner: four.winner ? nameOf(room, four.winner) : null,
+    draw: four.draw,
+    moveId: four.moveId,
   };
 }
 
@@ -745,7 +764,7 @@ function resetGame(room) {
   room.lib = null;
   room.ant = null;
   room.dil = null;
-  room.sea = null;
+  room.four = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
@@ -762,7 +781,7 @@ function viewFor(room, token) {
     lib: libView(room, token),
     ant: antView(room, token),
     dil: dilView(room, token),
-    sea: seaView(room, token),
+    four: fourView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -999,7 +1018,7 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
-    if (room.game === 'sea' && room.players.length >= 2) return ack?.({ ok: false, error: 'Sea Battle is for 2 players, and that game is full.' });
+    if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Either Four is for up to 10 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= 2) return ack?.({ ok: false, error: "Prisoner's Dilemma is for 2 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
@@ -1013,12 +1032,12 @@ io.on('connection', (socket) => {
   socket.on('start', ({ style, scoring, flatValue } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
-    if (room.game === 'sea') {
+    if (room.game === 'four') {
       const here = room.players.filter((p) => p.connected);
-      if (here.length !== 2) return;
+      if (here.length < 2 || here.length > 10) return;
       room.players = here;
       for (const p of room.players) p.score = 0;
-      seaStart(room);
+      fourStart(room);
       return broadcast(room);
     }
     if (room.game === 'dilemma') {
@@ -1190,30 +1209,14 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // ----- Sea Battle -----
-  socket.on('sea-shuffle', () => {
+  // ----- Either Four -----
+  socket.on('four-drop', ({ col, color } = {}) => {
     const { room, player } = ctx();
-    if (!room || room.game !== 'sea' || room.phase !== 'placing' || room.sea.ready[player.token]) return;
-    room.sea.fleets[player.token] = Sea.randomFleet();
-    broadcast(room);
-  });
-
-  socket.on('sea-ready', () => {
-    const { room, player } = ctx();
-    if (!room || room.game !== 'sea' || room.phase !== 'placing') return;
-    room.sea.ready[player.token] = true;
-    if (room.players.every((p) => room.sea.ready[p.token])) {
-      room.sea.turn = room.players[Math.floor(Math.random() * 2)].token;
-      room.phase = 'battle';
-    }
-    broadcast(room);
-  });
-
-  socket.on('sea-fire', ({ y, angle, power } = {}) => {
-    const { room, player } = ctx();
-    if (!room || room.game !== 'sea' || room.phase !== 'battle' || room.sea.turn !== player.token) return;
-    if (![y, angle, power].every((v) => Number.isFinite(Number(v)))) return;
-    seaFire(room, player.token, { y, angle, power });
+    if (!room || room.game !== 'four' || room.phase !== 'turn' || room.four.turn !== player.token) return;
+    const four = room.four;
+    if (!Number.isInteger(col) || col < 0 || col >= four.cols.length || four.cols[col].length >= four.rows) return;
+    if (!four.colors.includes(color)) return;
+    fourDrop(room, player, col, color);
     broadcast(room);
   });
 
@@ -1378,6 +1381,7 @@ function afterDeparture(room) {
   checkSpends(room);
   checkPricing(room);
   if (room.game === 'library' && room.lib) { libCheckWriting(room); libCheckGuessing(room); }
+  if (room.game === 'four' && room.four && room.phase === 'turn' && !find(room, room.four.turn)?.connected) fourNextTurn(room);
   if (room.game === 'anthill' && room.ant) {
     // Don't wait on someone who has left: their turn passes, and a pending green choice is made for them.
     if (room.phase === 'choose' && !find(room, room.ant.choose.chooser)?.connected) room.ant.choose.chooser = antRightOf(room, antCurrent(room));

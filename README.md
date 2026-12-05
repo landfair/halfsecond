@@ -10,7 +10,7 @@ The landing page shows a tile for each game and a box for joining with a code. T
 - **📚 Library / Dictionary:** see below.
 - **🐜 Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
 - **⛓️ Prisoner's Dilemma:** 2 players. See below.
-- **⚓ Sea Battle:** 2 players. See below.
+- **🎯 Either Four:** 2–10 players. See below.
 - **💬 Aaron's prompt game:** coming soon.
 
 ## Prisoner's Dilemma
@@ -50,16 +50,11 @@ Everyone plays, including the game master. Each round:
 
 Scoring: **+2** for finding the real answer, **+1** to a fake's author for each player it fooled, and **+3** to the game master if nobody finds it. Favorites are tallied as ❤️ on the leaderboard and don't count as points; the end screen names the most liked player. The game master role moves to the next player after every round, and there are as many rounds as players (at least 3).
 
-## Sea Battle
+## Either Four
 
-Battleship for 2 players, except you never name a square. Each player's fleet (carrier 5, battleship 4, cruiser 3, submarine 3, destroyer 2) is placed at random; shuffle until you like it, then tap Ready.
+Connect Four, except nobody owns a color. There are as many colors as players (red, yellow, blue, green, purple, orange, pink, teal, brown, white), and on your turn you pick **any** color and a column. Whoever drops the disc that completes **four in a row of one color** (across, up and down, or diagonally) wins, no matter who placed the other three. If the board fills up first, it's a draw.
 
-- **The view:** you look over your own sea (your ships in 3D) toward a tall wall. Your cannon rides along the top of the wall; the enemy's sea is hidden behind it.
-- **Aiming:** slide the cannon along the wall (rows A–J), and set its tilt (15°–75°) and power (20–100). Shells fly like real cannonballs: distance goes with power² × sin(2 × tilt), farthest at 45°. A little wind, different every turn, nudges them sideways, and every shot has a touch of randomness.
-- **Firing:** you watch your shell climb over the wall and drop out of sight. Where it landed shows only on your map of the enemy's sea (🔥 hit, 💦 miss), along with a log of your last shots to help you adjust. Enemy shells come over the wall toward you and splash or hit in your sea.
-- **Turns** alternate, one shot each. Ships stay secret until sunk. Sink the whole fleet to win.
-
-The ballistics and hit rules are in `seabattle.js`, with checks in `test/seabattle.test.js`.
+The board grows with the group: 7×6 for two players, then two more columns and one more row for each extra player (9×7 for three, up to 23×14 for ten). On a computer, point at a column to preview your disc and click to drop it; on a phone, tap a column to preview and tap it again to drop.
 
 ## Saved games
 
