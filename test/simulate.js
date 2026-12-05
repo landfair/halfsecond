@@ -543,6 +543,61 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   console.log('Library works:', st.players.map((p) => `${p.name} ${p.score}${p.likes ? ' ❤️' + p.likes : ''}`).join(', '));
   [LA, LB, LC, LD].forEach((p) => p.s.close());
 
+  // Anthill: 2–4 players, turns, hands, and every block accounted for until the game ends.
+  const playAnthill = async (names) => {
+    const ps = names.map((n) => Object.assign(player(n), { autoNext: false }));
+    const c = (await ps[0].call('create', { name: names[0], game: 'anthill' })).code;
+    for (const p of ps.slice(1)) assert.ok((await p.call('join', { code: c, name: p.name })).ok);
+    return { ps, code: c };
+  };
+  const { ps: AP, code: antCode } = await playAnthill(['Ana', 'Ben', 'Cal', 'Dot']);
+  const fifth = player('Eve');
+  assert.equal((await fifth.call('join', { code: antCode, name: 'Eve' })).ok, false, 'Anthill is for at most 4 players');
+  fifth.s.close();
+  AP.forEach((p) => p.s.close()); // that table was just for the cap
+
+  const { ps: AT } = await playAnthill(['Ari', 'Bea']);
+  await AT[0].until((s) => s.players.length === 2);
+  AT[0].s.emit('start', {});
+  st = await AT[1].until(phase('turn'));
+  assert.equal(st.ant.myHand.length, 7, 'two players get 7 blocks each');
+  assert.equal(st.ant.bag, 60 - 14);
+  const total = (s) => s.ant.bag + s.players.reduce((n, p) => n + p.handCount, 0)
+    + s.ant.board.reduce((n, stack) => n + stack.length, 0)
+    + Object.values(s.ant.scored).flat().reduce((n, g) => n + g.size, 0);
+  assert.equal(total(st), 60);
+  // Someone not on turn can't place.
+  const waiting = AT.find((p) => !p.state.ant.myTurn);
+  waiting.s.emit('ant-place', { slot: 0, x: 0, y: 0 });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(AT[0].state.ant.board.flat().length, 0);
+  let moves = 0;
+  for (;;) {
+    const s0 = AT[0].state;
+    if (s0.phase === 'over') break;
+    if (s0.phase === 'choose') {
+      const chooser = AT.find((p) => p.state.ant.choose?.mine);
+      chooser.s.emit('ant-choose', { option: 0 });
+    } else {
+      const mover = AT.find((p) => p.state.ant.myTurn);
+      const spots = mover.state.ant.legal;
+      const [x, y] = spots[Math.floor(Math.random() * spots.length)];
+      mover.s.emit('ant-place', { slot: Math.floor(Math.random() * mover.state.ant.myHand.length), x, y });
+    }
+    const sig = (s) => JSON.stringify(s.ant.board) + s.phase + s.ant.turnName + s.ant.bag;
+    const before = sig(s0);
+    st = await AT[0].until((s) => sig(s) !== before);
+    await AT[1].until((s) => sig(s) === sig(st)); // both phones have the same update
+    assert.equal(total(st), 60, 'no block lost or duplicated');
+    assert.ok(st.ant.board.every((stack) => stack.length <= 3), 'never more than 3 high');
+    moves++;
+    assert.ok(moves < 200, 'the game ends');
+  }
+  const scoredPoints = Object.fromEntries(Object.entries(st.ant.scored).map(([n, g]) => [n, g.reduce((t, x) => t + x.points, 0)]));
+  for (const p of st.players) assert.equal(p.score, scoredPoints[p.name], 'scores match the scored groups');
+  console.log(`Anthill works: ${moves} moves, ${st.ant.instant ? `${st.ant.winner} won with three greens` : st.players.map((p) => `${p.name} ${p.score}`).join(', ')}.`);
+  AT.forEach((p) => p.s.close());
+
   console.log('All checks passed.');
   srv.kill();
   process.exit(0); // don't wait on any connection a step above left open

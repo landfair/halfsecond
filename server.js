@@ -8,6 +8,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
+const Anthill = require('./anthill');
 
 const PORT = process.env.PORT || 3000;
 const CHIP_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -89,7 +90,8 @@ function createRoom() {
     notes: [], // bad-sport warnings and penalties from the latest vote
     timer: null,
     cleanupTimer: null,
-    game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one)
+    game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one) | anthill (the building game)
+    ant: null, // Anthill state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -326,7 +328,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library'];
+const GAMES = ['trivia', 'library', 'anthill'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -468,6 +470,129 @@ function libView(room, token) {
   };
 }
 
+// ---------- Anthill (a building game by Rowan Wojczuk Landfair) ----------
+// 2–4 players take turns placing a block from their hand on a 4×4 board (stacks up to 3 high),
+// then draw from the bag. Groups of 4+ like colors score and leave the board; see anthill.js.
+const ANT_HAND = { 2: 7, 3: 4, 4: 4 };
+const antCurrent = (room) => room.ant.order[room.ant.turn];
+
+function antStart(room) {
+  const order = room.players.map((p) => p.token);
+  const bag = Anthill.newBag();
+  const hand = ANT_HAND[order.length];
+  room.ant = {
+    board: Anthill.emptyBoard(),
+    bag,
+    hands: Object.fromEntries(order.map((t) => [t, bag.splice(0, hand)])),
+    order,
+    turn: Math.floor(Math.random() * order.length), // a random player starts, then play goes in join order
+    scored: Object.fromEntries(order.map((t) => [t, []])),
+    events: [], // what the last move scored
+    lastMove: null,
+    choose: null, // a green that could finish two colors: who picks, and the options
+    winner: null,
+    instant: false,
+  };
+  room.ant.firstName = nameOf(room, antCurrent(room));
+  room.phase = 'turn';
+}
+
+/** The opponent to a player's right: the player before them in turn order (still here). */
+function antRightOf(room, token) {
+  const { order } = room.ant;
+  const at = order.indexOf(token);
+  for (let k = 1; k < order.length; k++) {
+    const t = order[(at - k + order.length) % order.length];
+    if (find(room, t)?.connected) return t;
+  }
+  return token;
+}
+
+function antCredit(room, token, group) {
+  const p = find(room, token);
+  if (p) p.score += group.points;
+  room.ant.scored[token].push({ color: group.color, size: group.size, points: group.points });
+  room.ant.events.push({ name: nameOf(room, token), color: group.color, size: group.size, points: group.points });
+}
+
+/** Score everything the last move set off, including blocks that drop or come uncovered.
+ *  Returns false if it has to stop for a green choice (or the game ended). */
+function antSettle(room) {
+  const ant = room.ant;
+  const scorer = antCurrent(room);
+  for (;;) {
+    if (Anthill.greenWin(ant.board)) {
+      ant.winner = scorer;
+      ant.instant = true;
+      room.phase = 'over';
+      return false;
+    }
+    const groups = Anthill.scoringGroups(ant.board);
+    if (!groups.length) return true;
+    const { free, contested } = Anthill.splitConflicts(groups);
+    if (free.length) {
+      // Score them all, then take them off together: removing one first would drop blocks and
+      // leave the others' positions out of date.
+      for (const g of free) antCredit(room, scorer, g);
+      ant.board = Anthill.removeBlocks(ant.board, free.flatMap((g) => g.cells));
+      continue;
+    }
+    ant.choose = { chooser: antRightOf(room, scorer), options: contested };
+    room.phase = 'choose';
+    return false;
+  }
+}
+
+/** Draw a block, then pass the turn to the next player who still has blocks (or end the game). */
+function antEndTurn(room, { draw = true } = {}) {
+  const ant = room.ant;
+  const me = antCurrent(room);
+  if (draw && ant.bag.length) ant.hands[me].push(ant.bag.shift());
+  if (!Anthill.legalSquares(ant.board).length) return antOver(room);
+  for (let k = 1; k <= ant.order.length; k++) {
+    const i = (ant.turn + k) % ant.order.length;
+    const t = ant.order[i];
+    if (ant.hands[t].length && find(room, t)?.connected) {
+      ant.turn = i;
+      room.phase = 'turn';
+      return;
+    }
+  }
+  antOver(room); // nobody (still here) has a block left
+}
+
+function antOver(room) {
+  const best = Math.max(...room.players.map((p) => p.score));
+  room.ant.winner = room.players.find((p) => p.score === best)?.token ?? null;
+  room.phase = 'over';
+}
+
+function antView(room, token) {
+  const ant = room.ant;
+  if (!ant) return null;
+  const hidden = Anthill.allBlocks(ant.board).filter((b) => !b.visible).map(({ x, y, z }) => [x, y, z]);
+  return {
+    board: ant.board,
+    hidden,
+    legal: room.phase === 'turn' ? Anthill.legalSquares(ant.board) : [],
+    turnName: room.phase === 'turn' || room.phase === 'choose' ? nameOf(room, antCurrent(room)) : null,
+    myTurn: room.phase === 'turn' && antCurrent(room) === token,
+    myHand: token ? ant.hands[token] ?? [] : null,
+    bag: ant.bag.length,
+    scored: Object.fromEntries(Object.entries(ant.scored).map(([t, g]) => [nameOf(room, t), g])),
+    events: ant.events,
+    lastMove: ant.lastMove,
+    firstName: ant.firstName,
+    choose: room.phase === 'choose' ? {
+      chooserName: nameOf(room, ant.choose.chooser),
+      mine: ant.choose.chooser === token,
+      options: ant.choose.options.map(({ color, size, points, cells }) => ({ color, size, points, cells })),
+    } : null,
+    winner: ant.winner ? nameOf(room, ant.winner) : null,
+    instant: ant.instant,
+  };
+}
+
 function resetGame(room) {
   clearTimeout(room.timer);
   room.players = room.players.filter((p) => p.connected);
@@ -479,6 +604,7 @@ function resetGame(room) {
   }
   clearBuzz(room);
   room.lib = null;
+  room.ant = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
@@ -493,6 +619,7 @@ function viewFor(room, token) {
     phase: room.phase,
     theme: room.theme,
     lib: libView(room, token),
+    ant: antView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -506,7 +633,7 @@ function viewFor(room, token) {
     },
     host: room.gm ? { name: nameOf(room, room.gm), connected: !!find(room, room.gm)?.connected } : null,
     // In Trivia the game master hosts and isn't listed; in Library everyone plays, game master included.
-    players: (room.game === 'library' ? room.players : contestants(room)).map((p) => ({
+    players: (room.game === 'trivia' ? contestants(room) : room.players).map((p) => ({
       name: p.name,
       score: p.score,
       chipsLeft: p.chips.size,
@@ -515,6 +642,8 @@ function viewFor(room, token) {
       wrote: room.lib ? libWrote(room, p.token) : false,
       guessed: room.lib ? p.token in room.lib.guesses : false,
       faved: room.lib ? p.token in room.lib.favorites : false,
+      handCount: room.ant ? room.ant.hands[p.token]?.length ?? 0 : null,
+      isTurn: !!room.ant && room.phase === 'turn' && antCurrent(room) === p.token,
       connected: p.connected,
       isGM: room.gm === p.token,
       isMe: !!token && p.token === token,
@@ -667,6 +796,7 @@ io.on('connection', (socket) => {
     if (!cleanAvatar(avatar)) return ack?.({ ok: false, error: 'Draw your profile picture first.' }); // required, Drawful-style
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
+    if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
     }
@@ -679,6 +809,14 @@ io.on('connection', (socket) => {
   socket.on('start', ({ style, scoring, flatValue } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
+    if (room.game === 'anthill') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length < 2 || here.length > 4) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      antStart(room);
+      return broadcast(room);
+    }
     if (room.game === 'library') {
       if (room.players.filter((p) => p.connected).length < 3) return; // a game master and two writers
       room.players = room.players.filter((p) => p.connected);
@@ -832,6 +970,37 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- Anthill -----
+  socket.on('ant-place', ({ slot, x, y } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'anthill' || room.phase !== 'turn' || antCurrent(room) !== player.token) return;
+    const ant = room.ant;
+    const hand = ant.hands[player.token];
+    if (!Number.isInteger(slot) || slot < 0 || slot >= hand.length) return;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !Anthill.canPlace(ant.board, x, y)) return;
+    const [color] = hand.splice(slot, 1);
+    const z = Anthill.height(ant.board, x, y);
+    ant.board[Anthill.idx(x, y)].push(color);
+    ant.lastMove = { x, y, z, color, name: player.name };
+    ant.events = [];
+    if (antSettle(room)) antEndTurn(room);
+    broadcast(room);
+  });
+
+  // A green that could finish two colors: the player to the placer's right picks which group scores.
+  socket.on('ant-choose', ({ option } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'anthill' || room.phase !== 'choose' || room.ant.choose.chooser !== player.token) return;
+    const pick = room.ant.choose.options[option];
+    if (!pick) return;
+    room.ant.choose = null;
+    antCredit(room, antCurrent(room), pick);
+    room.ant.board = Anthill.removeBlocks(room.ant.board, pick.cells);
+    room.phase = 'turn';
+    if (antSettle(room)) antEndTurn(room);
+    broadcast(room);
+  });
+
   // ----- Library -----
   const libCtx = (phase) => {
     const { room, player } = ctx();
@@ -948,6 +1117,11 @@ function afterDeparture(room) {
   checkSpends(room);
   checkPricing(room);
   if (room.game === 'library' && room.lib) { libCheckWriting(room); libCheckGuessing(room); }
+  if (room.game === 'anthill' && room.ant) {
+    // Don't wait on someone who has left: their turn passes, and a pending green choice is made for them.
+    if (room.phase === 'choose' && !find(room, room.ant.choose.chooser)?.connected) room.ant.choose.chooser = antRightOf(room, antCurrent(room));
+    if (room.phase === 'turn' && !find(room, antCurrent(room))?.connected) antEndTurn(room, { draw: false });
+  }
   broadcast(room);
 }
 

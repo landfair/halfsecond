@@ -352,6 +352,50 @@
   body.ewp .players li.up .score, body.ewp .players li.up .delta { color: #2e7d32; }
   body.ewp .players li.down .score, body.ewp .players li.down .delta { color: #c62828; }
   @media (prefers-reduced-motion: reduce) { .players li.scored, .players li.scored .score, .delta { animation-duration: .01s; } }
+  /* ---------- landing page ---------- */
+  body.landing main { max-width: 980px; }
+  .landing-head { text-align: center; padding: 8px 0 4px; }
+  .landing-head h1 { font-size: clamp(54px, 9vw, 84px); }
+  .landing-head .sub { font-size: 19px; margin-top: 14px; }
+  .join-bar { max-width: 520px; width: 100%; margin: 0 auto; }
+  .join-row { display: flex; gap: 10px; }
+  .join-row input { flex: 1; text-transform: uppercase; letter-spacing: .3em; font-weight: 700; }
+  .tiles-title { font-size: 26px; margin-top: 8px; }
+  .tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+  .game-tile { position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 210px; padding: 18px; text-decoration: none; color: var(--ink);
+    background: var(--paper); border: var(--stroke); border-radius: 22px; box-shadow: 0 6px 0 var(--ink); transition: transform .12s, box-shadow .12s; overflow: hidden; }
+  .game-tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 92px; background: var(--tile); border-bottom: var(--stroke); }
+  .game-tile .tile-icon { position: relative; font-size: 58px; line-height: 1; height: 74px; display: flex; align-items: center; filter: drop-shadow(3px 3px 0 var(--ink)); }
+  .game-tile b { font-size: 24px; margin-top: 10px; }
+  .game-tile small { color: var(--ink-soft); font-size: 15px; flex: 1; }
+  .tile-players { align-self: flex-start; font-size: 13px; font-weight: 700; padding: 2px 10px; border: 2px solid var(--ink); border-radius: 99px; background: white; }
+  a.game-tile:hover { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 10px 0 var(--ink); }
+  a.game-tile:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
+  .game-tile.soon { opacity: .6; }
+  @media (max-width: 560px) {
+    .tiles-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .game-tile { min-height: 0; padding: 12px; gap: 4px; border-radius: 18px; }
+    .game-tile::before { height: 66px; }
+    .game-tile .tile-icon { font-size: 40px; height: 54px; }
+    .game-tile b { font-size: 19px; margin-top: 6px; }
+    .game-tile small { font-size: 13px; }
+  }
+  .small-note { font-size: 15px; }
+  .back { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  .setup-head { display: flex; align-items: center; gap: 14px; background: var(--tile); border: var(--stroke); border-radius: var(--radius); box-shadow: var(--pop); padding: 14px 16px; }
+  .setup-head .tile-icon { font-size: 46px; filter: drop-shadow(2px 2px 0 var(--ink)); }
+  .setup-head h2 { text-align: left; font-size: 28px; }
+  .setup-head .sub { text-align: left; color: var(--ink); }
+  body.ewp .game-tile { border: 1.5px solid #ddd; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-radius: 10px; }
+  body.ewp .game-tile::before { background: var(--nyu); border-bottom: 0; height: 84px; }
+  body.ewp .game-tile .tile-icon { filter: none; }
+  body.ewp a.game-tile:hover { transform: none; box-shadow: 0 6px 18px rgba(87, 6, 140, .15); }
+  body.ewp .tile-players { border: 1px solid #ccc; }
+  body.ewp .setup-head { background: var(--nyu-light); border: 1.5px solid #e0d0ee; box-shadow: none; }
+  body.ewp .setup-head .tile-icon { filter: none; }
+  body.ewp .join-row input { letter-spacing: .3em; }
+
   /* ---------- game menu ---------- */
   .games { display: grid; gap: 10px; }
   .game-card { display: grid; grid-template-columns: 44px 1fr; column-gap: 10px; align-items: center; text-align: left; background: white; padding: 12px 14px; }
@@ -397,6 +441,40 @@
   body.ewp .answer.key .num { background: #2e7d32; color: white; border-color: #2e7d32; }
   body.ewp .answer.chosen { background: var(--nyu-light); box-shadow: inset 4px 0 0 var(--nyu); }
   body.ewp .answer .pick { padding: 8px 12px; font-size: 12px; }
+  /* ---------- Anthill ---------- */
+  .ant-stage { justify-content: flex-start; min-height: 0; gap: 12px; }
+  .ant-board-wrap { background: #4a4a50; border: var(--stroke); border-radius: 18px; padding: 8px; box-shadow: var(--pop); }
+  .ant-board-wrap.my-turn { box-shadow: 0 0 0 4px var(--sunny), var(--pop); }
+  .ant-board { display: block; width: 100%; height: auto; }
+  .ant-floor { fill: #f4f1ea; stroke: #b9b4a8; stroke-width: 1; }
+  .ant-cube.hid { opacity: .9; }
+  .ant-wild { fill: rgba(255, 255, 255, .85); font-size: 16px; text-anchor: middle; pointer-events: none; }
+  .ant-spot { fill: rgba(255, 203, 46, .45); stroke: #ffcb2e; stroke-width: 2.5; stroke-dasharray: 5 4; cursor: pointer; animation: ant-glow 1.2s ease-in-out infinite alternate; }
+  .ant-spot:hover { fill: rgba(255, 203, 46, .8); }
+  @keyframes ant-glow { from { fill-opacity: .35; } to { fill-opacity: .9; } }
+  .ant-chip { display: inline-block; width: 22px; height: 22px; border-radius: 5px; background: var(--c); border: 2px solid var(--ink); vertical-align: middle; position: relative; }
+  .ant-chip.green::after { content: "★"; position: absolute; inset: 0; color: white; font-size: 13px; line-height: 18px; text-align: center; }
+  .ant-hand-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ant-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; background: white; font-size: 13px; min-width: 64px; }
+  .ant-pick .ant-chip { width: 34px; height: 34px; border-radius: 7px; }
+  .ant-pick.on { background: var(--sunny); transform: translateY(-3px); }
+  .ant-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: center; margin: 0; font-size: 14px; font-weight: 600; }
+  .ant-legend .ant-chip { width: 18px; height: 18px; margin-right: 3px; }
+  .ant-legend span { font-weight: 500; color: var(--ink-soft); }
+  .ant-scored { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .ant-scored li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ant-groups { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ant-group { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-size: 14px; background: white; border: 2px solid var(--ink); border-radius: 99px; padding: 2px 8px 2px 3px; }
+  .ant-group small { color: #1f9d63; }
+  .ant-choose button { display: flex; align-items: center; gap: 10px; justify-content: center; }
+  body.screen .ant-board-wrap.big { width: fit-content; max-width: 100%; margin: 0 auto; }
+  body.screen .ant-board-wrap.big .ant-board { width: auto; max-width: 100%; height: 56vh; }
+  body.screen .ant-legend { font-size: 18px; }
+  body.ewp .ant-board-wrap { border: 1.5px solid #ddd; border-radius: 10px; box-shadow: none; }
+  body.ewp .ant-board-wrap.my-turn { box-shadow: 0 0 0 3px var(--nyu); }
+  body.ewp .ant-pick { text-transform: none; letter-spacing: 0; color: var(--ink); background: white; border-color: #ddd; }
+  body.ewp .ant-pick.on { background: var(--nyu-light); border-color: var(--nyu); }
+  body.ewp .ant-group { border: 1px solid #ccc; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -499,7 +577,7 @@
   };
   let chosenScoring = 'after';
   let chosenFlatValue = 5;
-  const noChips = () => state.game === 'library' || state.scoring === 'flat' || state.scoring === 'climb';
+  const noChips = () => state.game !== 'trivia' || state.scoring === 'flat' || state.scoring === 'climb';
   /** "Question 3 of 10 · worth 3 points" for the no-chip modes. */
   const questionLine = (n, value) => `Question ${n} of ${state.questionsPerRound} · worth <b>${fmt(value)}</b> ${value === 1 ? 'point' : 'points'}`;
   function scoringPicker() {
@@ -752,7 +830,7 @@
   function enterRoom(event, payload) {
     store.setItem('name', payload.name);
     socket.emit(event, { ...payload, token, avatar: store.getItem('avatar') || undefined }, (res) => {
-      if (res.ok) { store.setItem('code', res.code); store.removeItem('avatar'); homeError = ''; }
+      if (res.ok) { store.setItem('code', res.code); store.removeItem('avatar'); store.removeItem('joinCode'); homeError = ''; }
       else { homeError = res.error; render(); }
     });
   }
@@ -766,6 +844,136 @@
   }
 
   // ---------- screens ----------
+  // ---------- Anthill (a building game by Rowan Wojczuk Landfair) ----------
+  const ANT_COLORS = {
+    wood: { name: 'Wood', fill: '#e6c995', points: 1 },
+    grey: { name: 'Grey', fill: '#9ea3a8', points: 3 },
+    brown: { name: 'Brown', fill: '#8a5530', points: 5 },
+    black: { name: 'Black', fill: '#2c2b30', points: 7 },
+    green: { name: 'Green', fill: '#2f9b5f', points: null },
+  };
+  let antSlot = 0; // the block picked from your hand
+
+  function shade(hex, f) {
+    const n = parseInt(hex.slice(1), 16);
+    const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(Math.min(255, Math.max(0, f > 1 ? v + (255 - v) * (f - 1) : v * f))));
+    return `rgb(${c.join(',')})`;
+  }
+
+  /** The board in 3D (isometric). Glowing squares are where a block can go; tap one to place. */
+  function antBoardSvg({ clickable = false, outline = [] } = {}) {
+    const a = state.ant;
+    const W = 60, H = 30, C = 34; // tile width, tile depth, block height
+    const pt = (x, y, l) => [(x - y) * W / 2, (x + y) * H / 2 - l * C];
+    const poly = (pts) => pts.map((p) => p.join(',')).join(' ');
+    const hidden = new Set(a.hidden.map((c) => c.join(',')));
+    const marked = new Set(outline.map((c) => c.join(',')));
+    const last = a.lastMove ? `${a.lastMove.x},${a.lastMove.y},${a.lastMove.z}` : null;
+    let out = '';
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      out += `<polygon class="ant-floor" points="${poly([pt(x, y, 0), pt(x + 1, y, 0), pt(x + 1, y + 1, 0), pt(x, y + 1, 0)])}"/>`;
+    }
+    const cubes = [];
+    a.board.forEach((stack, i) => stack.forEach((color, z) => cubes.push({ x: i % 4, y: Math.floor(i / 4), z, color })));
+    cubes.sort((p, q) => p.x + p.y - (q.x + q.y) || p.z - q.z);
+    for (const { x, y, z, color } of cubes) {
+      const base = ANT_COLORS[color].fill;
+      const k = `${x},${y},${z}`;
+      const edge = marked.has(k) ? 'var(--sunny)' : k === last ? '#ffffff' : 'rgba(0,0,0,.45)';
+      const sw = marked.has(k) || k === last ? 3 : 1;
+      out += `<g class="ant-cube ${hidden.has(k) ? 'hid' : ''}" stroke="${edge}" stroke-width="${sw}" stroke-linejoin="round">
+        <polygon fill="${shade(base, 0.72)}" points="${poly([pt(x, y + 1, z), pt(x + 1, y + 1, z), pt(x + 1, y + 1, z + 1), pt(x, y + 1, z + 1)])}"/>
+        <polygon fill="${shade(base, 0.86)}" points="${poly([pt(x + 1, y, z), pt(x + 1, y + 1, z), pt(x + 1, y + 1, z + 1), pt(x + 1, y, z + 1)])}"/>
+        <polygon fill="${shade(base, 1.12)}" points="${poly([pt(x, y, z + 1), pt(x + 1, y, z + 1), pt(x + 1, y + 1, z + 1), pt(x, y + 1, z + 1)])}"/>
+        ${color === 'green' ? `<text x="${pt(x + .5, y + .5, z + 1)[0]}" y="${pt(x + .5, y + .5, z + 1)[1] + 5}" class="ant-wild">★</text>` : ''}</g>`;
+    }
+    if (clickable) {
+      for (const [x, y] of a.legal) {
+        const l = a.board[y * 4 + x].length;
+        out += `<polygon class="ant-spot" data-x="${x}" data-y="${y}" points="${poly([pt(x, y, l), pt(x + 1, y, l), pt(x + 1, y + 1, l), pt(x, y + 1, l)])}"/>`;
+      }
+    }
+    return `<svg class="ant-board" viewBox="${-2 * W - 6} ${-3 * C - 8} ${4 * W + 12} ${4 * H + 3 * C + 16}" role="img" aria-label="The Anthill board">${out}</svg>`;
+  }
+
+  const antBlock = (color, extra = '') => `<span class="ant-chip ${color}" style="--c:${ANT_COLORS[color].fill}" ${extra}></span>`;
+
+  function antEventsBanner() {
+    const ev = state.ant.events;
+    if (!ev.length) return '';
+    const total = ev.reduce((t, e) => t + e.points, 0);
+    return `<div class="banner good">${esc(ev[0].name)} scores ${total} ${total === 1 ? 'point' : 'points'}!
+      <small>${ev.map((e) => `${ANT_COLORS[e.color].name} group of ${e.size} (+${e.points})`).join(' · ')}</small></div>`;
+  }
+
+  function antScoredCard() {
+    const rows = Object.entries(state.ant.scored).map(([name, groups]) => `<li><b>${esc(name)}</b>
+      <span class="ant-groups">${groups.length ? groups.map((g) => `<span class="ant-group" title="${ANT_COLORS[g.color].name} ×${g.size}">${antBlock(g.color)}×${g.size}<small>+${g.points}</small></span>`).join('') : '<small>no groups yet</small>'}</span></li>`).join('');
+    return `<div class="card"><label>Scored groups</label><ul class="ant-scored">${rows}</ul></div>`;
+  }
+
+  const antLegend = () => `<p class="ant-legend">${Object.entries(ANT_COLORS).map(([c, v]) => `${antBlock(c)} ${v.points === null ? 'wild' : v.points}`).join('')}
+    <span>· +1 per block past 4 · ★★★ green = instant win</span></p>`;
+
+  function antLobbyControls(count) {
+    if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    return `<div class="card"><label>🐜 Anthill · a building game by Rowan Wojczuk Landfair</label>
+        <p class="sub" style="text-align:left">Take turns placing a block from your hand on the 4×4 board: on top of a stack (up to 3 high) or next to one, never diagonally.
+        Then draw a new block. Make groups of <b>4 or more</b> connected blocks of one color (up and down counts) to score them:
+        wood 1, grey 3, brown 5, black 7, +1 for each block past four. Green is wild, and <b>three connected greens win instantly</b>.</p></div>
+      <button id="start" ${count < 2 || count > 4 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 2 ? 'You need at least 2 players.' : count > 4 ? 'Anthill is for 2–4 players.' : `${count} players, ${count === 2 ? '7' : '4'} blocks each. A random player goes first.`}</p>`;
+  }
+
+  function renderAnthill() {
+    const a = state.ant;
+    const hand = a.myHand ?? [];
+    if (antSlot >= hand.length) antSlot = 0;
+    let status;
+    if (state.phase === 'choose') {
+      status = a.choose.mine
+        ? `<div class="card ant-choose"><label>You decide</label><p>${esc(a.turnName)}'s green block could finish two groups. Which one scores?</p>
+            ${a.choose.options.map((o, i) => `<button class="secondary" data-option="${i}">${antBlock(o.color)} ${ANT_COLORS[o.color].name} group of ${o.size} · ${o.points} points</button>`).join('')}</div>`
+        : `<p class="big">${esc(a.choose.chooserName)} is deciding…</p><p class="sub">A green block could finish two groups. ${esc(a.choose.chooserName)} picks which one scores.</p>`;
+    } else if (a.myTurn) {
+      status = `<p class="big">Your turn!</p><p class="sub">${hand.length ? 'Pick a block, then tap a glowing square to place it.' : 'You have no blocks.'}</p>`;
+    } else {
+      status = `<p class="big">${esc(a.turnName)}'s turn</p><p class="sub">${a.lastMove ? `Last move: ${esc(a.lastMove.name)} placed ${ANT_COLORS[a.lastMove.color].name.toLowerCase()}.` : `${esc(a.firstName)} goes first.`}</p>`;
+    }
+    const outline = state.phase === 'choose' ? a.choose.options.flatMap((o) => o.cells) : [];
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🐜 Anthill · ${plural(a.bag, 'block')} in the bag</span></span></div>
+      <section class="stage ant-stage">
+        ${antEventsBanner()}${status}
+        <div class="ant-board-wrap ${a.myTurn ? 'my-turn' : ''}">${antBoardSvg({ clickable: a.myTurn && hand.length > 0, outline })}</div>
+        <div class="card ant-hand"><label>Your blocks</label>
+          <div class="ant-hand-row">${hand.length ? hand.map((c, i) => `<button class="ant-pick ${i === antSlot ? 'on' : ''}" data-slot="${i}" aria-label="${ANT_COLORS[c].name}">${antBlock(c)}<small>${ANT_COLORS[c].name}</small></button>`).join('') : '<small>None left</small>'}</div>
+        </div>
+        ${antLegend()}
+      </section>
+      ${playerList({ showProgress: true })}
+      ${antScoredCard()}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    app.querySelectorAll('[data-slot]').forEach((b) => (b.onclick = () => { antSlot = Number(b.dataset.slot); render(); }));
+    app.querySelectorAll('.ant-spot').forEach((p) => p.addEventListener('click', () => {
+      socket.emit('ant-place', { slot: antSlot, x: Number(p.dataset.x), y: Number(p.dataset.y) });
+      antSlot = 0;
+    }));
+    app.querySelectorAll('[data-option]').forEach((b) => (b.onclick = () => socket.emit('ant-choose', { option: Number(b.dataset.option) })));
+  }
+
+  /** Anthill on the big screen: the board, whose turn it is, and what just scored. */
+  function screenAnthill() {
+    const a = state.ant;
+    const status = state.phase === 'choose'
+      ? `<b>${esc(a.choose.chooserName)}</b> is choosing which group ${esc(a.turnName)}'s green block finishes…`
+      : `<b>${esc(a.turnName)}</b>'s turn · ${plural(a.bag, 'block')} in the bag`;
+    const outline = state.phase === 'choose' ? a.choose.options.flatMap((o) => o.cells) : [];
+    return `${antEventsBanner()}<p class="screen-say">${status}</p>
+      <div class="ant-board-wrap big">${antBoardSvg({ outline })}</div>${antLegend()}${antScoredCard()}`;
+  }
+
   // ---------- Library / Dictionary ----------
   function libLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for the first game master 👑 to start…</p>`;
@@ -963,6 +1171,7 @@
   function screenStage() {
     const s = state;
     if (s.game === 'library' && !['lobby', 'over'].includes(s.phase)) return screenLibrary();
+    if (s.game === 'anthill' && !['lobby', 'over'].includes(s.phase)) return screenAnthill();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
     const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
@@ -980,7 +1189,7 @@
             </div>
           </div>
           <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is the game master and starts the game when everyone's in.` : 'The first player to join becomes the game master 👑.'}</p>
-          <div class="tiles">${s.host && s.game !== 'library' ? `<div class="tile gm">${avatar(s.host.name, true)}<span>👑 ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
+          <div class="tiles">${s.host && s.game === 'trivia' ? `<div class="tile gm">${avatar(s.host.name, true)}<span>👑 ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
       }
       case 'pricing': {
         const left = s.players.filter((p) => p.connected && !p.spent && p.chipsLeft).length;
@@ -1019,6 +1228,8 @@
           <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
+        if (s.ant?.instant) return `<p class="screen-big">🐜 ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
+          <div class="ant-board-wrap big">${antBoardSvg()}</div><div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
         const order = [1, 0, 2].filter((i) => top[i]);
         return `<p class="screen-big">🏆 ${esc(top[0]?.name ?? '')} wins!</p>
           <div class="podium-row">${order.map((i) => `<div class="step step-${i + 1}">${avatar(top[i].name, true)}
@@ -1035,12 +1246,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'library' ? { icon: '📚', name: 'Library' } : STYLES[state.style];
+    const st = state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>Leaderboard</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -1166,18 +1377,62 @@
     if (displayCode && state && !state.me) { renderDisplay(); return animateScores(); }
     document.body.classList.remove('screen');
     if (!state) return renderHome();
+    document.body.classList.remove('landing');
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || (state.game === 'library' ? renderLibrary : renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill }[state.game] ?? renderGame))();
     animateScores();
   }
 
   // ---------- the games ----------
   const GAMES = {
-    trivia: { name: 'Trivia', icon: '🔔', how: 'Buzz in by being first, holding for half a second, or drawing a circle.' },
-    library: { name: 'Library', icon: '📚', how: 'Library / Dictionary: write fake answers to a prompt, then find the real one.' },
-    aaron: { name: "Aaron's prompt game", icon: '💬', soon: true },
+    trivia: { name: 'Trivia', icon: '🔔', players: '3+ players', color: 'var(--tomato)',
+      how: 'Buzz in by being first, holding for half a second, or drawing a circle.' },
+    library: { name: 'Library', icon: '📚', players: '3+ players', color: 'var(--sky)',
+      how: 'Library / Dictionary: write fake answers to a prompt, then find the real one.' },
+    anthill: { name: 'Anthill', icon: '🐜', players: '2–4 players', color: 'var(--mint)',
+      how: 'A building game by Rowan Wojczuk Landfair. Stack blocks; groups of four score.' },
+    aaron: { name: "Aaron's prompt game", icon: '💬', players: '', color: 'var(--grape)', soon: true },
   };
-  let chosenGame = GAMES[store.getItem('game')] && !GAMES[store.getItem('game')].soon ? store.getItem('game') : 'trivia';
+
+  // The home screen is a landing page of game tiles (#), a game's setup page (#trivia, #library…),
+  // or the join page (#join, or a ?code= link). The address keeps the browser's back button working.
+  const params0 = new URLSearchParams(location.search);
+  function homeView() {
+    const hash = location.hash.slice(1);
+    if (GAMES[hash] && !GAMES[hash].soon) return hash;
+    if (hash === 'join' || params0.get('code')) return 'join';
+    return 'landing';
+  }
+  let chosenGame = 'trivia';
+  window.addEventListener('hashchange', () => { if (!state) { homeError = ''; render(); window.scrollTo(0, 0); } });
+
+  function renderLanding() {
+    document.body.classList.add('landing');
+    app.innerHTML = `
+      <header class="landing-head">
+        <h1>Half<span>Second</span></h1>
+        <p class="sub">${currentTheme() === 'ewp' ? 'Games for the classroom. Students play on their phones.' : 'Party games for phones, with an optional big screen everyone can watch.'}</p>
+      </header>
+      <form class="card join-bar" id="quick-join">
+        <label for="quick-code">Have a game code?</label>
+        <div class="join-row">
+          <input id="quick-code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD">
+          <button type="submit">Join</button>
+        </div>
+      </form>
+      <h2 class="tiles-title">Start a game</h2>
+      <div class="tiles-grid">${Object.entries(GAMES).map(([key, g]) => g.soon
+        ? `<div class="game-tile soon" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b><small>Coming soon</small></div>`
+        : `<a class="game-tile" href="#${key}" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b>
+             <small>${g.how}</small><span class="tile-players">${g.players}</span></a>`).join('')}</div>
+      <p class="sub small-note">Hosting a room? Pick a game, then choose <b>📺 Host on a big screen</b> on a laptop or TV.</p>`;
+    document.getElementById('quick-join').onsubmit = (e) => {
+      e.preventDefault();
+      const code = document.getElementById('quick-code').value.trim().toUpperCase();
+      if (code) store.setItem('joinCode', code);
+      location.hash = 'join';
+    };
+  }
 
   // Show a problem without redrawing the form, so nothing typed or drawn is lost.
   function showHomeError(text) {
@@ -1187,60 +1442,60 @@
   }
 
   function renderHome() {
+    const view = homeView();
+    if (view === 'landing') return renderLanding();
+    document.body.classList.remove('landing');
+    const joining = view === 'join';
+    if (!joining) chosenGame = view;
+    const g = GAMES[chosenGame];
     const name = store.getItem('name') || '';
-    const params = new URLSearchParams(location.search);
-    const code = (params.get('code') || '').toUpperCase();
+    const code = (params0.get('code') || store.getItem('joinCode') || '').toUpperCase();
     app.innerHTML = `
-      <h1>Half<span>Second</span></h1>
-      <p class="sub">${currentTheme() === 'ewp' ? 'Classroom games: buzz in, or write answers and find the real one.' : 'Party games for phones. Pick one to start, or join with a code.'}</p>
-      <div class="games">${Object.entries(GAMES).map(([key, g]) => `
-        <button type="button" class="game-card ${chosenGame === key ? 'on' : ''}" data-game="${key}" ${g.soon ? 'disabled' : ''}>
-          <span class="game-icon">${g.icon}</span><b>${g.name}</b><small>${g.soon ? 'Coming soon' : g.how}</small></button>`).join('')}</div>
+      <a class="back" href="#">← All games</a>
+      <header class="setup-head" style="--tile:${joining ? 'var(--sunny)' : g.color}">
+        <span class="tile-icon">${joining ? '🎟️' : g.icon}</span>
+        <div><h2>${joining ? 'Join a game' : g.name}</h2><p class="sub">${joining ? 'Enter the code from the host’s screen.' : g.how}</p></div>
+      </header>
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
         <label>Draw yourself (required)</label>
         <canvas id="pad" class="pad" width="240" height="240" aria-label="Drawing pad for your profile picture"></canvas>
         <div class="inks">${inks.map((c, i) => `<button type="button" class="ink ${i === inkIndex ? 'on' : ''}" data-ink="${i}" style="background:${c}" aria-label="Ink ${i + 1}"></button>`).join('')}</div>
-        <label for="code-input">Game code</label>
+        ${joining ? `<label for="code-input">Game code</label>
         <input id="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value="${esc(code)}" placeholder="ABCD">
-        <button type="submit">Join game</button>
-        <div class="divider">or</div>
-        <button type="button" class="secondary" id="create-btn">Start a new ${GAMES[chosenGame].name} game</button>
+        <button type="submit">Join game</button>`
+        : `<button type="button" id="create-btn">Start a new ${g.name} game</button>
+        <p class="sub">Friends join with the code you'll get.</p>`}
       </form>
       <p class="error">${esc(homeError)}</p>
-      <div class="card screen-offer">
-        <button type="button" class="secondary" id="screen-btn">📺 Host ${GAMES[chosenGame].name} on a big screen</button>
-        <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and who got in. Players join on their phones, and the first one in is the game master.</p>
-      </div>`;
-    document.getElementById('screen-btn').onclick = () => {
+      ${joining ? '' : `<div class="card screen-offer">
+        <button type="button" class="secondary" id="screen-btn">📺 Host ${g.name} on a big screen</button>
+        <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and what's happening. Players join on their phones, and the first one in is the game master.</p>
+      </div>`}`;
+    document.getElementById('screen-btn')?.addEventListener('click', () => {
       socket.emit('host-screen', { game: chosenGame }, (res) => {
         if (!res.ok) return showHomeError(res.error);
         store.setItem('display', res.code);
         displayCode = res.code;
       });
-    };
+    });
     const nameEl = document.getElementById('name-input');
     const codeEl = document.getElementById('code-input');
-    if (!name) nameEl.focus();
+    if (!name && joining && code) nameEl.focus();
     setUpPad();
     document.getElementById('join-form').onsubmit = (e) => {
       e.preventDefault();
-      if (!codeEl.value.trim()) return showHomeError('Enter a game code, or start a new game.');
+      if (!joining) return document.getElementById('create-btn').click();
+      if (!codeEl.value.trim()) return showHomeError('Enter the game code.');
       if (!store.getItem('avatar')) return showHomeError('Draw your profile picture first.');
       enterRoom('join', { name: nameEl.value, code: codeEl.value });
     };
-    document.getElementById('create-btn').onclick = () => {
+    document.getElementById('create-btn')?.addEventListener('click', () => {
       if (!nameEl.value.trim()) return showHomeError('Enter your name first.');
       if (!store.getItem('avatar')) return showHomeError('Draw your profile picture first.');
       enterRoom('create', { name: nameEl.value, game: chosenGame });
-    };
-    app.querySelectorAll('[data-game]').forEach((b) => (b.onclick = () => {
-      chosenGame = b.dataset.game;
-      store.setItem('game', chosenGame);
-      store.setItem('name', nameEl.value); // keep what was typed through the redraw
-      render();
-    }));
+    });
   }
 
   function playerList({ showProgress = false, handoff = false } = {}) {
@@ -1251,6 +1506,7 @@
         const done = state.phase === 'voting' ? p.voted : ['spending', 'pricing'].includes(state.phase) ? p.spent : null;
         if (done !== null) tag = `<span class="tag ${done ? 'done' : ''}">${done ? 'done' : 'thinking…'}</span>`;
         if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
+        if (state.game === 'anthill') tag = p.isTurn ? '<span class="tag done">turn</span>' : '';
         if (state.game === 'library') {
           const libDone = state.phase === 'writing' ? p.wrote : state.phase === 'guessing' ? p.guessed : null;
           tag = p.isGM && ['prompt', 'writing', 'guessing'].includes(state.phase) ? '<span class="tag">👑 asking</span>'
@@ -1261,9 +1517,9 @@
       if (!p.connected) tag = '<span class="tag">away</span>';
       if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make 👑</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (state.game !== 'anthill' || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -1283,11 +1539,11 @@
       <p class="room-code">${state.code}</p>
       <p class="sub">Friends join at <b>${esc(location.host)}</b> with this code.</p>
       <div class="card">
-        ${state.game === 'library' ? '' : hostLine()}
+        ${state.game !== 'trivia' ? '' : hostLine()}
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.game === 'library' ? libLobbyControls(count) : state.me.isGM
+      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
@@ -1510,13 +1766,16 @@
 
   function renderOver() {
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
-    const top = ranked[0];
-    const tied = ranked.filter((p) => p.score === top.score);
+    const instant = state.ant?.instant;
+    const top = instant ? state.players.find((p) => p.name === state.ant.winner) : ranked[0];
+    const tied = instant ? [top] : ranked.filter((p) => p.score === top.score);
     app.innerHTML = `
       ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
-      <p class="sub">${state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
+      <p class="sub">${state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! 🐜` : 'Every block has been played, so the game is over.')
+        : state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
+      ${state.game === 'anthill' ? antScoredCard() : ''}
       <div class="card">${playerList()}</div>
       ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
       <button class="link" id="leave">Leave game</button>`;
