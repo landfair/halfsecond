@@ -449,9 +449,11 @@
   .ant-floor { fill: #f4f1ea; stroke: #b9b4a8; stroke-width: 1; }
   .ant-cube.hid { opacity: .9; }
   .ant-wild { fill: rgba(255, 255, 255, .85); font-size: 16px; text-anchor: middle; pointer-events: none; }
-  .ant-spot { fill: rgba(255, 203, 46, .45); stroke: #ffcb2e; stroke-width: 2.5; stroke-dasharray: 5 4; cursor: pointer; animation: ant-glow 1.2s ease-in-out infinite alternate; }
-  .ant-spot:hover { fill: rgba(255, 203, 46, .8); }
-  @keyframes ant-glow { from { fill-opacity: .35; } to { fill-opacity: .9; } }
+  .ant-spot { fill: transparent; cursor: pointer; }
+  .ant-ghost { display: none; pointer-events: none; opacity: .62; }
+  .ant-ghost.on { display: inline; }
+  .ant-ghost polygon { stroke: #fff; stroke-width: 2; stroke-dasharray: 4 3; stroke-linejoin: round; }
+  .ant-hint { font-size: 14px; margin-top: -4px; }
   .ant-rotate { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--ink-soft); }
   .ant-rotate button { min-width: 96px; }
   .ant-mark { font-size: 16px; text-anchor: middle; pointer-events: none; opacity: .75; }
@@ -985,7 +987,9 @@
   }
 
   /** The board in 3D (isometric). Glowing squares are where a block can go; tap one to place. */
-  function antBoardSvg({ clickable = false, outline = [] } = {}) {
+  let antPreview = null; // "x,y" of the square showing a see-through preview (touch: tap again to place)
+  let antHover = null; // "x,y" under the mouse, kept across redraws
+  function antBoardSvg({ clickable = false, outline = [], ghost = null } = {}) {
     const a = state.ant;
     const W = 60, H = 30, C = 34; // tile width, tile depth, block height
     const pt = (x, y, l) => [(x - y) * W / 2, (x + y) * H / 2 - l * C];
@@ -1019,9 +1023,21 @@
         ${color === 'green' ? `<text x="${pt(x + .5, y + .5, z + 1)[0]}" y="${pt(x + .5, y + .5, z + 1)[1] + 5}" class="ant-wild">★</text>` : ''}</g>`;
     }
     if (clickable) {
-      for (const [bx, by] of a.legal) {
-        const l = a.board[by * 4 + bx].length;
+      // The places a block can go are invisible. Pointing at one (or a first tap on a touchscreen)
+      // shows a see-through preview of your block right where it would land.
+      const spots = a.legal.map(([bx, by]) => {
         const [x, y] = antView(bx, by);
+        return { bx, by, x, y, l: a.board[by * 4 + bx].length };
+      }).sort((p, q) => p.x + p.y - (q.x + q.y) || p.l - q.l); // nearer squares on top
+      const base = ANT_COLORS[ghost ?? 'wood'].fill;
+      for (const { bx, by, x, y, l } of spots) {
+        const on = antPreview === `${bx},${by}` || antHover === `${bx},${by}`;
+        out += `<g class="ant-ghost ${on ? 'on' : ''}" data-ghost="${bx},${by}">
+          <polygon fill="${shade(base, 0.72)}" points="${poly([pt(x, y + 1, l), pt(x + 1, y + 1, l), pt(x + 1, y + 1, l + 1), pt(x, y + 1, l + 1)])}"/>
+          <polygon fill="${shade(base, 0.86)}" points="${poly([pt(x + 1, y, l), pt(x + 1, y + 1, l), pt(x + 1, y + 1, l + 1), pt(x + 1, y, l + 1)])}"/>
+          <polygon fill="${shade(base, 1.12)}" points="${poly([pt(x, y, l + 1), pt(x + 1, y, l + 1), pt(x + 1, y + 1, l + 1), pt(x, y + 1, l + 1)])}"/></g>`;
+      }
+      for (const { bx, by, x, y, l } of spots) {
         out += `<polygon class="ant-spot" data-x="${bx}" data-y="${by}" points="${poly([pt(x, y, l), pt(x + 1, y, l), pt(x + 1, y + 1, l), pt(x, y + 1, l)])}"/>`;
       }
     }
@@ -1059,6 +1075,7 @@
 
   function renderAnthill() {
     const a = state.ant;
+    if (!a.myTurn || (antPreview && !a.legal.some(([x, y]) => `${x},${y}` === antPreview))) antPreview = null;
     const hand = a.myHand ?? [];
     if (antSlot >= hand.length) antSlot = 0;
     let status;
@@ -1068,7 +1085,7 @@
             ${a.choose.options.map((o, i) => `<button class="secondary" data-option="${i}">${antBlock(o.color)} ${ANT_COLORS[o.color].name} group of ${o.size} · ${o.points} points</button>`).join('')}</div>`
         : `<p class="big">${esc(a.choose.chooserName)} is deciding…</p><p class="sub">A green block could finish two groups. ${esc(a.choose.chooserName)} picks which one scores.</p>`;
     } else if (a.myTurn) {
-      status = `<p class="big">Your turn!</p><p class="sub">${hand.length ? 'Pick a block, then tap a glowing square to place it.' : 'You have no blocks.'}</p>`;
+      status = `<p class="big">Your turn!</p><p class="sub">${hand.length ? 'Pick a block, then choose where it goes on the board.' : 'You have no blocks.'}</p>`;
     } else {
       status = `<p class="big">${esc(a.turnName)}'s turn</p><p class="sub">${a.lastMove ? `Last move: ${esc(a.lastMove.name)} placed ${ANT_COLORS[a.lastMove.color].name.toLowerCase()}.` : `${esc(a.firstName)} goes first.`}</p>`;
     }
@@ -1077,7 +1094,8 @@
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🐜 Anthill · ${plural(a.bag, 'block')} in the bag</span></span></div>
       <section class="stage ant-stage">
         ${antEventsBanner()}${status}
-        <div class="ant-board-wrap ${a.myTurn ? 'my-turn' : ''}">${antBoardSvg({ clickable: a.myTurn && hand.length > 0, outline })}</div>
+        <div class="ant-board-wrap ${a.myTurn ? 'my-turn' : ''}">${antBoardSvg({ clickable: a.myTurn && hand.length > 0, outline, ghost: hand[antSlot] })}</div>
+        ${a.myTurn && hand.length ? `<p class="sub ant-hint">${antPreview ? 'Tap the same spot again to place it there.' : 'Point at a spot on the board to preview your block. Click (or tap twice) to place it.'}</p>` : ''}
         ${antRotateButtons()}
         <div class="card ant-hand"><label>Your blocks</label>
           <div class="ant-hand-row">${hand.length ? hand.map((c, i) => `<button class="ant-pick ${i === antSlot ? 'on' : ''}" data-slot="${i}" aria-label="${ANT_COLORS[c].name}">${antBlock(c)}<small>${ANT_COLORS[c].name}</small></button>`).join('') : '<small>None left</small>'}</div>
@@ -1088,12 +1106,29 @@
       ${antScoredCard()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('leave').onclick = leave;
-    app.querySelectorAll('[data-slot]').forEach((b) => (b.onclick = () => { antSlot = Number(b.dataset.slot); render(); }));
+    app.querySelectorAll('[data-slot]').forEach((b) => (b.onclick = () => { antSlot = Number(b.dataset.slot); render(); })); // the preview takes the new color
     wireAntRotate();
-    app.querySelectorAll('.ant-spot').forEach((p) => p.addEventListener('click', () => {
-      socket.emit('ant-place', { slot: antSlot, x: Number(p.dataset.x), y: Number(p.dataset.y) });
-      antSlot = 0;
-    }));
+    const ghostFor = (spot) => app.querySelector(`[data-ghost="${spot.dataset.x},${spot.dataset.y}"]`);
+    app.querySelectorAll('.ant-spot').forEach((p) => {
+      p.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        antHover = `${p.dataset.x},${p.dataset.y}`;
+        ghostFor(p)?.classList.add('on');
+      });
+      p.addEventListener('pointerleave', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        if (antHover === `${p.dataset.x},${p.dataset.y}`) antHover = null;
+        if (antPreview !== `${p.dataset.x},${p.dataset.y}`) ghostFor(p)?.classList.remove('on');
+      });
+      p.addEventListener('pointerup', (e) => {
+        const at = `${p.dataset.x},${p.dataset.y}`;
+        if (e.pointerType !== 'mouse' && antPreview !== at) { antPreview = at; render(); return; } // touch: first tap previews
+        antPreview = null;
+        antHover = null;
+        socket.emit('ant-place', { slot: antSlot, x: Number(p.dataset.x), y: Number(p.dataset.y) });
+        antSlot = 0;
+      });
+    });
     app.querySelectorAll('[data-option]').forEach((b) => (b.onclick = () => socket.emit('ant-choose', { option: Number(b.dataset.option) })));
   }
 

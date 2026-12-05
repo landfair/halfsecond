@@ -28,7 +28,7 @@ The game lasts between 5 and 11 rounds. The number is picked at random when the 
 A building game by Rowan Wojczuk Landfair, played live on 2–4 phones (and optionally a big screen).
 
 - **Setup:** the bag holds 60 blocks: 16 wood, 14 grey, 12 brown, 10 black and 8 green (wild). With 2 players everyone draws 7; with 3–4, 4 each. Each player sees only their own blocks. A random player goes first, then turns go in join order.
-- **Your turn:** pick a block from your hand and tap a glowing square on the 3D board. A block goes on top of a stack (at most 3 high) or on an empty square next to one, never diagonally. The first block can go anywhere. Then you draw from the bag.
+- **Your turn:** pick a block from your hand, then point at the 3D board: a see-through preview shows exactly where it would land. Click to place it (on a touchscreen, tap once to preview and again to place). A block goes on top of a stack (at most 3 high) or on an empty square next to one, never diagonally. The first block can go anywhere. Then you draw from the bag.
 - **Scoring:** 4 or more connected blocks of one color (side to side or up and down, never diagonally) score and leave the board: wood 1, grey 3, brown 5, black 7, plus 1 for each block past four. Only unobscured blocks count (a block is hidden when it's covered on top and on all four sides). Blocks above a scored group drop down, and any group that forms as a result, by dropping or by uncovering a hidden block, also goes to the same player.
 - **Green** is wild. Three connected greens win the game instantly. If one green could finish groups of two colors, the player to the placer's right (the previous player) chooses which one scores.
 - **End:** when every block is played or no one can move. The highest score wins.
