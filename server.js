@@ -679,7 +679,7 @@ function fourStart(room) {
     order: room.players.map((p) => p.token),
     turn: room.players[Math.floor(Math.random() * n)].token,
     lastMove: null,
-    winLine: null,
+    steps: [], // the clears from the last move, for the animation
     winner: null,
     draw: false,
     moveId: 0,
@@ -687,37 +687,47 @@ function fourStart(room) {
   room.phase = 'turn';
 }
 
-/** The run of same-colored discs through (c, r), if it's 4 or longer. */
-function fourLineAt(cols, c, r) {
-  const color = cols[c][r];
-  for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-    const line = [[c, r]];
-    for (const sign of [1, -1]) {
-      for (let i = 1; ; i++) {
-        const cc = c + dc * i * sign, rr = r + dr * i * sign;
-        if (cols[cc]?.[rr] !== color) break;
-        line.push([cc, rr]);
-      }
+/** Every line of 4+ of one color (across, up and down, or diagonal), each a list of [col, row]. */
+function fourLines(cols) {
+  const lines = [];
+  cols.forEach((col, c) => col.forEach((color, r) => {
+    for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      if (cols[c - dc]?.[r - dr] === color) continue; // only count each line from its start
+      let n = 1;
+      while (cols[c + dc * n]?.[r + dr * n] === color) n++;
+      if (n >= 4) lines.push(Array.from({ length: n }, (_, i) => [c + dc * i, r + dr * i]));
     }
-    if (line.length >= 4) return line;
-  }
-  return null;
+  }));
+  return lines;
 }
 
+/** Drop a disc, then clear lines like Tetris: they vanish, the discs above fall, and any new lines
+ *  that form clear too. Each line scores its length (4 for four, 5 for five…) for whoever dropped
+ *  the disc; lines that cross each score in full. */
 function fourDrop(room, player, col, color) {
   const four = room.four;
   four.cols[col].push(color);
   const row = four.cols[col].length - 1;
-  four.lastMove = { col, row, color, name: player.name };
+  const steps = [];
+  for (;;) {
+    const lines = fourLines(four.cols);
+    if (!lines.length) break;
+    const cleared = [...new Set(lines.flat().map((p) => p.join(',')))].map((k) => k.split(',').map(Number));
+    steps.push({ board: four.cols.map((c) => [...c]), cleared, points: lines.reduce((t, l) => t + l.length, 0) });
+    const gone = new Set(cleared.map((p) => p.join(',')));
+    four.cols = four.cols.map((c, ci) => c.filter((_, ri) => !gone.has(`${ci},${ri}`)));
+  }
+  const points = steps.reduce((t, st) => t + st.points, 0);
+  player.score += points;
+  four.lastMove = { col, row, color, name: player.name, points, chain: steps.length };
+  four.steps = steps;
   four.moveId += 1;
-  const line = fourLineAt(four.cols, col, row);
-  if (line) {
-    four.winLine = line;
-    four.winner = player.token;
-    player.score += 1;
-    room.phase = 'over';
-  } else if (four.cols.every((c) => c.length >= four.rows)) {
-    four.draw = true;
+  if (four.cols.every((c) => c.length >= four.rows)) {
+    // The board is full: the game is over, and the highest score wins.
+    const top = Math.max(...room.players.map((p) => p.score));
+    const leaders = room.players.filter((p) => p.score === top);
+    four.winner = leaders.length === 1 ? leaders[0].token : null;
+    four.draw = leaders.length !== 1;
     room.phase = 'over';
   } else {
     fourNextTurn(room);
@@ -744,7 +754,7 @@ function fourView(room, token) {
     turnName: room.phase === 'turn' ? nameOf(room, four.turn) : null,
     myTurn: room.phase === 'turn' && four.turn === token,
     lastMove: four.lastMove,
-    winLine: four.winLine,
+    steps: four.steps ?? [],
     winner: four.winner ? nameOf(room, four.winner) : null,
     draw: four.draw,
     moveId: four.moveId,

@@ -10,7 +10,7 @@ The landing page shows a tile for each game and a box for joining with a code. T
 - **📚 Library / Dictionary:** see below.
 - **🐜 Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
 - **⛓️ Prisoner's Dilemma:** 2 players. See below.
-- **🎯 Either Four:** 2–10 players. See below.
+- **🎯 Either Four:** 2–10 players. Connect Four meets Tetris. See below.
 - **💬 Aaron's prompt game:** coming soon.
 
 ## Prisoner's Dilemma
@@ -52,7 +52,9 @@ Scoring: **+2** for finding the real answer, **+1** to a fake's author for each 
 
 ## Either Four
 
-Connect Four, except nobody owns a color. There are as many colors as players (red, yellow, blue, green, purple, orange, pink, teal, brown, white), and on your turn you pick **any** color and a column. Whoever drops the disc that completes **four in a row of one color** (across, up and down, or diagonally) wins, no matter who placed the other three. If the board fills up first, it's a draw.
+Connect Four crossed with Tetris, and nobody owns a color. There are as many colors as players (red, yellow, blue, green, purple, orange, pink, teal, brown, white), and on your turn you pick **any** color and a column.
+
+When **four or more of one color** line up (across, up and down, or diagonally), the line flashes three times and clears, and the discs above it fall. Whoever dropped the disc scores **the line's length**: 4 points for four in a row, 5 for five, and so on, no matter who placed the rest. If the falling discs form new lines, those clear too and also score for that player. Lines that cross clear together, and each scores in full. When the board fills up, the game is over and the highest score wins (a tie at the top is a draw).
 
 The board grows with the group: 7×6 for two players, then two more columns and one more row for each extra player (9×7 for three, up to 23×14 for ten). On a computer, point at a column to preview your disc and click to drop it; on a phone, tap a column to preview and tap it again to drop.
 

@@ -654,7 +654,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     for (const p of ps) await p.until((s) => s.four.moveId === id + 1);
     return mover;
   };
-  // Two players, two colors, 7×6. Everyone drops red along the bottom: whoever drops the fourth wins.
+  // Two players, two colors, 7×6. Moves by mixed players; whoever drops the disc that completes a line scores it.
   let { ps: F2 } = await fourGame(['Fay', 'Fox']);
   st = F2[0].state;
   assert.deepEqual([st.four.cols.length, st.four.rows, st.four.colors], [7, 6, ['red', 'yellow']]);
@@ -664,25 +664,70 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   F2.find((p) => p.state.four.myTurn).s.emit('four-drop', { col: 0, color: 'blue' }); // not a color in this game: ignored
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(F2[0].state.four.moveId, 0);
-  const movers = [];
+  let movers = [];
   for (let c = 0; c < 4; c++) movers.push(await drop(F2, c, 'red'));
   assert.notEqual(movers[0].name, movers[1].name, 'turns alternate');
   st = F2[0].state;
-  assert.equal(st.phase, 'over');
-  assert.equal(st.four.winner, movers[3].name, 'the fourth red wins for whoever dropped it');
-  assert.deepEqual(st.four.winLine.map(([c, r]) => `${c},${r}`).sort(), ['0,0', '1,0', '2,0', '3,0']);
-  assert.equal(score(st, movers[3].name), 1);
+  assert.equal(st.phase, 'turn', 'a line scores; the game goes on');
+  assert.deepEqual(st.four.cols.map((c) => c.length), [0, 0, 0, 0, 0, 0, 0], 'the line cleared');
+  assert.equal(st.four.lastMove.points, 4);
+  assert.equal(score(st, movers[3].name), 4, 'four in a row scores 4');
+  assert.equal(score(st, movers[0] === movers[3] ? movers[1].name : movers[0].name), 0);
+
+  // A chain: four reds clear, the yellow above falls into a row of yellows, and that clears too.
+  // Both clears go to whoever dropped the last red.
+  const before4 = Object.fromEntries(st.players.map((p) => [p.name, p.score]));
+  movers = [];
+  for (const [c, color] of [[0, 'yellow'], [1, 'yellow'], [2, 'yellow'], [3, 'red'], [3, 'yellow'], [4, 'red'], [5, 'red'], [6, 'red']]) movers.push(await drop(F2, c, color));
+  st = F2[0].state;
+  assert.equal(st.four.steps.length, 2, 'two clears');
+  assert.deepEqual(st.four.steps[0].cleared.map((p) => p.join(',')).sort(), ['3,0', '4,0', '5,0', '6,0']);
+  assert.deepEqual(st.four.steps[1].cleared.map((p) => p.join(',')).sort(), ['0,0', '1,0', '2,0', '3,0']);
+  assert.deepEqual([st.four.lastMove.points, st.four.lastMove.chain], [8, 2]);
+  assert.equal(score(st, movers[7].name), before4[movers[7].name] + 8, 'the chain scores for the last player');
+  assert.deepEqual(st.four.cols.map((c) => c.length), [0, 0, 0, 0, 0, 0, 0]);
+
+  // Five in a row scores 5. Then two lines of four crossing at one disc: 7 discs clear, worth 4 + 4.
+  movers = [];
+  for (const c of [0, 1, 3, 4, 2]) movers.push(await drop(F2, c, 'yellow'));
+  assert.equal(F2[0].state.four.lastMove.points, 5, 'five in a row scores 5');
+  const cross = [];
+  for (const c of [0, 1, 2]) for (let k = 0; k < 3; k++) cross.push([c, 'yellow']);
+  cross.push([3, 'red'], [3, 'red'], [3, 'red'], [0, 'red'], [1, 'red'], [2, 'red'], [3, 'red']);
+  for (const [c, color] of cross) await drop(F2, c, color);
+  st = F2[0].state;
+  assert.equal(st.four.steps[0].cleared.length, 7);
+  assert.equal(st.four.lastMove.points, 8, 'crossing lines each score in full');
   F2.forEach((p) => p.s.close());
 
-  // Three players: three colors, 9×7. A vertical blue line, placed by all three, wins for its last dropper.
+  // Three players: three colors, 9×7. Play until the board is full; the top score wins.
   let { ps: F3 } = await fourGame(['Gil', 'Gus', 'Gwen']);
   st = F3[0].state;
   assert.deepEqual([st.four.cols.length, st.four.rows, st.four.colors], [9, 7, ['red', 'yellow', 'blue']]);
-  const m3 = [];
-  for (let i = 0; i < 4; i++) m3.push(await drop(F3, 4, 'blue'));
-  assert.equal(new Set(m3.slice(0, 3).map((p) => p.name)).size, 3, 'all three take turns');
-  assert.equal(m3[3].name, m3[0].name, 'back around to the first player');
-  assert.equal(F3[0].state.four.winner, m3[3].name);
+  const lineAt = (cols, c, r) => [[1, 0], [0, 1], [1, 1], [1, -1]].some(([dc, dr]) => {
+    let n = 1;
+    for (const k of [1, -1]) for (let i = 1; cols[c + dc * i * k]?.[r + dr * i * k] === cols[c][r]; i++) n++;
+    return n >= 4;
+  });
+  let turns = 0, cleared4 = 0;
+  while (F3[0].state.phase === 'turn') {
+    const f = F3[0].state.four;
+    const col = f.cols.findIndex((c) => c.length < f.rows);
+    // Mostly avoid lines so the board fills up, but make one now and then.
+    const safe = f.colors.filter((color) => { const t = f.cols.map((c) => [...c]); t[col].push(color); return !lineAt(t, col, t[col].length - 1); });
+    const color = safe.length && turns % 9 ? safe[turns % safe.length] : f.colors[turns % f.colors.length];
+    await drop(F3, col, color);
+    cleared4 += F3[0].state.four.lastMove.points;
+    assert.ok(++turns < 500, 'the board fills up');
+  }
+  st = F3[0].state;
+  assert.equal(st.phase, 'over');
+  assert.ok(st.four.cols.every((c) => c.length === 7), 'over when the board is full');
+  assert.equal(st.players.reduce((t, p) => t + p.score, 0), cleared4, 'every point came from a clear');
+  const topScore = Math.max(...st.players.map((p) => p.score));
+  if (st.four.draw) assert.ok(st.players.filter((p) => p.score === topScore).length > 1);
+  else assert.equal(score(st, st.four.winner), topScore, 'the top score wins');
+  const f3Result = st.four.draw ? 'a tie' : `${st.four.winner} won`;
   F3.forEach((p) => p.s.close());
 
   // Ten players: ten colors on a 23×14 board, and an eleventh can't join.
@@ -698,7 +743,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   const eleventh = player('Jk');
   assert.equal((await eleventh.call('join', { code: jc, name: 'Jk' })).ok, false, 'ten players at most');
   [...extra, eleventh].forEach((p) => p.s.close());
-  console.log('Either Four works: 2, 3 and 10 players, shared colors, growing boards.');
+  console.log(`Either Four works: clears, chains, a full board after ${turns} drops (${f3Result}), 10 players.`);
 
   console.log('All checks passed.');
   srv.kill();

@@ -508,8 +508,8 @@
   .four-hole { fill: #e9f3ff; }
   .four-disc { stroke: rgba(42, 31, 61, .55); stroke-width: 2; }
   .four-disc.ghost { opacity: .45; stroke-dasharray: 4 3; stroke: var(--ink); }
-  .four-disc.win { animation: four-win .5s ease-in-out infinite alternate; stroke: white; stroke-width: 4; }
-  @keyframes four-win { to { filter: brightness(1.45); } }
+  .four-disc.flash { stroke: #ffd60a; stroke-width: 7; filter: drop-shadow(0 0 6px #ffd60a); }
+  .four-pop { font-size: 40px; font-weight: 900; fill: white; stroke: var(--ink); stroke-width: 9px; paint-order: stroke; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
   .four-col { fill: transparent; cursor: pointer; }
   .four-colors { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
   .four-pick { width: 54px; height: 54px; border-radius: 50%; padding: 0; background: var(--c); border: 3px solid var(--ink); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .18); }
@@ -904,34 +904,71 @@
     const cols = 7 + 2 * (count - 2), rows = 6 + (count - 2);
     return `<div class="card"><label>🎯 Either Four</label>
         <p class="sub" style="text-align:left">Connect Four, except everyone can drop <b>any</b> color, and there are as many colors as players.
-        Pick a color, pick a column, and the disc drops. Whoever drops the disc that completes <b>four in a row of that color</b>
-        (across, up and down, or diagonally) wins, no matter who placed the rest. The board grows with more players.</p></div>
+        Pick a color, pick a column, and the disc drops. When <b>four or more of one color</b> line up (across, up and down,
+        or diagonally), the line flashes and clears like Tetris, the discs above fall, and whoever dropped the disc scores
+        <b>the line's length</b> (4 points for four, 5 for five…), no matter who placed the rest. If the falling discs make new lines, those clear
+        and score for the same player. When the board fills up, the highest score wins. The board grows with more players.</p></div>
       <button id="start" ${count < 2 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 10 ? 'Either Four is for up to 10 players.' : `${count} players, ${count} colors, a ${cols}×${rows} board.`}</p>`;
   }
 
-  /** The board. While a disc is dropping, it slides down its column. */
+  const FOUR_FLASH_MS = 900; // three flashes
+  const FOUR_FALL_MS = 380;
+  const fourAnimMs = (f) => FOUR_DROP_MS + (f.steps?.length ?? 0) * (FOUR_FLASH_MS + FOUR_FALL_MS);
+
+  /** What the board looks like `t` ms into the last move: the disc drops in, then each clear
+   *  flashes three times and the discs above it fall. Returns discs as { c, r, color, flash }, r fractional. */
+  function fourFrame(f, t) {
+    const lm = f.lastMove, steps = f.steps ?? [];
+    const discsOf = (board, skip) => board.flatMap((col, c) => col.map((color, r) => ({ c, r, color })).filter((d) => !skip?.(d)));
+    if (!lm || t >= fourAnimMs(f)) return { discs: discsOf(f.cols) };
+    const first = steps.length ? steps[0].board : f.cols;
+    if (t < FOUR_DROP_MS) {
+      const k = t / FOUR_DROP_MS;
+      const discs = discsOf(first, (d) => d.c === lm.col && d.r === lm.row);
+      discs.push({ c: lm.col, r: f.rows + (lm.row - f.rows) * k * k, color: lm.color }); // falls in from above, speeding up
+      return { discs };
+    }
+    t -= FOUR_DROP_MS;
+    for (let i = 0; i < steps.length; i++) {
+      const { board, cleared } = steps[i];
+      const gone = new Set(cleared.map((p) => p.join(',')));
+      if (t < FOUR_FLASH_MS) {
+        const on = Math.floor(t / (FOUR_FLASH_MS / 6)) % 2 === 0;
+        return { discs: discsOf(board).map((d) => ({ ...d, flash: gone.has(`${d.c},${d.r}`) && on })), popup: { cleared, points: steps[i].points, chain: i } };
+      }
+      t -= FOUR_FLASH_MS;
+      if (t < FOUR_FALL_MS) {
+        const k = t / FOUR_FALL_MS;
+        return { discs: board.flatMap((col, c) => {
+          let to = 0;
+          return col.flatMap((color, r) => (gone.has(`${c},${r}`) ? [] : [{ c, r: r + (to++ - r) * k * k, color }]));
+        }) };
+      }
+      t -= FOUR_FALL_MS;
+    }
+    return { discs: discsOf(f.cols) };
+  }
+
+  /** The board, mid-animation if a move just happened. */
   function fourBoardSvg({ clickable = false } = {}) {
     fourOpts = { clickable };
+    fourSyncAnim();
     const f = state.four, C = f.cols.length, R = f.rows, S = 50, pad = 10;
     const cx = (c) => pad + c * S + S / 2, cy = (r) => pad + (R - 1 - r) * S + S / 2;
-    const win = new Set((f.winLine ?? []).map((p) => p.join(',')));
-    const lm = f.lastMove;
-    const t = lm && fourAnim.id === f.moveId ? (performance.now() - fourAnim.start) / FOUR_DROP_MS : 1;
-    const dropping = t < 1;
-    if (dropping) clickable = false;
+    const t = fourAnim.id === f.moveId ? performance.now() - fourAnim.start : Infinity;
+    const { discs, popup } = fourFrame(f, t);
+    if (t < fourAnimMs(f)) clickable = false;
     let out = `<rect class="four-frame" x="2" y="2" width="${C * S + 2 * pad - 4}" height="${R * S + 2 * pad - 4}" rx="16"/>`;
-    for (let c = 0; c < C; c++) {
-      for (let r = 0; r < R; r++) {
-        const color = f.cols[c][r];
-        out += `<circle class="four-hole" cx="${cx(c)}" cy="${cy(r)}" r="${S * 0.39}"/>`;
-        if (!color || (dropping && c === lm.col && r === lm.row)) continue;
-        out += `<circle class="four-disc ${win.has(`${c},${r}`) ? 'win' : ''}" cx="${cx(c)}" cy="${cy(r)}" r="${S * 0.39}" fill="${FOUR_FILL[color]}"/>`;
-      }
+    for (let c = 0; c < C; c++) for (let r = 0; r < R; r++) out += `<circle class="four-hole" cx="${cx(c)}" cy="${cy(r)}" r="${S * 0.39}"/>`;
+    for (const d of discs) {
+      out += `<circle class="four-disc ${d.flash ? 'flash' : ''}" cx="${cx(d.c)}" cy="${cy(d.r)}" r="${S * 0.39}" fill="${d.flash ? '#ffffff' : FOUR_FILL[d.color]}"/>`;
     }
-    if (dropping) {
-      const y = cy(R) + (cy(lm.row) - cy(R)) * t * t; // falls in from above, speeding up
-      out += `<circle class="four-disc" cx="${cx(lm.col)}" cy="${y}" r="${S * 0.39}" fill="${FOUR_FILL[lm.color]}"/>`;
+    if (popup) {
+      const W = C * S + 2 * pad, half = popup.chain ? 95 : 40; // keep the label on the board
+      const mx = Math.min(W - half, Math.max(half, popup.cleared.reduce((a, [c]) => a + cx(c), 0) / popup.cleared.length));
+      const my = popup.cleared.reduce((a, [, r]) => a + cy(r), 0) / popup.cleared.length;
+      out += `<text class="four-pop" x="${mx}" y="${my}">+${popup.points}${popup.chain ? ' chain!' : ''}</text>`;
     }
     if (clickable) {
       const col = fourPreview ?? fourHover;
@@ -943,21 +980,28 @@
     return `<svg class="four-board" viewBox="0 0 ${C * S + 2 * pad} ${R * S + 2 * pad}" style="--four-min:${C * 34}px" role="img" aria-label="The board">${out}</svg>`;
   }
 
-  /** Start a drop animation for a new move (once), redrawing the board until the disc lands. */
+  /** Play a new move's animation (once), redrawing the board until everything has settled. */
+  /** Notice a new move as soon as the board is drawn, so its first frame is already the animation. */
+  function fourSyncAnim() {
+    const f = state.four;
+    if (fourAnim.seen !== state.code) fourAnim = { id: f.moveId, start: -1e9, seen: state.code }; // don't replay on load
+    if (f.moveId !== fourAnim.id) fourAnim = { id: f.moveId, start: performance.now(), seen: state.code, ticking: fourAnim.ticking };
+  }
+
   function fourAnimate() {
     const f = state?.four;
     if (!f) return;
-    if (fourAnim.seen !== state.code) fourAnim = { id: f.moveId, start: -1e9, seen: state.code }; // don't replay on load
-    if (f.moveId !== fourAnim.id) fourAnim = { id: f.moveId, start: performance.now(), seen: state.code };
+    fourSyncAnim();
+    if (fourAnim.ticking) return;
     const tick = () => {
       const wrap = document.querySelector('.four-wrap');
-      if (!wrap || !state?.four) return;
-      const going = performance.now() - fourAnim.start < FOUR_DROP_MS;
+      if (!wrap || !state?.four) { fourAnim.ticking = false; return; }
+      const going = performance.now() - fourAnim.start < fourAnimMs(state.four);
       wrap.innerHTML = fourBoardSvg(fourOpts);
       if (going) requestAnimationFrame(tick);
-      else render();
+      else { fourAnim.ticking = false; render(); }
     };
-    if (performance.now() - fourAnim.start < FOUR_DROP_MS) requestAnimationFrame(tick);
+    if (performance.now() - fourAnim.start < fourAnimMs(f)) { fourAnim.ticking = true; requestAnimationFrame(tick); }
   }
 
   function fourWireBoard() {
@@ -977,7 +1021,9 @@
 
   const fourLast = () => {
     const lm = state.four.lastMove;
-    return lm ? `${esc(lm.name)} dropped ${lm.color} in column ${lm.col + 1}.` : '';
+    if (!lm) return '';
+    const scored = lm.points ? ` +${lm.points}${lm.chain > 1 ? ` (a ${lm.chain}-clear chain!)` : ''}` : '';
+    return `${esc(lm.name)} dropped ${lm.color} in column ${lm.col + 1}.${scored}`;
   };
 
   function renderFour() {
@@ -985,7 +1031,7 @@
     if (!f.colors.includes(fourColor)) fourColor = f.colors[0];
     if (!f.myTurn) fourPreview = null;
     const status = f.myTurn
-      ? `<p class="big">Your turn!</p><p class="sub">Pick a color, then a column. Four in a row of the color you drop wins.</p>`
+      ? `<p class="big">Your turn!</p><p class="sub">Pick a color, then a column. Lines of 4+ of one color clear and score their length.</p>`
       : `<p class="big">${esc(f.turnName)}'s turn</p><p class="sub">${fourLast() || 'Watch the board…'}</p>`;
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🎯 Either Four · ${f.cols.length}×${f.rows}</span></span></div>
@@ -1012,11 +1058,11 @@
     setTimeout(fourAnimate);
     return `<p class="screen-say"><b>${esc(f.turnName)}</b>'s turn · ${fourLast()}</p>
       <div class="four-wrap">${fourBoardSvg()}</div>
-      <p class="screen-say">Colors: ${f.colors.map((c) => `<span style="color:${FOUR_FILL[c]};-webkit-text-stroke:1px #2a1f3d">⬤</span>`).join(' ')} · four of the color you drop wins</p>`;
+      <p class="screen-say">Colors: ${f.colors.map((c) => `<span style="color:${FOUR_FILL[c]};-webkit-text-stroke:1px #2a1f3d">⬤</span>`).join(' ')} · lines of 4+ clear and score their length</p>`;
   }
 
-  /** The finished board, with the winning four flashing. */
-  const fourOverBoard = () => `<p class="sub">${state.four.draw ? 'The board is full: a draw!' : `${esc(state.four.winner)} made four in a row!`}</p>
+  /** The finished board. */
+  const fourOverBoard = () => `<p class="sub">The board is full. ${state.four.draw ? "It's a tie at the top!" : `${esc(state.four.winner)} has the most points.`}</p>
     <div class="four-wrap">${fourBoardSvg()}</div>`;
 
     // ---------- Prisoner's Dilemma ----------
@@ -1786,7 +1832,7 @@
     dilemma: { name: "Prisoner's Dilemma", icon: '⛓️', players: '2 players', color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
     four: { name: 'Either Four', icon: '🎯', players: '2–10 players', color: 'var(--tomato)',
-      how: 'Connect Four where everyone plays every color. Complete four of the color you drop to win.' },
+      how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     aaron: { name: "Aaron's prompt game", icon: '💬', players: '', color: 'var(--grape)', soon: true },
   };
 
@@ -1917,7 +1963,7 @@
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'four' ? '<span class="chips">wins</span>' : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'four' ? '<span class="chips">points</span>' : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}
       </li>`;
     }).join('')}</ul>`;
   }
