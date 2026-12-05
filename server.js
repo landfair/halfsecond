@@ -492,6 +492,8 @@ function antStart(room) {
     turn: Math.floor(Math.random() * order.length), // a random player starts, then play goes in join order
     scored: Object.fromEntries(order.map((t) => [t, []])),
     events: [], // what the last move scored
+    steps: [], // the last move's removals, in order, so screens can replay them (flash, then fall)
+    moveId: 0,
     lastMove: null,
     choose: null, // a green that could finish two colors: who picks, and the options
     winner: null,
@@ -538,6 +540,7 @@ function antSettle(room) {
       // Score them all, then take them off together: removing one first would drop blocks and
       // leave the others' positions out of date.
       for (const g of free) antCredit(room, scorer, g);
+      ant.steps.push({ before: ant.board.map((s) => [...s]), removed: free.flatMap((g) => g.cells) });
       ant.board = Anthill.removeBlocks(ant.board, free.flatMap((g) => g.cells));
       continue;
     }
@@ -585,6 +588,8 @@ function antView(room, token) {
     bag: ant.bag.length,
     scored: Object.fromEntries(Object.entries(ant.scored).map(([t, g]) => [nameOf(room, t), g])),
     events: ant.events,
+    steps: ant.steps,
+    moveId: ant.moveId,
     lastMove: ant.lastMove,
     firstName: ant.firstName,
     choose: room.phase === 'choose' ? {
@@ -1235,6 +1240,8 @@ io.on('connection', (socket) => {
     ant.board[Anthill.idx(x, y)].push(color);
     ant.lastMove = { x, y, z, color, name: player.name };
     ant.events = [];
+    ant.steps = [];
+    ant.moveId = (ant.moveId ?? 0) + 1;
     if (antSettle(room)) antEndTurn(room);
     broadcast(room);
   });
@@ -1247,6 +1254,8 @@ io.on('connection', (socket) => {
     if (!pick) return;
     room.ant.choose = null;
     antCredit(room, antCurrent(room), pick);
+    room.ant.steps = [{ before: room.ant.board.map((s) => [...s]), removed: pick.cells }]; // replay from the choice on
+    room.ant.moveId = (room.ant.moveId ?? 0) + 1;
     room.ant.board = Anthill.removeBlocks(room.ant.board, pick.cells);
     room.phase = 'turn';
     if (antSettle(room)) antEndTurn(room);

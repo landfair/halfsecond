@@ -10,6 +10,7 @@ The landing page shows a tile for each game and a box for joining with a code. T
 - **📚 Library / Dictionary:** see below.
 - **🐜 Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
 - **⛓️ Prisoner's Dilemma:** 2 players. See below.
+- **⚓ Sea Battle:** 2 players. See below.
 - **💬 Aaron's prompt game:** coming soon.
 
 ## Prisoner's Dilemma
@@ -32,6 +33,7 @@ A building game by Rowan Wojczuk Landfair, played live on 2–4 phones (and opti
 - **Scoring:** 4 or more connected blocks of one color (side to side or up and down, never diagonally) score and leave the board: wood 1, grey 3, brown 5, black 7, plus 1 for each block past four. Only unobscured blocks count (a block is hidden when it's covered on top and on all four sides). Blocks above a scored group drop down, and any group that forms as a result, by dropping or by uncovering a hidden block, also goes to the same player.
 - **Green** is wild. Three connected greens win the game instantly. If one green could finish groups of two colors, the player to the placer's right (the previous player) chooses which one scores.
 - **End:** when every block is played or no one can move. The highest score wins.
+- **Scoring animation:** a scoring group flashes yellow three times and disappears, then the blocks above it drop into place. Each step of a chain plays in turn.
 - **Turning the board:** ↺ and ↻ under the board turn it a quarter turn at a time, so you can see it from every side. Each phone and the big screen turns its own view; a small 🐜 marks one corner of the board.
 
 The rules engine is in `anthill.js`, with its own checks in `test/anthill.test.js`.
@@ -47,6 +49,21 @@ Everyone plays, including the game master. Each round:
 5. **Reveal.** The real answer is shown, along with who wrote each fake and who fell for it. Then everyone can ❤️ a favorite.
 
 Scoring: **+2** for finding the real answer, **+1** to a fake's author for each player it fooled, and **+3** to the game master if nobody finds it. Favorites are tallied as ❤️ on the leaderboard and don't count as points; the end screen names the most liked player. The game master role moves to the next player after every round, and there are as many rounds as players (at least 3).
+
+## Sea Battle
+
+Battleship for 2 players, except you never name a square. Each player's fleet (carrier 5, battleship 4, cruiser 3, submarine 3, destroyer 2) is placed at random; shuffle until you like it, then tap Ready.
+
+- **The view:** you look over your own sea (your ships in 3D) toward a tall wall. Your cannon rides along the top of the wall; the enemy's sea is hidden behind it.
+- **Aiming:** slide the cannon along the wall (rows A–J), and set its tilt (15°–75°) and power (20–100). Shells fly like real cannonballs: distance goes with power² × sin(2 × tilt), farthest at 45°. A little wind, different every turn, nudges them sideways, and every shot has a touch of randomness.
+- **Firing:** you watch your shell climb over the wall and drop out of sight. Where it landed shows only on your map of the enemy's sea (🔥 hit, 💦 miss), along with a log of your last shots to help you adjust. Enemy shells come over the wall toward you and splash or hit in your sea.
+- **Turns** alternate, one shot each. Ships stay secret until sunk. Sink the whole fleet to win.
+
+The ballistics and hit rules are in `seabattle.js`, with checks in `test/seabattle.test.js`.
+
+## Saved games
+
+Games are saved to Firestore as they change, so if the server restarts (Cloud Run stops idle servers, and every deploy restarts it), reloading the page picks up exactly where you were. Saved games are kept for a day. Locally, set `STORE_DIR` to save games as files; `test/restart.test.js` kills and restarts the server mid-game to check this.
 
 ## Big screen (optional)
 
