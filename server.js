@@ -478,8 +478,14 @@ function libView(room, token) {
 // then draw from the bag. Groups of 4+ like colors score and leave the board; see anthill.js.
 const ANT_HAND = { 2: 7, 3: 4, 4: 4 };
 const antCurrent = (room) => room.ant.order[room.ant.turn];
+// Team mode: everyone's points go into one pot, and the team wins by reaching the target before the
+// blocks run out. Simulated games total about 30 with random play and 44 playing for the best
+// immediate score, whatever the number of players (the bag is the same 60 blocks).
+const ANT_TARGETS = { easy: 35, normal: 45, hard: 55 };
+const antTeam = (room) => room.ant?.mode === 'team';
+const antPot = (room) => room.players.reduce((t, p) => t + p.score, 0);
 
-function antStart(room) {
+function antStart(room, mode, level) {
   const order = room.players.map((p) => p.token);
   const bag = Anthill.newBag();
   const hand = ANT_HAND[order.length];
@@ -497,6 +503,10 @@ function antStart(room) {
     choose: null, // a green that could finish two colors: who picks, and the options
     winner: null,
     instant: false,
+    mode: mode === 'team' ? 'team' : 'compete',
+    level: ANT_TARGETS[level] ? level : 'normal',
+    target: ANT_TARGETS[level] ?? ANT_TARGETS.normal,
+    result: null, // team: 'won' (target reached), 'lost' (blocks ran out) or 'greens' (three greens connected)
   };
   room.ant.firstName = nameOf(room, antCurrent(room));
   room.phase = 'turn';
@@ -526,6 +536,17 @@ function antSettle(room) {
   const ant = room.ant;
   const scorer = antCurrent(room);
   for (;;) {
+    if (antTeam(room) && antPot(room) >= ant.target) {
+      ant.result = 'won';
+      room.phase = 'over';
+      return false;
+    }
+    if (antTeam(room) && Anthill.greenWin(ant.board)) {
+      // In the team game, three connected greens end it in a loss: the colony was overrun.
+      ant.result = 'greens';
+      room.phase = 'over';
+      return false;
+    }
     if (Anthill.greenWin(ant.board)) {
       ant.winner = scorer;
       ant.instant = true;
@@ -543,7 +564,7 @@ function antSettle(room) {
       ant.board = Anthill.removeBlocks(ant.board, free.flatMap((g) => g.cells));
       continue;
     }
-    ant.choose = { chooser: antRightOf(room, scorer), options: contested };
+    ant.choose = { chooser: antTeam(room) ? scorer : antRightOf(room, scorer), options: contested };
     room.phase = 'choose';
     return false;
   }
@@ -568,6 +589,11 @@ function antEndTurn(room, { draw = true } = {}) {
 }
 
 function antOver(room) {
+  if (antTeam(room)) {
+    room.ant.result = antPot(room) >= room.ant.target ? 'won' : 'lost';
+    room.phase = 'over';
+    return;
+  }
   const best = Math.max(...room.players.map((p) => p.score));
   room.ant.winner = room.players.find((p) => p.score === best)?.token ?? null;
   room.phase = 'over';
@@ -598,6 +624,11 @@ function antView(room, token) {
     } : null,
     winner: ant.winner ? nameOf(room, ant.winner) : null,
     instant: ant.instant,
+    mode: ant.mode ?? 'compete',
+    level: ant.level ?? 'normal',
+    target: ant.target ?? ANT_TARGETS.normal,
+    pot: antPot(room),
+    result: ant.result ?? null,
   };
 }
 
@@ -1057,7 +1088,7 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('start', ({ style, scoring, flatValue, mode } = {}) => {
+  socket.on('start', ({ style, scoring, flatValue, mode, level } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (room.game === 'four') {
@@ -1081,7 +1112,7 @@ io.on('connection', (socket) => {
       if (here.length < 2 || here.length > 4) return;
       room.players = here;
       for (const p of room.players) p.score = 0;
-      antStart(room);
+      antStart(room, mode, level);
       return broadcast(room);
     }
     if (room.game === 'library') {

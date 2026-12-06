@@ -598,6 +598,47 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   console.log(`Anthill works: ${moves} moves, ${st.ant.instant ? `${st.ant.winner} won with three greens` : st.players.map((p) => `${p.name} ${p.score}`).join(', ')}.`);
   AT.forEach((p) => p.s.close());
 
+  // Anthill team mode: everyone's points go in one pot; reach the target before the blocks run out.
+  // Three connected greens lose, and a contested green is the placer's own call.
+  const antTeamGame = async (names, level) => {
+    const { ps } = await playAnthill(names);
+    await ps[0].until((s) => s.players.length === names.length);
+    ps[0].s.emit('start', { mode: 'team', level });
+    let s1 = await ps[0].until(phase('turn'));
+    for (const p of ps) await p.until((s) => s.phase === 'turn' && s.ant);
+    assert.deepEqual([s1.ant.mode, s1.ant.target, s1.ant.pot], ['team', { easy: 35, normal: 45, hard: 55 }[level], 0]);
+    let n = 0;
+    while (s1.phase !== 'over') {
+      const sig = (s) => JSON.stringify(s.ant.board) + s.phase + s.ant.turnName + s.ant.bag;
+      const before = sig(s1);
+      if (s1.phase === 'choose') {
+        const chooser = ps.find((p) => p.state.ant.choose?.mine);
+        assert.equal(chooser.name, s1.ant.turnName, 'in the team game, the placer picks');
+        chooser.s.emit('ant-choose', { option: 0 });
+      } else {
+        const mover = ps.find((p) => p.state.ant.myTurn);
+        const spots = mover.state.ant.legal;
+        const [x, y] = spots[Math.floor(Math.random() * spots.length)];
+        mover.s.emit('ant-place', { slot: Math.floor(Math.random() * mover.state.ant.myHand.length), x, y });
+      }
+      s1 = await ps[0].until((s) => sig(s) !== before);
+      for (const p of ps) await p.until((s) => sig(s) === sig(s1)); // every phone has the update
+      assert.equal(s1.ant.pot, s1.players.reduce((t, p) => t + p.score, 0), 'the pot is everyone together');
+      if (s1.phase !== 'over') assert.ok(s1.ant.pot < s1.ant.target, 'reaching the target ends the game at once');
+      assert.ok(++n < 200);
+    }
+    const a = s1.ant;
+    if (a.result === 'won') assert.ok(a.pot >= a.target);
+    else if (a.result === 'lost') assert.ok(a.pot < a.target && (a.bag === 0 || !a.legal.length));
+    else assert.equal(a.result, 'greens');
+    assert.equal(a.winner, null, 'no single winner in the team game');
+    ps.forEach((p) => p.s.close());
+    return a.result;
+  };
+  const antTeamResults = [];
+  for (const [names, level] of [[['Ida', 'Ian'], 'easy'], [['Jo', 'Jay', 'Jen'], 'normal'], [['Kai', 'Kim', 'Kit', 'Kat'], 'easy']]) antTeamResults.push(await antTeamGame(names, level));
+  console.log(`Anthill team mode works: ${antTeamResults.join(', ')}.`);
+
   // Prisoner's Dilemma: 2 players, a secret 5–11 rounds, standard payoffs.
   const dilGame = async () => {
     const [P1, P2] = ['Pia', 'Pax'].map((n) => Object.assign(player(n), { autoNext: false }));

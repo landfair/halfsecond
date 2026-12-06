@@ -456,6 +456,15 @@
   .ant-hint { font-size: 14px; margin-top: -4px; }
   .ant-rotate { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 14px; font-weight: 600; color: var(--ink-soft); }
   .ant-rotate button { min-width: 96px; }
+  .ant-walker { fill: #3a2418; stroke: rgba(255, 255, 255, .8); stroke-width: .9; paint-order: stroke; }
+  .ant-team { width: 100%; display: grid; gap: 6px; }
+  .ant-team-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-weight: 600; }
+  .ant-meter { height: 16px; border-radius: 999px; background: white; border: 2px solid var(--ink); overflow: hidden; }
+  .ant-meter span { display: block; height: 100%; background: var(--sunny); transition: width .6s ease; }
+  body.screen .ant-team { font-size: 22px; max-width: 760px; margin: 0 auto; }
+  body.ewp .ant-meter { border: 1px solid #ccc; }
+  body.ewp .ant-meter span { background: var(--nyu); }
+  .ant-walker .legs path { stroke: #3a2418; stroke-width: 1.6; stroke-linecap: round; fill: none; }
   .ant-mark { font-size: 16px; text-anchor: middle; pointer-events: none; opacity: .75; }
   .ant-chip { display: inline-block; width: 22px; height: 22px; border-radius: 5px; background: var(--c); border: 2px solid var(--ink); vertical-align: middle; position: relative; }
   .ant-chip.green::after { content: "★"; position: absolute; inset: 0; color: white; font-size: 13px; line-height: 18px; text-align: center; }
@@ -1225,40 +1234,93 @@
   let antPreview = null; // "x,y" of the square showing a see-through preview (touch: tap again to place)
   let antHover = null; // "x,y" under the mouse, kept across redraws
   // ---------- Anthill scoring animation ----------
-  // A scoring group flashes three times and disappears; then whatever was on top drops into the gap.
-  // A chain (blocks dropping into a new group) plays one step after another.
-  const ANT_FLASH_MS = 1200; // three flashes
+  // A scoring group flashes three times. Then a line of ants marches in from the nearest edge of
+  // the board, one ant per block; each lifts its block onto its back and carries it off the board.
+  // When they're gone, whatever was on top drops into the gap. A chain (blocks dropping into a new
+  // group) plays one step after another.
+  const ANT_FLASH_MS = 900; // three flashes
+  const ANT_STAGGER_MS = 70; // between ants in the line
+  const ANT_WALK_MS = 550; // edge of the board to the block
+  const ANT_LIFT_MS = 200; // block onto the ant's back
+  const ANT_CARRY_MS = 650; // back off the board
   const ANT_FALL_MS = 450;
+  const ANT_LOAD = 0.42; // a carried block's size
   let antAnim = { id: 0, start: 0 };
   let antBoardOpts = {}; // the board's last drawing options, for redrawing each animation frame
+  const antCarryEnd = (n) => ANT_FLASH_MS + (n - 1) * ANT_STAGGER_MS + ANT_WALK_MS + ANT_LIFT_MS + ANT_CARRY_MS;
+  const antStepMs = (step) => antCarryEnd(step.removed.length) + ANT_FALL_MS;
+  const lerp = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
 
-  /** The cubes to draw at this moment of the animation, or null when it's over. */
+  /** The ants' way on and off the board: the edge nearest the group, and each ant's spot just past it. */
+  function antExit(removed) {
+    const cx = removed.reduce((t, c) => t + c[0] + 0.5, 0) / removed.length;
+    const cy = removed.reduce((t, c) => t + c[1] + 0.5, 0) / removed.length;
+    const side = [['-x', cx], ['+x', 4 - cx], ['-y', cy], ['+y', 4 - cy]].sort((p, q) => p[1] - q[1])[0][0];
+    const edge = ([x, y]) => ({ '-x': [-0.8, y + 0.5, 0], '+x': [4.8, y + 0.5, 0], '-y': [x + 0.5, -0.8, 0], '+y': [x + 0.5, 4.8, 0] })[side];
+    const dist = ([x, y]) => ({ '-x': x, '+x': 3 - x, '-y': y, '+y': 3 - y })[side];
+    return { edge, order: [...removed].sort((p, q) => dist(p) - dist(q) || p[2] - q[2]) };
+  }
+
+  /** What to draw at this moment of the animation: { cubes, ants }, or null when it's over.
+   *  Cubes are boxes in board space ({ x, y, z } is the low corner, s the size); ants are points. */
   function antFrame(now = performance.now()) {
     const a = state?.ant;
     if (!a || antAnim.id !== a.moveId || !a.steps?.length) return null;
     let t = now - antAnim.start;
     for (const step of a.steps) {
-      if (t < ANT_FLASH_MS + ANT_FALL_MS) {
-        const gone = new Set(step.removed.map((c) => c.join(',')));
-        const cubes = [];
-        step.before.forEach((stack, i) => {
-          const x = i % 4, y = Math.floor(i / 4);
-          let kept = 0;
-          stack.forEach((color, z) => {
-            if (gone.has(`${x},${y},${z}`)) {
-              if (t < ANT_FLASH_MS) cubes.push({ x, y, z, color, flash: Math.floor(t / (ANT_FLASH_MS / 6)) % 2 === 0 });
-              return;
-            }
+      if (t >= antStepMs(step)) { t -= antStepMs(step); continue; }
+      const { edge, order } = antExit(step.removed);
+      const which = new Map(order.map((c, i) => [c.join(','), i]));
+      const carryEnd = antCarryEnd(order.length);
+      const cubes = [], ants = [];
+      step.before.forEach((stack, i) => {
+        const x = i % 4, y = Math.floor(i / 4);
+        let kept = 0;
+        stack.forEach((color, z) => {
+          const n = which.get(`${x},${y},${z}`);
+          if (n === undefined) {
             const to = kept++;
-            const u = t < ANT_FLASH_MS ? 0 : Math.min(1, (t - ANT_FLASH_MS) / ANT_FALL_MS);
-            cubes.push({ x, y, z: z + (to - z) * u * u, color }); // falling speeds up, like gravity
-          });
+            const u = t < carryEnd ? 0 : Math.min(1, (t - carryEnd) / ANT_FALL_MS);
+            cubes.push({ x, y, z: z + (to - z) * u * u, s: 1, color }); // falling speeds up, like gravity
+            return;
+          }
+          if (t < ANT_FLASH_MS) {
+            cubes.push({ x, y, z, s: 1, color, flash: Math.floor(t / (ANT_FLASH_MS / 6)) % 2 === 0 });
+            return;
+          }
+          const me = t - ANT_FLASH_MS - n * ANT_STAGGER_MS; // this ant's own clock
+          const block = [x + 0.5, y + 0.5, z + 0.5], out = edge([x, y]);
+          const back = (p) => [p[0], p[1], p[2] + 0.55 + ANT_LOAD / 2]; // where a load rides on an ant at p
+          const load = (c, size) => cubes.push({ x: c[0] - size / 2, y: c[1] - size / 2, z: c[2] - size / 2, s: size, color, picked: true, top: true });
+          if (me < ANT_WALK_MS) {
+            cubes.push({ x, y, z, s: 1, color, picked: true });
+            if (me >= 0) ants.push({ at: lerp(out, block, me / ANT_WALK_MS), from: out, to: block });
+          } else if (me < ANT_WALK_MS + ANT_LIFT_MS) {
+            const k = (me - ANT_WALK_MS) / ANT_LIFT_MS;
+            ants.push({ at: block, from: block, to: out });
+            load(lerp(block, back(block), k), 1 + (ANT_LOAD - 1) * k);
+          } else if (me < ANT_WALK_MS + ANT_LIFT_MS + ANT_CARRY_MS) {
+            const at = lerp(block, out, (me - ANT_WALK_MS - ANT_LIFT_MS) / ANT_CARRY_MS);
+            ants.push({ at, from: block, to: out });
+            load(back(at), ANT_LOAD);
+          }
         });
-        return cubes;
-      }
-      t -= ANT_FLASH_MS + ANT_FALL_MS;
+      });
+      return { cubes, ants };
     }
     return null;
+  }
+
+  /** A little ant, drawn facing right around (0, 0), legs scuttling. */
+  function antSprite(sx, sy, angle, now) {
+    const w = Math.sin(now / 45) * 3;
+    const legs = [-4, 0, 4].map((lx, i) => {
+      const sw = i % 2 ? w : -w;
+      return `<path d="M${lx} 0 L${lx + sw} -7.5 M${lx} 0 L${lx - sw} 7.5"/>`;
+    }).join('');
+    return `<g class="ant-walker" transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)}) rotate(${angle.toFixed(1)}) scale(1.35)">
+      <g class="legs">${legs}<path d="M7 -1 L12 -5 M7 1 L12 5"/></g>
+      <ellipse cx="-7" cy="0" rx="5.2" ry="3.8"/><ellipse cx="0" cy="0" rx="3" ry="2.4"/><circle cx="6" cy="0" r="2.9"/></g>`;
   }
 
   /** Start the animation for a new move (once), and redraw the board every frame until it ends. */
@@ -1298,29 +1360,49 @@
     const [mx, my] = antView(0, 0);
     const mark = pt(mx + 0.5, my + 0.5, 0);
     out += `<text class="ant-mark" x="${mark[0]}" y="${mark[1] + 6}">🐜</text>`;
+    // Board space to this device's turned view, for any point (not just whole squares).
+    const viewPt = (x, y) => [[x, y], [4 - y, x], [4 - x, 4 - y], [y, 4 - x]][antTurns];
     const cubes = [];
     if (frame) {
-      for (const c of frame) {
-        const [x, y] = antView(c.x, c.y);
-        cubes.push({ x, y, z: c.z, color: c.color, flash: c.flash, k: `anim${c.x},${c.y},${c.z}` });
+      for (const c of frame.cubes) {
+        const [vx, vy] = viewPt(c.x + c.s / 2, c.y + c.s / 2);
+        cubes.push({ ...c, x: vx - c.s / 2, y: vy - c.s / 2, k: `anim${c.x},${c.y},${c.z}` });
       }
     } else {
       a.board.forEach((stack, i) => stack.forEach((color, z) => {
         const [bx, by] = [i % 4, Math.floor(i / 4)];
         const [x, y] = antView(bx, by);
-        cubes.push({ x, y, z, color, k: `${bx},${by},${z}` });
+        cubes.push({ x, y, z, s: 1, color, k: `${bx},${by},${z}` });
       }));
     }
-    cubes.sort((p, q) => p.x + p.y - (q.x + q.y) || p.z - q.z);
-    for (const { x, y, z, color, k, flash } of cubes) {
+    const cubeSvg = ({ x, y, z, s, color, k, flash, picked }) => {
       const base = flash ? '#ffd60a' : ANT_COLORS[color].fill; // a scoring group flashes bright yellow
-      const edge = flash ? '#ffffff' : marked.has(k) ? 'var(--sunny)' : k === last ? '#ffffff' : 'rgba(0,0,0,.45)';
-      const sw = flash || marked.has(k) || k === last ? 3 : 1;
-      out += `<g class="ant-cube ${hidden.has(k) ? 'hid' : ''}" stroke="${edge}" stroke-width="${sw}" stroke-linejoin="round">
-        <polygon fill="${shade(base, 0.72)}" points="${poly([pt(x, y + 1, z), pt(x + 1, y + 1, z), pt(x + 1, y + 1, z + 1), pt(x, y + 1, z + 1)])}"/>
-        <polygon fill="${shade(base, 0.86)}" points="${poly([pt(x + 1, y, z), pt(x + 1, y + 1, z), pt(x + 1, y + 1, z + 1), pt(x + 1, y, z + 1)])}"/>
-        <polygon fill="${shade(base, 1.12)}" points="${poly([pt(x, y, z + 1), pt(x + 1, y, z + 1), pt(x + 1, y + 1, z + 1), pt(x, y + 1, z + 1)])}"/>
-        ${color === 'green' ? `<text x="${pt(x + .5, y + .5, z + 1)[0]}" y="${pt(x + .5, y + .5, z + 1)[1] + 5}" class="ant-wild">★</text>` : ''}</g>`;
+      const edge = flash ? '#ffffff' : picked ? '#ffd60a' : marked.has(k) ? 'var(--sunny)' : k === last ? '#ffffff' : 'rgba(0,0,0,.45)';
+      const sw = flash || picked || marked.has(k) || k === last ? (s < 1 ? 2 : 3) : 1;
+      return `<g class="ant-cube ${hidden.has(k) ? 'hid' : ''}" stroke="${edge}" stroke-width="${sw}" stroke-linejoin="round">
+        <polygon fill="${shade(base, 0.72)}" points="${poly([pt(x, y + s, z), pt(x + s, y + s, z), pt(x + s, y + s, z + s), pt(x, y + s, z + s)])}"/>
+        <polygon fill="${shade(base, 0.86)}" points="${poly([pt(x + s, y, z), pt(x + s, y + s, z), pt(x + s, y + s, z + s), pt(x + s, y, z + s)])}"/>
+        <polygon fill="${shade(base, 1.12)}" points="${poly([pt(x, y, z + s), pt(x + s, y, z + s), pt(x + s, y + s, z + s), pt(x, y + s, z + s)])}"/>
+        ${color === 'green' && s === 1 ? `<text x="${pt(x + .5, y + .5, z + 1)[0]}" y="${pt(x + .5, y + .5, z + 1)[1] + 5}" class="ant-wild">★</text>` : ''}</g>`;
+    };
+    cubes.filter((c) => !c.top).sort((p, q) => p.x + p.y - (q.x + q.y) || p.z - q.z).forEach((c) => (out += cubeSvg(c)));
+    if (frame) {
+      // The ants walk over everything (they climb), each with its load on its back.
+      const now = performance.now();
+      const walkers = frame.ants.map((w) => {
+        const [x, y] = viewPt(w.at[0], w.at[1]);
+        const [fx, fy] = viewPt(w.from[0], w.from[1]), [tx, ty] = viewPt(w.to[0], w.to[1]);
+        const p = pt(fx, fy, w.from[2]), q = pt(tx, ty, w.to[2]);
+        return { x, y, z: w.at[2], angle: (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI };
+      });
+      const loads = cubes.filter((c) => c.top);
+      for (const w of walkers.sort((p, q) => p.x + p.y - (q.x + q.y))) {
+        const [sx, sy] = pt(w.x, w.y, w.z);
+        out += antSprite(sx, sy, w.angle, now);
+        const mine = loads.find((c) => Math.abs(c.x + c.s / 2 - w.x) < 0.01 && Math.abs(c.y + c.s / 2 - w.y) < 0.01);
+        if (mine) { out += cubeSvg(mine); loads.splice(loads.indexOf(mine), 1); }
+      }
+      loads.forEach((c) => (out += cubeSvg(c))); // a block still settling onto its ant
     }
     if (clickable) {
       // The places a block can go are invisible. Pointing at one (or a first tap on a touchscreen)
@@ -1361,14 +1443,41 @@
   }
 
   const antLegend = () => `<p class="ant-legend">${Object.entries(ANT_COLORS).map(([c, v]) => `${antBlock(c)} ${v.points === null ? 'wild' : v.points}`).join('')}
-    <span>· +1 per block past 4 · ★★★ green = instant win</span></p>`;
+    <span>· +1 per block past 4 · ★★★ green = ${antTeam() ? 'team loses' : 'instant win'}</span></p>`;
+
+  /** Team mode: the shared pot, filling up toward the target. */
+  const antTeamBar = () => {
+    if (!antTeam()) return '';
+    const a = state.ant, pct = Math.min(100, Math.round((100 * a.pot) / a.target));
+    return `<div class="ant-team"><div class="ant-team-head"><span>🤝 Team: <b>${a.pot}</b> of ${a.target} points</span><span>${plural(a.bag, 'block')} in the bag</span></div>
+      <div class="ant-meter"><span style="width:${pct}%"></span></div></div>`;
+  };
+
+  let antMode = sessionStorage.getItem('antMode') || 'compete';
+  let antLevel = sessionStorage.getItem('antLevel') || 'normal';
+  const ANT_LEVELS = { easy: ['🌱', 'Easy', 35], normal: ['🐜', 'Normal', 45], hard: ['🔥', 'Hard', 55] };
+  const antTeam = () => state?.game === 'anthill' && state.ant?.mode === 'team';
 
   function antLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
-    return `<div class="card"><label>🐜 Anthill · a building game by Rowan Wojczuk Landfair</label>
+    setTimeout(() => {
+      app.querySelectorAll('[data-ant-mode]').forEach((b) => (b.onclick = () => { antMode = b.dataset.antMode; sessionStorage.setItem('antMode', antMode); render(); }));
+      app.querySelectorAll('[data-ant-level]').forEach((b) => (b.onclick = () => { antLevel = b.dataset.antLevel; sessionStorage.setItem('antLevel', antLevel); render(); }));
+    });
+    const team = antMode === 'team';
+    return `<div class="card"><label>Mode</label><div class="styles">
+          <button type="button" class="style-opt ${team ? '' : 'on'}" data-ant-mode="compete"><span class="style-icon">🏆</span><b>Compete</b><small>Score the most points.</small></button>
+          <button type="button" class="style-opt ${team ? 'on' : ''}" data-ant-mode="team"><span class="style-icon">🤝</span><b>Team</b><small>Everyone's points go in one pot. Reach the target before the blocks run out.</small></button>
+        </div>
+        ${team ? `<label style="margin-top:12px">Target</label><div class="styles">${Object.entries(ANT_LEVELS).map(([k, [icon, name, pts]]) =>
+          `<button type="button" class="style-opt ${antLevel === k ? 'on' : ''}" data-ant-level="${k}"><span class="style-icon">${icon}</span><b>${name}: ${pts} points</b><small>${{ easy: 'A comfortable start.', normal: 'Takes some planning.', hard: 'Every block has to count.' }[k]}</small></button>`).join('')}</div>` : ''}
+      </div>
+      <div class="card"><label>🐜 Anthill · a building game by Rowan Wojczuk Landfair</label>
         <p class="sub" style="text-align:left">Take turns placing a block from your hand on the 4×4 board: on top of a stack (up to 3 high) or next to one, never diagonally.
         Then draw a new block. Make groups of <b>4 or more</b> connected blocks of one color (up and down counts) to score them:
-        wood 1, grey 3, brown 5, black 7, +1 for each block past four. Green is wild, and <b>three connected greens win instantly</b>.</p></div>
+        wood 1, grey 3, brown 5, black 7, +1 for each block past four. Green is wild, and ${team
+          ? `<b>three connected greens lose the game</b> for the team. Work together (talking is allowed!) to reach <b>${ANT_LEVELS[antLevel][2]} points</b> before the blocks run out.`
+          : '<b>three connected greens win instantly</b>.'}</p></div>
       <button id="start" ${count < 2 || count > 4 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 2 ? 'You need at least 2 players.' : count > 4 ? 'Anthill is for 2–4 players.' : `${count} players, ${count === 2 ? '7' : '4'} blocks each. A random player goes first.`}</p>`;
   }
@@ -1381,7 +1490,7 @@
     let status;
     if (state.phase === 'choose') {
       status = a.choose.mine
-        ? `<div class="card ant-choose"><label>You decide</label><p>${esc(a.turnName)}'s green block could finish two groups. Which one scores?</p>
+        ? `<div class="card ant-choose"><label>You decide</label><p>${antTeam() ? 'Your' : `${esc(a.turnName)}'s`} green block could finish two groups. Which one scores?</p>
             ${a.choose.options.map((o, i) => `<button class="secondary" data-option="${i}">${antBlock(o.color)} ${ANT_COLORS[o.color].name} group of ${o.size} · ${o.points} points</button>`).join('')}</div>`
         : `<p class="big">${esc(a.choose.chooserName)} is deciding…</p><p class="sub">A green block could finish two groups. ${esc(a.choose.chooserName)} picks which one scores.</p>`;
     } else if (a.myTurn) {
@@ -1393,7 +1502,7 @@
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🐜 Anthill · ${plural(a.bag, 'block')} in the bag</span></span></div>
       <section class="stage ant-stage">
-        ${antEventsBanner()}${status}
+        ${antTeamBar()}${antEventsBanner()}${status}
         <div class="ant-board-wrap ${a.myTurn ? 'my-turn' : ''}">${antBoardSvg({ clickable: a.myTurn && hand.length > 0, outline, ghost: hand[antSlot] })}</div>
         ${a.myTurn && hand.length ? `<p class="sub ant-hint">${antPreview ? 'Tap the same spot again to place it there.' : 'Point at a spot on the board to preview your block. Click (or tap twice) to place it.'}</p>` : ''}
         ${antRotateButtons()}
@@ -1440,7 +1549,7 @@
       ? `<b>${esc(a.choose.chooserName)}</b> is choosing which group ${esc(a.turnName)}'s green block finishes…`
       : `<b>${esc(a.turnName)}</b>'s turn · ${plural(a.bag, 'block')} in the bag`;
     const outline = state.phase === 'choose' ? a.choose.options.flatMap((o) => o.cells) : [];
-    return `${antEventsBanner()}<p class="screen-say">${status}</p>
+    return `${antTeamBar()}${antEventsBanner()}<p class="screen-say">${status}</p>
       <div class="ant-board-wrap big">${antBoardSvg({ outline })}</div>${antRotateButtons()}${antLegend()}${antScoredCard()}`;
   }
 
@@ -1704,6 +1813,8 @@
         if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `🎯 ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
           <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
+        if (s.game === 'anthill' && s.ant.mode === 'team') return `<p class="screen-big">${antTeamHeadline()}</p><p class="screen-say">${antTeamSummary()}</p>
+          <div class="ant-board-wrap big">${antBoardSvg()}</div>${antScoredCard()}`;
         if (s.ant?.instant) return `<p class="screen-big">🐜 ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div><div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
         const order = [1, 0, 2].filter((i) => top[i]);
@@ -1723,7 +1834,7 @@
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
     const st = state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() ? 'The team' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
@@ -2033,7 +2144,7 @@
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: fourMode }));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : fourMode, level: antLevel }));
     wireStylePicker();
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
@@ -2248,7 +2359,30 @@
     document.getElementById('leave').onclick = leave;
   }
 
+  const antTeamHeadline = () => ({ won: '🤝 Target reached!', greens: '💚 Three greens!', lost: '😓 Out of blocks!' })[state.ant.result];
+  const antTeamSummary = () => {
+    const a = state.ant;
+    if (a.result === 'won') return `The team scored <b>${a.pot}</b> of ${a.target} points${a.bag ? ` with ${plural(a.bag, 'block')} still in the bag` : ''}. Everyone wins!`;
+    if (a.result === 'greens') return `Three green blocks connected, so the team loses, with ${a.pot} of ${a.target} points.`;
+    return `The blocks ran out at <b>${a.pot}</b> of ${a.target} points: ${a.target - a.pot} short.`;
+  };
+  function renderAntTeamOver() {
+    setTimeout(antAnimate);
+    app.innerHTML = `
+      <p class="podium">${state.ant.result === 'won' ? '🤝' : '🐜'}</p>
+      <p class="big">${antTeamHeadline()}</p>
+      <p class="sub">${antTeamSummary()}</p>
+      <div class="ant-board-wrap" style="max-width:420px;margin:0 auto;width:100%">${antBoardSvg()}</div>
+      ${antScoredCard()}
+      <div class="card">${playerList()}</div>
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
+  }
+
   function renderOver() {
+    if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
     const instant = state.ant?.instant;
