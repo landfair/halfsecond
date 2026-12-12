@@ -1,4 +1,4 @@
-// Sure I'm Sure: rules helpers. Everyone writes a hard trivia question (one they think about half the
+// Half Right: rules helpers. Everyone writes a hard trivia question (one they think about half the
 // table can answer) with its answer; if exactly half get it right, the writer scores N points, and if
 // everyone or no one gets it, the writer loses N. Each player has confidence chips numbered 1..N (N = players). For each
 // question, everyone but its author answers and bets one unused chip: right keeps the chip (its number is

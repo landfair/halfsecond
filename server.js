@@ -99,7 +99,7 @@ function createRoom(code = newCode()) {
     four: null, // Either Four state for the current game
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
-    sure: null, // Sure I'm Sure state for the current game
+    sure: null, // Half Right state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -1085,7 +1085,7 @@ function plumeView(room, token) {
 }
 
 
-// ---------- Sure I'm Sure (3–10 players) ----------
+// ---------- Half Right (3–10 players) ----------
 // Everyone writes a hard trivia question and its answer. Each player has confidence chips numbered 1..N.
 // For each question, everyone but its author answers and bets an unused chip; the author checks the answers
 // (pre-marked by fuzzy matching, see sure.js). Right: keep the chip, worth its number. Wrong: the chip is lost.
@@ -1457,7 +1457,7 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
-    if (room.game === 'sure' && room.players.length >= 10) return ack?.({ ok: false, error: "Sure I'm Sure is for up to 10 players, and that game is full." });
+    if (room.game === 'sure' && room.players.length >= 10) return ack?.({ ok: false, error: "Half Right is for up to 10 players, and that game is full." });
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Either Four is for up to 10 players, and that game is full.' });
@@ -1731,7 +1731,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // ----- Sure I'm Sure -----
+  // ----- Half Right -----
   const sureCtx = (phase) => {
     const { room, player } = ctx();
     return room && room.game === 'sure' && room.sure && room.phase === phase ? { room, player } : {};

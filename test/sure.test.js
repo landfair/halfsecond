@@ -1,4 +1,4 @@
-// Checks for Sure I'm Sure's answer matching and writer bonus. Run: node test/sure.test.js
+// Checks for Half Right's answer matching and writer bonus. Run: node test/sure.test.js
 const assert = require('assert');
 const { matches, halfRight } = require('../sure');
 
@@ -27,4 +27,4 @@ assert.equal(writerPoints(1, 2, 3), 3);
 assert.equal(writerPoints(2, 2, 3), -3);
 assert.equal(writerPoints(1, 1, 3), 0, "one answerer can't be half");
 
-console.log("Sure I'm Sure matching and bonus work.");
+console.log("Half Right matching and bonus work.");

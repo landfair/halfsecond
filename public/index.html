@@ -532,7 +532,7 @@
   body.ewp .four-frame { fill: var(--nyu); stroke: none; }
   body.ewp .four-pick { border: 2px solid #ccc; }
   body.ewp .four-pick.on { box-shadow: 0 0 0 3px var(--nyu); }
-  /* ---------- Sure I'm Sure: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips) ---------- */
+  /* ---------- Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips) ---------- */
   body.sure {
     --ink: #222; --ink-soft: #5a554a; --page: #5b5b5b; --paper: #fbf8f0; --gold: #f2d5a6; --red: #c0392b; --rule: #a9c6e8; --blue: #0b5394; --ok: #2e7d32;
     --tomato: var(--red); --sunny: var(--gold); --mint: #eef3e6; --sky: #eef4fb; --grape: var(--blue);
@@ -1358,7 +1358,7 @@
       : `The board is full. ${state.four.draw ? "It's a tie at the top!" : `${esc(state.four.winner)} has the most points.`}`}</p>
     <div class="four-wrap">${fourBoardSvg()}</div>`;
 
-  // ---------- Sure I'm Sure ----------
+  // ---------- Half Right ----------
   let surePick = null; // the chip chosen for the current question (before sending)
   let surePickFor = '';
   let sureDraft = ''; // the answer being typed (kept when tapping a chip redraws the screen)
@@ -1370,8 +1370,8 @@
   function sureLobbyControls(count) {
     const n = Math.max(count, 3);
     const demo = Array.from({ length: Math.min(n, 10) }, (_, i) => sureChip(i + 1, '#e63946')).join('');
-    if (!state.me.isGM) return `<div class="card sure-rules"><div class="sure-title">Sure I'm Sure</div><p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
-    return `<div class="card sure-rules"><div class="sure-title">Sure I'm Sure</div><p class="sure-tag">How sure are you, really?</p>
+    if (!state.me.isGM) return `<div class="card sure-rules"><div class="sure-title">Half Right</div><p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    return `<div class="card sure-rules"><div class="sure-title">Half Right</div><p class="sure-tag">How sure are you, really?</p>
         <ol><li><b>Write a stumper.</b> Everyone writes a hard trivia question, with its answer, that you think about <b>half</b> the table can answer.
           <small>Who was the Beatles' original drummer? Which man has won the most Grand Slam singles titles?</small></li>
           <li><b>Bet your confidence.</b> You get ${count >= 3 ? count : 'N'} chips, numbered 1 to ${count >= 3 ? count : 'N'} (one per player). For each question, answer it and bet one chip: high = sure, low = not so sure. Each chip can only be bet once.</li>
@@ -1380,7 +1380,7 @@
         <div class="sure-rack demo">${demo}</div>
         <p>After every question has been asked, the highest total wins.</p></div>
       <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — deal!</button>
-      <p class="sub">${count < 3 ? `Sure I'm Sure needs at least 3 players: ${plural(3 - count, 'more')} to go.` : count > 10 ? "Sure I'm Sure is for up to 10 players." : `${count} players · ${count} questions · chips 1–${count}.`}</p>`;
+      <p class="sub">${count < 3 ? `Half Right needs at least 3 players: ${plural(3 - count, 'more')} to go.` : count > 10 ? "Half Right is for up to 10 players." : `${count} players · ${count} questions · chips 1–${count}.`}</p>`;
   }
 
   /** My chips: the ones left to bet (tappable while answering), plus what I've kept and lost. */
@@ -1418,7 +1418,7 @@
     let stage = '';
     if (state.phase === 'sure-write') {
       const left = state.players.filter((p) => p.connected && !sm.wroteQ[p.name]).map((p) => esc(p.name));
-      stage = `<div class="sure-title">Sure I'm Sure</div>
+      stage = `<div class="sure-title">Half Right</div>
         <p class="sub">Write a hard trivia question that you think <b>half</b> the table can answer. If exactly half get it, you score ${sm.n} points; if everyone or no one does, you lose ${sm.n}. You'll check the answers.</p>
         <form class="card" id="sure-q-form"><label for="sure-q">${sm.myQuestion ? 'Your question (you can still change it)' : 'Your question'}</label>
           <textarea id="sure-q" maxlength="200" rows="3" placeholder="e.g. Who was the Beatles' original drummer?" required>${esc(sm.myQuestion?.q ?? '')}</textarea>
@@ -1454,7 +1454,7 @@
         ${sureRack()}`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Sure I'm Sure${['sure-answer', 'sure-judge', 'sure-reveal'].includes(state.phase) ? ` · ${sm.no}/${sm.of}` : ''}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Half Right${['sure-answer', 'sure-judge', 'sure-reveal'].includes(state.phase) ? ` · ${sm.no}/${sm.of}` : ''}</span></span></div>
       <section class="stage sure-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -1478,12 +1478,12 @@
     document.getElementById('sure-next')?.addEventListener('click', () => socket.emit('sure-next'));
   }
 
-  /** Sure I'm Sure on the big screen. */
+  /** Half Right on the big screen. */
   function screenSure() {
     const sm = state.sure;
     if (state.phase === 'sure-write') {
       const left = state.players.filter((p) => p.connected && !sm.wroteQ[p.name]).map((p) => esc(p.name));
-      return `<div class="sure-title big">Sure I'm Sure</div><p class="screen-say">Everyone, write a hard trivia question on your phone. ${left.length ? `Waiting on ${left.join(', ')}.` : ''}</p>`;
+      return `<div class="sure-title big">Half Right</div><p class="screen-say">Everyone, write a hard trivia question on your phone. ${left.length ? `Waiting on ${left.join(', ')}.` : ''}</p>`;
     }
     if (state.phase === 'sure-answer') return `${sureQ(sm)}<p class="screen-say">Answer and bet a chip! ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}</p>`;
     if (state.phase === 'sure-judge') return `${sureQ(sm)}<p class="screen-say">${esc(sm.authorName)} is checking the answers…</p>`;
@@ -1500,7 +1500,7 @@
   function sureOverHtml(big = false) {
     const top = Math.max(...state.players.map((p) => p.score));
     const winners = state.players.filter((p) => p.score === top).map((p) => esc(p.name));
-    return `<div class="sure-title ${big ? 'big' : ''}">Sure I'm Sure</div>
+    return `<div class="sure-title ${big ? 'big' : ''}">Half Right</div>
       <p class="${big ? 'screen-big' : 'big'}">${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}!</p>
       <p class="sub">${plural(top, 'point')}${winners.length > 1 ? ' each' : ''}.</p>
       <div class="card"><label>Chips kept, plus points as a writer</label>${sureStandings()}</div>
@@ -2619,12 +2619,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'sure' ? { icon: '🎰', name: "Sure I'm Sure" } : state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
+    const st = state.game === 'sure' ? { icon: '🎯', name: "Half Right" } : state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `Sure I'm Sure${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `Half Right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -2660,7 +2660,7 @@
     // nom de plume has its own look, from the printed rules: gray and white, typewriter type, blue headings.
     const game = state ? state.game : homeView();
     document.body.classList.toggle('plume', !ewp && game === 'plume');
-    // Sure I'm Sure: a high-stakes card table (green felt, gold trim, poker chips).
+    // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : '#3ec9b6';
     document.title = ewp ? 'Half Second · NYU Expository Writing Program' : 'Half Second';
@@ -2787,7 +2787,7 @@
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'Simpatico', icon: '🤜', players: '4–6 players', color: 'var(--grape)',
       how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },
-    sure: { name: "Sure I'm Sure", icon: '🎰', players: '3–10 players', color: '#0f6b45',
+    sure: { name: "Half Right", icon: '🎯', players: '3–10 players', color: '#c0392b',
       how: 'Write a stumper, then bet numbered confidence chips on your answers. Right: keep the chip. Wrong: lose it.' },
     plume: { name: 'nom de plume', icon: '🪶', players: '3–10 players', color: '#666',
       how: "By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. Who's behind the words? Write anonymous answers, then unmask each other." },
@@ -2797,7 +2797,7 @@
   // or the join page (#join, or a ?code= link). The address keeps the browser's back button working.
   const params0 = new URLSearchParams(location.search);
   function homeView() {
-    const hash = location.hash.slice(1) === 'buzzer' ? 'trivia' : location.hash.slice(1); // Buzzer's id is still "trivia"
+    const hash = ({ buzzer: 'trivia', halfright: 'sure' })[location.hash.slice(1)] ?? location.hash.slice(1); // Buzzer's id is still "trivia", Half Right's "sure"
     if (GAMES[hash] && !GAMES[hash].soon) return hash;
     if (hash === 'join' || params0.get('code')) return 'join';
     return 'landing';
@@ -2822,7 +2822,7 @@
       <h2 class="tiles-title">Start a game</h2>
       <div class="tiles-grid">${Object.entries(GAMES).map(([key, g]) => g.soon
         ? `<div class="game-tile soon" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b><small>Coming soon</small></div>`
-        : `<a class="game-tile" href="#${key === 'trivia' ? 'buzzer' : key}" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b>
+        : `<a class="game-tile" href="#${({ trivia: 'buzzer', sure: 'halfright' })[key] ?? key}" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b>
              <small>${g.how}</small><span class="tile-players">${g.players}</span></a>`).join('')}</div>
       <p class="sub small-note">Hosting a room? Pick a game, then choose <b>📺 Host on a big screen</b> on a laptop or TV.</p>`;
     document.getElementById('quick-join').onsubmit = (e) => {

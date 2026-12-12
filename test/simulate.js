@@ -965,7 +965,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     NP.forEach((p) => p.s.close());
   }
 
-  // Sure I'm Sure: questions, confidence chips 1..N, keep or lose them, writer bonus for exactly half right.
+  // Half Right: questions, confidence chips 1..N, keep or lose them, writer bonus for exactly half right.
   {
     const names = ['Sia', 'Sol', 'Sam', 'Sal'];
     const SU = names.map((n) => Object.assign(player(n), { autoNext: false }));
@@ -1029,7 +1029,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
       by(author).s.emit('sure-next');
       await syncAll((s) => s.phase === (qn === 4 ? 'over' : 'sure-answer'));
     }
-    console.log(`Sure I'm Sure works: 4 questions, scores ${SU[0].state.players.map((p) => `${p.name} ${p.score}`).join(', ')}, ${bonuses} writer bonuses.`);
+    console.log(`Half Right works: 4 questions, scores ${SU[0].state.players.map((p) => `${p.name} ${p.score}`).join(', ')}, ${bonuses} writer bonuses.`);
     SU.forEach((p) => p.s.close());
   }
 
