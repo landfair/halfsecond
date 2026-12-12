@@ -7,7 +7,7 @@
 <title>Half Second</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Alfa+Slab+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@1,400&display=swap" rel="stylesheet">
 <style>
   /* A party-game look: bright paper colors, chunky rounded type, thick ink outlines and
      hard "sticker" shadows, so everything feels drawn and pressable. */
@@ -532,103 +532,119 @@
   body.ewp .four-frame { fill: var(--nyu); stroke: none; }
   body.ewp .four-pick { border: 2px solid #ccc; }
   body.ewp .four-pick.on { box-shadow: 0 0 0 3px var(--nyu); }
-  /* ---------- Sure I'm Sure: a high-stakes card table ---------- */
+  /* ---------- Sure I'm Sure: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips) ---------- */
   body.sure {
-    --ink: #1d1a14; --ink-soft: #5b5446; --page: #0f6b45; --paper: #fbf5e6; --gold: #d4a62a; --gold-dark: #8a6a12; --felt-dark: #0a4a30;
-    --tomato: #b3261e; --sunny: var(--gold); --mint: #d9f0e3; --sky: #e9f3ee; --grape: var(--felt-dark);
-    --tomato-soft: #f6dcd9; --sunny-soft: #f7ecc9; --mint-soft: #e5f4ec; --grape-soft: #f3efe2;
-    --stroke: 2px solid var(--gold-dark); --pop: 0 3px 0 var(--gold-dark); --radius: 12px;
-    background: radial-gradient(ellipse at 50% 30%, #198a5a 0%, #0f6b45 45%, #08432b 100%) fixed;
-    font: 500 16px/1.45 "Montserrat", system-ui, sans-serif;
+    --ink: #222; --ink-soft: #5a554a; --page: #5b5b5b; --paper: #fbf8f0; --gold: #f2d5a6; --red: #c0392b; --rule: #a9c6e8; --blue: #0b5394; --ok: #2e7d32;
+    --tomato: var(--red); --sunny: var(--gold); --mint: #eef3e6; --sky: #eef4fb; --grape: var(--blue);
+    --tomato-soft: #f6dcd9; --sunny-soft: #fbf3e2; --mint-soft: #eef3e6; --grape-soft: #eef4fb;
+    --stroke: 2px solid var(--ink); --pop: 0 2px 0 rgba(0,0,0,.25); --radius: 3px;
+    background: var(--page); background-image: none;
+    font: 400 16px/1.5 "Courier Prime", "Courier New", monospace;
   }
-  body.sure .big, body.sure .screen-big { font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; color: #fbf5e6; text-shadow: 0 2px 0 #0006; letter-spacing: .01em; }
-  body.sure .card .big { color: var(--ink); text-shadow: none; }
-  body.sure .sub, body.sure .screen-say, body.sure .topbar, body.sure .link { color: #e8f2ea; }
-  body.sure .sub b, body.sure .screen-say b, body.sure .topbar b { color: #f7d566; }
+  body.sure .big, body.sure .screen-big { font-family: "Courier Prime", monospace; font-weight: 700; color: var(--gold); text-shadow: none; }
+  body.sure .card .big { color: var(--ink); }
+  body.sure .sub, body.sure .screen-say, body.sure .topbar, body.sure .link { color: #eee; }
+  body.sure .sub b, body.sure .screen-say b, body.sure .topbar b { color: var(--gold); }
   body.sure .card .sub { color: var(--ink-soft); }
   body.sure .card .sub b { color: var(--ink); }
-  body.sure label { color: var(--gold-dark); letter-spacing: .08em; font-weight: 800; }
-  body.sure .card { border: 2px solid var(--gold); box-shadow: 0 4px 0 var(--gold-dark), 0 10px 24px #0004; }
-  body.sure button { font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; letter-spacing: .02em; background: linear-gradient(#f0c94a, #d4a62a); color: #2a1d00; border: 2px solid var(--gold-dark); box-shadow: 0 4px 0 var(--gold-dark); }
-  body.sure button:hover:not(:disabled) { background: linear-gradient(#f7d566, #ddb236); }
-  body.sure button:disabled { background: #cfc6ad; color: #7a725e; border-color: #a99f84; box-shadow: none; }
-  body.sure button.secondary, body.sure .style-opt { background: var(--paper); color: var(--ink); }
-  body.sure .link { background: none; border: 0; box-shadow: none; font-family: "Montserrat", sans-serif; }
-  body.sure .round-tag { background: var(--felt-dark); color: #f7d566; border: 1.5px solid var(--gold); }
-  body.sure .room-code { color: #f7d566; -webkit-text-stroke: 0; text-shadow: 0 3px 0 var(--felt-dark); font-family: "Alfa Slab One", serif; }
-  body.sure h1, body.sure .screen-logo { color: #f7d566; text-shadow: 0 3px 0 var(--felt-dark); -webkit-text-stroke: 0; }
-  body.sure h1 span, body.sure .screen-logo span { color: #fbf5e6; }
-  body.sure .players li { border: 2px solid var(--gold); }
-  body.sure .players li.me { background: #f7ecc9; }
-  body.sure .tag.warn { background: var(--felt-dark); color: #f7d566; border-color: var(--gold); }
-  body.sure .setup-head { background: radial-gradient(ellipse at 50% 0%, #198a5a, #0a4a30); color: #fbf5e6; border-color: var(--gold); }
-  body.sure .setup-head h2 { font-family: "Alfa Slab One", serif; font-weight: 400; color: #f7d566; }
-  body.sure .setup-head .sub { color: #e8f2ea; }
-  body.sure input, body.sure textarea { border: 2px solid var(--gold-dark); }
-  body.sure input:focus, body.sure textarea:focus { box-shadow: 0 0 0 4px #f7d56688; }
-  .sure-title { font-family: "Alfa Slab One", Georgia, serif; font-size: 38px; line-height: 1.05; text-align: center; color: #f7d566; text-shadow: 0 3px 0 #0a4a30, 0 0 18px #f7d56655; transform: rotate(-2deg); margin: 6px 0; }
-  .card .sure-title { color: var(--felt-dark); text-shadow: 0 2px 0 var(--gold); }
-  .sure-title.big { font-size: 80px; }
-  .sure-tag { text-align: center; font-style: italic; margin: 0 0 8px; color: var(--ink-soft); }
+  body.sure label { font-family: "Courier Prime", monospace; color: var(--red); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+  body.sure .card { background: var(--paper); border: 0; border-radius: 2px; box-shadow: 0 2px 0 rgba(0,0,0,.25); border-top: 2px solid var(--red); }
+  body.sure button { font-family: "Courier Prime", monospace; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; background: var(--paper); color: var(--red); border: 2px solid var(--red); border-radius: 2px; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
+  body.sure button:hover:not(:disabled) { background: #fff; }
+  body.sure button:disabled { background: #ddd8cc; color: #8a8478; border-color: #8a8478; box-shadow: none; }
+  body.sure button.secondary, body.sure .style-opt { background: var(--paper); color: var(--ink); border-color: var(--ink); text-transform: none; }
+  body.sure .link { background: none; border: 0; box-shadow: none; text-transform: none; }
+  body.sure .round-tag { background: var(--paper); color: var(--red); border: 1.5px solid var(--red); font-family: "Courier Prime", monospace; font-weight: 700; }
+  body.sure .room-code { color: var(--gold); -webkit-text-stroke: 0; text-shadow: none; font-family: "Courier Prime", monospace; }
+  body.sure h1, body.sure .screen-logo { color: var(--gold); text-shadow: none; -webkit-text-stroke: 0; font-family: "Courier Prime", monospace; font-weight: 400; transform: none; }
+  body.sure h1 span, body.sure .screen-logo span { color: #fff; }
+  body.sure .players li { border: 0; border-radius: 2px; background: var(--paper); }
+  body.sure .players li.me { background: #fbf3e2; box-shadow: inset 4px 0 0 var(--red); }
+  body.sure .tag { font-family: "Courier Prime", monospace; text-transform: none; letter-spacing: 0; }
+  body.sure .tag.warn { background: var(--paper); color: var(--red); border-color: var(--red); }
+  body.sure .setup-head { background: var(--page); color: #fff; border-color: var(--ink); }
+  body.sure .setup-head h2 { font-family: "Courier Prime", monospace; font-weight: 400; color: var(--gold); text-transform: lowercase; }
+  body.sure .setup-head .sub { color: #eee; }
+  body.sure input, body.sure textarea { font-family: "Courier Prime", monospace; font-size: 18px; color: var(--blue); border: 0; border-bottom: 1.5px solid var(--blue); border-radius: 0; background: transparent; padding-left: 2px; }
+  body.sure textarea { background: repeating-linear-gradient(transparent 0 27px, var(--rule) 27px 28px) 0 9px / 100% 28px local; line-height: 28px; }
+  body.sure input:focus, body.sure textarea:focus { outline: none; box-shadow: none; background-color: #fff8e6; }
+  .sure-title { font-family: "Courier Prime", "Courier New", monospace; font-weight: 400; font-size: 36px; line-height: 1.05; text-align: center; color: var(--gold); text-transform: lowercase; white-space: nowrap; margin: 6px 0 0; }
+  .sure-title::after { content: 'How sure are you, really?'; display: block; text-transform: none; white-space: normal; font: italic 400 15px "Zilla Slab", Georgia, serif; margin-top: 8px; }
+  .card .sure-title { color: var(--ink); }
+  .sure-title.big { font-size: 84px; }
+  .sure-title.big::after { font-size: 26px; }
+  .sure-tag { display: none; }
   .sure-rules { text-align: left; }
   .sure-rules ol { padding-left: 22px; display: grid; gap: 8px; margin: 6px 0; }
   .sure-rules small { display: block; color: var(--ink-soft); font-style: italic; }
-  .poker { --c: #e63946; position: relative; display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; flex: none;
-    background: radial-gradient(circle, var(--c) 0 52%, transparent 53%), repeating-conic-gradient(var(--c) 0 22.5deg, #fff 22.5deg 45deg);
-    box-shadow: 0 0 0 2px #0006, 0 3px 0 2px #0005; }
-  .poker::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 2px dashed #ffffffcc; }
-  .poker b { position: relative; z-index: 1; font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; font-size: 17px; color: white; text-shadow: 0 1px 2px #000a, 0 0 1px #000; }
-  .poker.small { width: 30px; height: 30px; }
-  .poker.small::after { inset: 6px; border-width: 1.5px; }
-  .poker.small b { font-size: 12px; }
-  .poker.lost { filter: grayscale(1) opacity(.45); }
-  .poker.lost::before { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: 3px; background: #b3261e; transform: rotate(-35deg); z-index: 2; border-radius: 2px; }
-  .sure-rack { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 6px 0; }
+  /* a chip is a rubber stamp in its player's color */
+  .poker { --c: #c0392b; position: relative; display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; flex: none; background: #fbf8f0; border: 3px solid var(--c); }
+  .poker::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; border: 2px dashed var(--c); opacity: .6; }
+  .poker b { position: relative; z-index: 1; font-family: "Courier Prime", monospace; font-weight: 700; font-size: 19px; color: var(--c); }
+  .poker.small { width: 28px; height: 28px; border-width: 2px; }
+  .poker.small::after { inset: 2px; border-width: 1px; }
+  .poker.small b { font-size: 13px; }
+  .poker.lost { filter: grayscale(1); opacity: .4; }
+  .poker.lost::before { content: ''; position: absolute; left: -3px; right: -3px; top: 50%; height: 2px; background: var(--red); transform: rotate(-35deg); z-index: 2; }
+  .sure-rack { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 8px 0; }
   .sure-rack.demo { margin: 10px 0; }
   .sure-rack.small { gap: 3px; justify-content: flex-start; }
   body.sure .chip-btn { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 50%; transition: transform .12s; }
-  body.sure .chip-btn:hover:not(:disabled) { background: none; transform: translateY(-3px); }
-  body.sure .chip-btn.on { transform: translateY(-8px) scale(1.15); filter: drop-shadow(0 0 8px #f7d566); }
-  .chip-btn .poker { width: 52px; height: 52px; }
-  .chip-btn .poker b { font-size: 20px; }
-  .sure-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-soft); font-style: italic; padding: 0 6px; }
+  body.sure .chip-btn:hover:not(:disabled) { background: none; transform: translateY(-2px); }
+  body.sure .chip-btn.on { transform: rotate(-8deg) scale(1.12); }
+  body.sure .chip-btn.on .poker { background: var(--c); }
+  body.sure .chip-btn.on .poker::after { border-color: #fbf8f0; opacity: .8; }
+  body.sure .chip-btn.on .poker b { color: #fbf8f0; }
+  .chip-btn .poker { width: 54px; height: 54px; }
+  .chip-btn .poker b { font-size: 22px; }
+  .sure-scale { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-soft); font-style: italic; padding: 0 6px; }
   .sure-scale span:last-child::before { content: '→ '; }
   .sure-piles { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; color: var(--ink-soft); }
-  .sure-piles span { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .sure-card { position: relative; width: 100%; max-width: 480px; margin: 0 auto; background: var(--paper); color: var(--ink); border: 3px solid var(--gold); border-radius: 14px;
-    padding: 18px 18px 20px; box-shadow: 0 0 0 4px #fbf5e6, 0 0 0 6px var(--gold-dark), 0 12px 26px #0005; text-align: center; }
-  .sure-card p { margin: 6px 0 0; font-family: Georgia, serif; font-size: 22px; line-height: 1.3; font-weight: 700; }
-  .sure-qno { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-dark); font-weight: 800; }
-  .sure-key { margin-top: 12px; display: inline-block; background: var(--felt-dark); color: #f7d566; font-family: "Alfa Slab One", serif; font-size: 22px; padding: 6px 16px; border-radius: 8px; border: 2px solid var(--gold); }
-  .sure-key.small { font-size: 15px; font-family: "Montserrat", sans-serif; font-weight: 700; }
-  .sure-results, .sure-judge, .sure-standings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; max-width: 480px; margin: 0 auto; }
-  .sure-results li, .sure-judge li { display: flex; align-items: center; gap: 10px; background: var(--paper); border: 2px solid var(--gold); border-radius: 12px; padding: 8px 10px; text-align: left; }
+  .sure-piles > span { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  /* the question: typed on a ruled index card with a red header line */
+  .sure-card { position: relative; width: 100%; max-width: 480px; margin: 0 auto; color: var(--ink); text-align: left; padding: 0 16px 16px; box-shadow: 0 2px 0 rgba(0,0,0,.25);
+    background: linear-gradient(var(--paper) 0 40px, var(--red) 40px 42px, transparent 42px), repeating-linear-gradient(var(--paper) 0 27px, var(--rule) 27px 28px) 0 42px; background-color: var(--paper); }
+  .sure-card p { margin: 0; font-family: "Courier Prime", monospace; font-size: 20px; line-height: 28px; font-weight: 400; }
+  .sure-qno { display: flex; justify-content: space-between; gap: 10px; height: 42px; align-items: center; font: 700 13px "Courier Prime", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--red); }
+  .sure-key { margin-top: 6px; font: 700 22px/28px "Courier Prime", monospace; color: var(--blue); }
+  .sure-key::before { content: 'A: '; color: var(--red); }
+  .sure-key.small { font-size: 16px; }
+  .sure-key.small::before { content: ''; }
+  .sure-results, .sure-judge, .sure-standings { list-style: none; margin: 0; padding: 0; display: grid; width: 100%; max-width: 480px; margin: 0 auto; }
+  .sure-results, .sure-judge { background: var(--paper); padding: 4px 14px; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+  .sure-results li, .sure-judge li { display: flex; align-items: center; gap: 10px; padding: 8px 0; text-align: left; border-bottom: 1px solid var(--rule); }
+  .sure-results li:last-child, .sure-judge li:last-child { border-bottom: 0; }
   .sure-results li > span:not(.poker), .sure-judge li > span:not(.poker) { display: grid; flex: 1; min-width: 0; }
-  .sure-results li small, .sure-judge li small { font-size: 15px; overflow-wrap: anywhere; }
-  .sure-results li em { font-style: normal; font-family: "Alfa Slab One", serif; font-size: 22px; color: #0f6b45; }
-  .sure-results li.wrong { background: #efe9da; border-color: #b9ad8c; }
-  .sure-results li.wrong em { color: #b3261e; }
-  .sure-results.big li small { font-size: 22px; }
-  .sure-results.big li b { font-size: 22px; }
+  .sure-results li small, .sure-judge li small { font-size: 16px; color: var(--blue); overflow-wrap: anywhere; }
+  .sure-results li em { font: 700 17px "Courier Prime", monospace; font-style: normal; letter-spacing: .04em; color: var(--ok); border: 3px solid currentColor; padding: 0 6px; transform: rotate(-6deg); }
+  .sure-results li.wrong small { text-decoration: line-through; text-decoration-color: var(--red); }
+  .sure-results li.wrong em { color: var(--red); }
+  .sure-results.big li small { font-size: 24px; }
+  .sure-results.big li b { font-size: 24px; }
+  .sure-results.big li em { font-size: 24px; }
   .sure-yn { display: flex; gap: 6px; }
-  .sure-bonus { text-align: center; font-size: 14px; color: #e8f2ea; margin: 10px 0 2px; }
-  .sure-bonus.hit { color: #f7d566; font-weight: 700; }
-  .sure-bonus.hit b { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 18px; }
-  .sure-bonus.miss { color: #ffb4ab; font-weight: 700; }
-  .sure-bonus.miss b { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 18px; }
+  .sure-bonus { text-align: center; font: italic 400 16px "Zilla Slab", Georgia, serif; color: #eee; margin: 12px 0 4px; }
+  .sure-bonus.hit, .sure-bonus.miss { color: var(--gold); }
+  .sure-bonus b { font: 700 18px "Courier Prime", monospace; font-style: normal; }
+  .sure-bonus.miss b { color: #ffb4ab; }
   .card .sure-bonus { color: var(--ink-soft); }
-  .sure-bonus-chip.neg { background: #b3261e; color: white; }
-  .sure-bonus-chip { align-self: center; margin-left: 4px; font-size: 12px; font-weight: 800; background: var(--felt-dark); color: #f7d566; border-radius: 999px; padding: 2px 8px; }
-  body.sure .sure-yn button { width: 46px; padding: 8px 0; font-size: 20px; }
-  body.sure .sure-yn button.on.yes { background: #198a5a; color: white; border-color: #0a4a30; box-shadow: 0 3px 0 #0a4a30; }
-  body.sure .sure-yn button.on.no { background: #b3261e; color: white; border-color: #6e1611; box-shadow: 0 3px 0 #6e1611; }
-  .sure-standings li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #c9b98b; text-align: left; }
+  .sure-bonus-chip { align-self: center; margin-left: 4px; font: 700 12px "Courier Prime", monospace; color: var(--ok); border: 2px solid currentColor; padding: 0 5px; transform: rotate(-4deg); }
+  .sure-bonus-chip.neg { color: var(--red); }
+  body.sure .sure-yn button { width: 46px; padding: 6px 0; font-size: 20px; text-transform: none; color: var(--ink-soft); border-color: #bbb; box-shadow: none; }
+  body.sure .sure-yn button.on.yes { background: var(--ok); color: #fff; border-color: var(--ok); transform: rotate(-6deg); }
+  body.sure .sure-yn button.on.no { background: var(--red); color: #fff; border-color: var(--red); transform: rotate(6deg); }
+  .sure-standings li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); text-align: left; }
   .sure-standings li b { min-width: 70px; }
   .sure-standings li > span { flex: 1; }
-  .sure-standings li em { font-style: normal; font-family: "Alfa Slab One", serif; font-size: 22px; }
-  body.screen .sure-card { max-width: 860px; }
-  body.screen .sure-card p { font-size: 44px; }
+  .sure-standings li em { font: 700 22px "Courier Prime", monospace; font-style: normal; color: var(--blue); }
+  body.screen .sure-card { max-width: 860px; padding: 0 28px 24px; background: linear-gradient(var(--paper) 0 64px, var(--red) 64px 67px, transparent 67px), repeating-linear-gradient(var(--paper) 0 55px, var(--rule) 55px 56px) 0 67px; background-color: var(--paper); }
+  body.screen .sure-qno { height: 67px; font-size: 20px; }
+  body.screen .sure-card p { font-size: 40px; line-height: 56px; }
+  body.screen .sure-key { font-size: 40px; line-height: 56px; }
   body.screen .sure-results { max-width: 860px; }
+  body.sure .screen-info { font-size: 16px; }
+  body.sure .screen-info span, body.sure.screen button { white-space: nowrap; }
+  body.sure .big { font-weight: 400; }
   /* ---------- nom de plume: the look of the printed rules (gray, white, typewriter type, blue headings) ---------- */
   body.plume {
     --ink: #1f1f1f; --ink-soft: #555; --page: #666; --paper: #f2f2f2; --plume-blue: #0b5394; --plume-sky: #cfe2f3;
@@ -1381,18 +1397,18 @@
         <span>Lost ${sm.lost[me].map((n) => sureChip(n, c, 'small lost')).join('') || '—'}</span></div>` : ''}</div>`;
   }
 
-  const sureQ = (sm, extra = '') => `<div class="sure-card"><span class="sure-qno">Question ${sm.no} of ${sm.of} · by ${esc(sm.authorName)}</span><p>${esc(sm.q)}</p>${extra}</div>`;
+  const sureQ = (sm, extra = '') => `<div class="sure-card"><span class="sure-qno"><span>Q ${sm.no} / ${sm.of}</span><span>from: ${esc(sm.authorName)}</span></span><p>${esc(sm.q)}</p>${extra}</div>`;
 
   /** The revealed question: the answer, then everyone's answer and chip, right or wrong. */
   function sureResults(L, big = false) {
     if (!L) return '';
-    return `<div class="sure-card"><span class="sure-qno">Question ${L.no} · by ${esc(L.author)}</span><p>${esc(L.q)}</p>
+    return `<div class="sure-card"><span class="sure-qno"><span>Q ${L.no} · answer</span><span>from: ${esc(L.author)}</span></span><p>${esc(L.q)}</p>
       <div class="sure-key">${esc(L.a)}</div></div>
       <div class="sure-bonus ${L.bonus > 0 ? 'hit' : L.bonus < 0 ? 'miss' : ''}">${L.rightCount} of ${L.results.length} got it · ${L.bonus > 0 ? `${esc(L.author)} hit the sweet spot: <b>+${L.bonus}</b>`
         : L.bonus < 0 ? `${L.rightCount ? 'too easy' : 'too hard'}! ${esc(L.author)} <b>−${-L.bonus}</b>` : `nothing for ${esc(L.author)}`}</div>
       <ul class="sure-results ${big ? 'big' : ''}">${L.results.map((r) => `<li class="${r.right ? 'right' : 'wrong'}">
         ${sureChip(r.chip, sureColor(r.name), r.right ? '' : 'lost')}<span><b>${esc(r.name)}</b><small>${esc(r.text)}</small></span>
-        <em>${r.right ? `+${r.chip}` : '✗'}</em></li>`).join('')}</ul>`;
+        <em>${r.right ? `+${r.chip}` : 'NO'}</em></li>`).join('')}</ul>`;
   }
 
   function renderSure() {
