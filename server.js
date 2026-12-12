@@ -9,6 +9,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
 const Anthill = require('./anthill');
+const Simpatico = require('./simpatico');
 const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
@@ -95,6 +96,7 @@ function createRoom(code = newCode()) {
     ant: null, // Anthill state for the current game
     dil: null, // Prisoner's Dilemma state for the current game
     four: null, // Either Four state for the current game
+    sim: null, // Simpatico state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -331,7 +333,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -824,7 +826,121 @@ function resetGame(room) {
   room.ant = null;
   room.dil = null;
   room.four = null;
+  room.sim = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
+}
+
+// ---------- Simpatico (4–6 players; by Alexander and Rowan Landfair) ----------
+// Each turn: the dealer rolls for an activity and draws a statement card; players answer on a scale
+// from strongly disagree to strongly agree; players in sync exchange tokens (see simpatico.js).
+const SIM_COLORS = ['#e4572e', '#f3a712', '#2fa84f', '#2e86ab', '#a23b72', '#6c4ab6'];
+const simDealer = (room) => room.sim.order[room.sim.dealer];
+
+function simStart(room, deck) {
+  const order = room.players.map((p) => p.token);
+  room.sim = {
+    order,
+    colors: Object.fromEntries(order.map((t, i) => [t, SIM_COLORS[i]])),
+    tokens: Object.fromEntries(order.map((t) => [t, Simpatico.TOKENS])),
+    got: Object.fromEntries(order.map((t) => [t, {}])),
+    deckName: Simpatico.DECKS[deck] ? deck : 'personality',
+    deck: Simpatico.shuffle(Simpatico.DECKS[Simpatico.DECKS[deck] ? deck : 'personality'].cards),
+    dealer: 0,
+    die: null,
+    activity: null,
+    card: null,
+    rollId: 0,
+    answers: {},
+    predictions: null,
+    last: null, // the last turn, revealed
+    turn: 0,
+  };
+  room.phase = 'sim-first'; // the host picks the most unusual player to deal first
+}
+
+/** Who has to answer this turn: in Reputation the dealer doesn't (they predict afterwards). */
+function simAnswerers(room) {
+  const dealer = simDealer(room);
+  return room.players.filter((p) => p.connected && !(room.sim.activity === 'reputation' && p.token === dealer));
+}
+
+function simBeginTurn(room) {
+  room.sim.die = null;
+  room.sim.activity = null;
+  room.sim.card = null;
+  room.sim.answers = {};
+  room.sim.predictions = null;
+  room.phase = 'roll';
+}
+
+/** The next connected player clockwise deals. */
+function simNextDealer(room) {
+  const { order } = room.sim;
+  for (let k = 1; k <= order.length; k++) {
+    const i = (room.sim.dealer + k) % order.length;
+    if (find(room, order[i])?.connected) { room.sim.dealer = i; break; }
+  }
+  simBeginTurn(room);
+}
+
+function simCheckAnswers(room) {
+  if (room.phase !== 'answer') return;
+  if (!simAnswerers(room).every((p) => p.token in room.sim.answers)) return;
+  if (room.sim.activity === 'reputation') room.phase = 'predict';
+  else simResolve(room);
+}
+
+function simResolve(room) {
+  const sim = room.sim;
+  const dealer = simDealer(room);
+  const pairs = Simpatico.exchanges(sim.activity, dealer, sim.answers, sim.predictions ?? {});
+  const done = Simpatico.exchange(sim.tokens, sim.got, pairs);
+  for (const p of room.players) p.score = Math.max(0, ...Object.values(sim.got[p.token] ?? {}));
+  const byName = (m) => Object.fromEntries(Object.entries(m ?? {}).map(([t, v]) => [nameOf(room, t), v]));
+  sim.turn += 1;
+  sim.last = {
+    turn: sim.turn,
+    activity: sim.activity,
+    card: Simpatico.QUESTIONS[sim.card],
+    dealerName: nameOf(room, dealer),
+    answers: byName(sim.answers),
+    predictions: byName(sim.predictions),
+    exchanges: done.map(([a, b]) => [nameOf(room, a), nameOf(room, b)]),
+  };
+  room.phase = room.players.some((p) => sim.tokens[p.token] <= 0) ? 'over' : 'reveal';
+}
+
+function simView(room, token) {
+  const sim = room.sim;
+  if (!sim) return null;
+  const dealer = simDealer(room);
+  const names = (list) => list.map((t) => nameOf(room, t));
+  const friends = Simpatico.friendships(sim.got).map(({ a, b, n }) => ({ a: nameOf(room, a), b: nameOf(room, b), n }));
+  const needed = room.phase === 'answer' ? simAnswerers(room).map((p) => p.token) : [];
+  return {
+    scale: Simpatico.SCALE,
+    activities: Simpatico.ACTIVITIES,
+    dealerName: nameOf(room, dealer),
+    isDealer: token === dealer,
+    die: sim.die,
+    activity: sim.activity,
+    rollId: sim.rollId,
+    card: sim.card === null ? null : Simpatico.QUESTIONS[sim.card],
+    cardsLeft: sim.deck.length,
+    deckName: Simpatico.DECKS[sim.deckName].name,
+    myAnswer: token ? sim.answers[token] ?? null : null,
+    mustAnswer: !!token && needed.includes(token),
+    answered: Object.fromEntries(room.players.map((p) => [p.name, p.token in sim.answers])),
+    waitingOn: names(needed.filter((t) => !(t in sim.answers))),
+    // The dealer predicts these players' answers (never seeing them first).
+    predictFor: room.phase === 'predict' ? names(Object.keys(sim.answers).filter((t) => t !== dealer)) : [],
+    tokens: Object.fromEntries(sim.order.map((t) => [nameOf(room, t), sim.tokens[t]])),
+    colors: Object.fromEntries(sim.order.map((t) => [nameOf(room, t), sim.colors[t]])),
+    friends,
+    last: ['reveal', 'over'].includes(room.phase) ? sim.last : null,
+    best: room.phase === 'over' ? friends.filter((f) => f.n === friends[0]?.n) : null,
+    outName: room.phase === 'over' ? names(sim.order.filter((t) => sim.tokens[t] <= 0)) : [],
+  };
 }
 
 // ---------- what each phone sees ----------
@@ -841,6 +957,7 @@ function viewFor(room, token) {
     ant: antView(room, token),
     dil: dilView(room, token),
     four: fourView(room, token),
+    sim: simView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -1077,6 +1194,7 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
+    if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Either Four is for up to 10 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= 2) return ack?.({ ok: false, error: "Prisoner's Dilemma is for 2 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
@@ -1088,7 +1206,7 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('start', ({ style, scoring, flatValue, mode, level } = {}) => {
+  socket.on('start', ({ style, scoring, flatValue, mode, level, deck } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (room.game === 'four') {
@@ -1105,6 +1223,14 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       dilStart(room);
+      return broadcast(room);
+    }
+    if (room.game === 'simpatico') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length < 4 || here.length > 6) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      simStart(room, deck);
       return broadcast(room);
     }
     if (room.game === 'anthill') {
@@ -1324,6 +1450,74 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- Simpatico -----
+  const simCtx = (phase) => {
+    const { room, player } = ctx();
+    return room && room.game === 'simpatico' && room.sim && room.phase === phase ? { room, player } : {};
+  };
+
+  // The host picks the most unusual player to deal first (or leaves it to chance).
+  socket.on('sim-first', ({ name } = {}) => {
+    const { room, player } = simCtx('sim-first');
+    if (!room || room.gm !== player.token) return;
+    const pick = name ? room.players.find((p) => p.name === name && p.connected) : null;
+    const here = room.players.filter((p) => p.connected);
+    const first = pick ?? here[Math.floor(Math.random() * here.length)];
+    room.sim.dealer = room.sim.order.indexOf(first.token);
+    simBeginTurn(room);
+    broadcast(room);
+  });
+
+  socket.on('sim-roll', () => {
+    const { room, player } = simCtx('roll');
+    if (!room || simDealer(room) !== player.token) return;
+    const sim = room.sim;
+    if (!sim.deck.length) sim.deck = Simpatico.shuffle(Simpatico.DECKS[sim.deckName].cards); // reshuffle
+    sim.die = 1 + Math.floor(Math.random() * 6);
+    sim.activity = Simpatico.DIE[sim.die];
+    sim.card = sim.deck.shift();
+    sim.rollId += 1;
+    sim.answers = {};
+    sim.predictions = null;
+    room.phase = 'answer';
+    broadcast(room);
+  });
+
+  // An answer card (0–5). It can be changed until everyone's in.
+  socket.on('sim-answer', ({ answer } = {}) => {
+    const { room, player } = simCtx('answer');
+    if (!room || !Number.isInteger(answer) || answer < 0 || answer > 5) return;
+    if (!simAnswerers(room).some((p) => p.token === player.token)) return;
+    room.sim.answers[player.token] = answer;
+    simCheckAnswers(room);
+    broadcast(room);
+  });
+
+  // Reputation: the dealer predicts what each player said about them ({ name: answer }).
+  socket.on('sim-predict', ({ predictions } = {}) => {
+    const { room, player } = simCtx('predict');
+    if (!room || simDealer(room) !== player.token || !predictions || typeof predictions !== 'object') return;
+    const sim = room.sim;
+    const out = {};
+    for (const t of Object.keys(sim.answers)) {
+      if (t === player.token) continue;
+      const v = predictions[nameOf(room, t)];
+      if (!Number.isInteger(v) || v < 0 || v > 5) return; // a prediction for everyone, or nothing
+      out[t] = v;
+    }
+    sim.predictions = out;
+    simResolve(room);
+    broadcast(room);
+  });
+
+  // After the reveal, the dealer (or the host) passes the die on.
+  socket.on('sim-next', () => {
+    const { room, player } = simCtx('reveal');
+    if (!room || (simDealer(room) !== player.token && room.gm !== player.token)) return;
+    simNextDealer(room);
+    broadcast(room);
+  });
+
   // ----- Library -----
   const libCtx = (phase) => {
     const { room, player } = ctx();
@@ -1441,6 +1635,11 @@ function afterDeparture(room) {
   checkPricing(room);
   if (room.game === 'library' && room.lib) { libCheckWriting(room); libCheckGuessing(room); }
   if (room.game === 'four' && room.four && room.phase === 'turn' && !find(room, room.four.turn)?.connected) fourNextTurn(room);
+  if (room.game === 'simpatico' && room.sim && !['sim-first', 'over'].includes(room.phase)) {
+    // A dealer who leaves passes the die; nobody waits on a player who's gone.
+    if (['roll', 'answer', 'predict'].includes(room.phase) && !find(room, simDealer(room))?.connected) simNextDealer(room);
+    else simCheckAnswers(room);
+  }
   if (room.game === 'anthill' && room.ant) {
     // Don't wait on someone who has left: their turn passes, and a pending green choice is made for them.
     if (room.phase === 'choose' && !find(room, room.ant.choose.chooser)?.connected) room.ant.choose.chooser = antRightOf(room, antCurrent(room));
