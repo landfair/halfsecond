@@ -539,13 +539,15 @@
   .sim-card { position: relative; background: #fffdf7; color: #2a1f3d; border: 3px solid var(--ink); border-radius: 18px; padding: 26px 20px 30px; box-shadow: 0 6px 0 var(--ink); width: 100%; max-width: 460px; margin: 0 auto; }
   .sim-card p { font-family: Georgia, 'Times New Roman', serif; font-size: 24px; line-height: 1.3; margin: 0; text-align: center; }
   .sim-brand { position: absolute; right: 14px; bottom: 6px; font-family: Georgia, serif; font-size: 12px; color: #b8640a; }
-  .sim-roll { display: flex; align-items: center; justify-content: center; gap: 14px; }
-  .sim-die { font-size: 64px; line-height: 1; }
-  .sim-die.rolling { animation: sim-tumble .14s linear infinite; display: inline-block; }
-  @keyframes sim-tumble { 50% { transform: rotate(18deg) scale(1.08); } }
-  .sim-act { display: grid; text-align: left; font-size: 20px; }
-  .sim-act small { color: var(--ink-soft); font-style: italic; }
-  .sim-roll-btn { font-size: 26px; padding: 18px 28px; }
+  .sim-wheel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; max-width: 460px; margin: 0 auto; }
+  .sim-slot { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; border: 3px solid var(--ink); border-radius: 14px; background: white; opacity: .55; transition: transform .08s, opacity .08s; }
+  .sim-slot span { font-size: 28px; line-height: 1; }
+  .sim-slot b { font-size: 15px; line-height: 1.1; text-align: center; }
+  .sim-slot small { color: var(--ink-soft); font-style: italic; font-size: 12px; }
+  .sim-slot.on { opacity: 1; background: var(--sunny); transform: scale(1.06); box-shadow: 0 4px 0 var(--ink); }
+  .sim-wheel.landed .sim-slot:not(.on) { opacity: .3; }
+  .sim-wheel.landed .sim-slot.on { animation: sim-land .5s ease-out; }
+  @keyframes sim-land { 40% { transform: scale(1.16); } }
   .sim-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; width: 100%; }
   .sim-scale { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
   .sim-ans { padding: 12px 6px; font-size: 15px; white-space: pre-line; line-height: 1.15; background: white; }
@@ -572,9 +574,11 @@
   .sim-winners { line-height: 1.4; }
   body.screen .sim-card { max-width: 820px; }
   body.screen .sim-card p { font-size: 44px; }
-  body.screen .sim-die { font-size: 110px; }
-  body.screen .sim-act { font-size: 30px; }
+  body.screen .sim-wheel { max-width: 820px; }
+  body.screen .sim-slot span { font-size: 54px; }
+  body.screen .sim-slot b { font-size: 26px; }
   body.ewp .sim-card { border: 1px solid #ccc; box-shadow: none; border-radius: 4px; }
+  body.ewp .sim-slot.on { background: var(--nyu-light); }
   body.ewp .sim-pair { background: var(--nyu-light); border: 1px solid var(--nyu); }
   body.ewp .sim-ans.on { box-shadow: 0 0 0 5px var(--nyu-light); outline-color: var(--nyu); }
   [hidden] { display: none !important; }
@@ -1159,13 +1163,11 @@
     <div class="four-wrap">${fourBoardSvg()}</div>`;
 
   // ---------- Simpatico (by Alexander and Rowan Landfair) ----------
-  const DIE_FACES = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const SIM_SHORT = ['Strongly\ndisagree', 'Disagree', 'Slightly\ndisagree', 'Slightly\nagree', 'Agree', 'Strongly\nagree'];
   let simDeck = sessionStorage.getItem('simDeck') || 'personality';
   let simPred = {}; // the dealer's predictions in progress (Reputation)
   let simPredFor = 0; // the roll they're for
   let simRoll = { id: 0, start: 0, seen: null };
-  const SIM_ROLL_MS = 900;
 
   function simLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
@@ -1175,11 +1177,11 @@
       both: ['🃏', 'Everything', 'Both decks shuffled together. (317 cards)'] };
     return `<div class="card"><label>🤜🤛 Simpatico · by Alexander and Rowan Landfair</label>
         <p class="sub" style="text-align:left"><i>Find out who your real friends are!</i> Everyone starts with 15 tokens in their own color.
-        Each turn the dealer rolls the die and reads a statement, and everyone answers on a scale from <b>strongly disagree</b> to <b>strongly agree</b>:</p>
+        Each turn a wheel picks one of three activities and a statement is drawn, and everyone answers on a scale from <b>strongly disagree</b> to <b>strongly agree</b>:</p>
         <ul class="sim-how">
-          <li><b>🪞 Match up</b> (⚀ ⚁): everyone answers for themselves. Everyone who matches exchanges tokens.</li>
-          <li><b>🗣️ Reputation</b> (⚂ ⚃): everyone answers <i>about the dealer</i>. The dealer predicts what each player said and exchanges with each one they get right.</li>
-          <li><b>👟 Other's shoes</b> (⚄ ⚅): the dealer answers for themselves, everyone else predicts it, and the dealer exchanges with each one who gets it.</li></ul>
+          <li><b>🪞 Match up</b>: everyone answers for themselves. Everyone who matches exchanges tokens.</li>
+          <li><b>🗣️ Reputation</b>: everyone answers <i>about the dealer</i>. The dealer predicts what each player said and exchanges with each one they get right.</li>
+          <li><b>👟 Other's shoes</b>: the dealer answers for themselves, everyone else predicts it, and the dealer exchanges with each one who gets it.</li></ul>
         <p class="sub" style="text-align:left">In an exchange, you each give the other one of your tokens. The game ends when someone runs out, and
         <b>the two players who've exchanged the most</b> win together.</p></div>
       <div class="card"><label>Question cards</label><div class="styles">${Object.entries(decks).map(([k, [icon, name, how]]) =>
@@ -1192,14 +1194,27 @@
   const simAct = (key) => state.sim.activities[key];
   const simAns = (i) => (i === null || i === undefined ? '—' : state.sim.scale[i]);
 
-  /** The die: tumbling for a moment after a roll, then the face and what it means. */
-  function simDieHtml() {
+  /** The wheel: the highlight races through the three activities, slows down, and lands on this turn's. */
+  const SIM_ORDER = ['match', 'reputation', 'shoes'];
+  function simWheelAt(elapsed, target) {
+    // Each step is a little slower than the last; the final step lands on the target.
+    const steps = 9 + SIM_ORDER.indexOf(target); // steps % 3 lands on the target
+    let t = 0, i = 0, gap = 55, end = 0;
+    for (let k = 0, g = 55; k < steps; k++) { end += g; g *= 1.2; }
+    while (i < steps && t + gap <= elapsed) { t += gap; i++; gap *= 1.2; }
+    return { at: SIM_ORDER[i % 3], landed: elapsed >= end + 300 };
+  }
+  /** Is the wheel still going for this turn? (A turn that was already picked when the page loaded isn't replayed.) */
+  const simSpinning = () => simRoll.id === state.sim.rollId && !simWheelAt(performance.now() - simRoll.start, state.sim.activity).landed;
+  function simWheelHtml() {
     const sm = state.sim;
-    if (!sm.die) return '';
-    const rolling = simRoll.id === sm.rollId && performance.now() - simRoll.start < SIM_ROLL_MS;
-    const a = simAct(sm.activity);
-    return `<div class="sim-roll"><span class="sim-die ${rolling ? 'rolling' : ''}">${rolling ? DIE_FACES[1 + Math.floor(Math.random() * 6)] : DIE_FACES[sm.die]}</span>
-      ${rolling ? '<span class="sim-act">Rolling…</span>' : `<span class="sim-act"><b>${a.icon} ${a.name}</b><small>${a.kind}</small></span>`}</div>`;
+    if (!sm.activity) return '';
+    const spin = simRoll.id === sm.rollId ? simWheelAt(performance.now() - simRoll.start, sm.activity) : { at: sm.activity, landed: true };
+    const landed = spin.landed;
+    return `<div class="sim-wheel ${landed ? 'landed' : ''}">${SIM_ORDER.map((k) => {
+      const a = simAct(k);
+      return `<div class="sim-slot ${spin.at === k ? 'on' : ''}"><span>${a.icon}</span><b>${a.name}</b>${landed && spin.at === k ? `<small>${a.kind}</small>` : ''}</div>`;
+    }).join('')}</div>`;
   }
   /** Notice a new roll before drawing, so the first frame already shows the die tumbling. */
   function simSyncRoll() {
@@ -1211,15 +1226,15 @@
     const sm = state?.sim;
     if (!sm) return;
     simSyncRoll();
-    if (performance.now() - simRoll.start < SIM_ROLL_MS && !simRoll.ticking) {
+    if (sm.activity && simSpinning() && !simRoll.ticking) {
       simRoll.ticking = true;
       const tick = () => {
-        const el = document.querySelector('.sim-roll');
-        if (el) el.outerHTML = simDieHtml();
-        if (performance.now() - simRoll.start < SIM_ROLL_MS) setTimeout(tick, 70);
+        const el = document.querySelector('.sim-wheel');
+        if (el) el.outerHTML = simWheelHtml();
+        if (state.sim && simSpinning()) setTimeout(tick, 30);
         else { simRoll.ticking = false; render(); }
       };
-      setTimeout(tick, 70);
+      setTimeout(tick, 30);
     }
   }
 
@@ -1273,47 +1288,41 @@
     const sm = state.sim, d = esc(sm.dealerName);
     if (simPredFor !== sm.rollId) { simPred = {}; simPredFor = sm.rollId; }
     let stage = '';
-    const rolling = simRoll.id === sm.rollId && performance.now() - simRoll.start < SIM_ROLL_MS;
+    const rolling = sm.activity && simSpinning();
     if (state.phase === 'sim-first') {
       stage = state.me.isGM
-        ? `<p class="big">Who's the most unusual player?</p><p class="sub">They deal first; then the die goes clockwise (in join order).</p>
+        ? `<p class="big">Who's the most unusual player?</p><p class="sub">They deal first; then the deal goes around in join order.</p>
            <div class="sim-pick">${state.players.filter((p) => p.connected).map((p) => `<button class="secondary" data-first="${esc(p.name)}">${simDot(p.name)}${esc(p.name)}</button>`).join('')}</div>
            <button data-first="">🎲 Leave it to chance</button>`
         : `<p class="big">Who's the most unusual player?</p><p class="sub">👑 ${esc(state.host?.name ?? 'The host')} is deciding who deals first…</p>`;
-    } else if (state.phase === 'roll') {
-      stage = sm.isDealer
-        ? `<p class="big">You're the dealer!</p><button class="sim-roll-btn" id="sim-roll">🎲 Roll the die</button>
-           <p class="sub">⚀ ⚁ Match up · ⚂ ⚃ Reputation · ⚄ ⚅ Other's shoes</p>`
-        : `<p class="big">${d} is rolling the die…</p><p class="sub">⚀ ⚁ Match up · ⚂ ⚃ Reputation · ⚄ ⚅ Other's shoes</p>`;
     } else if (state.phase === 'answer') {
-      stage = `${simDieHtml()}${rolling ? '' : `${simCard(sm.card)}
+      stage = `${simWheelHtml()}${rolling ? '' : `${simCard(sm.card)}
         ${sm.mustAnswer ? `<p class="sub">${simTask()}</p>${simScale(sm.myAnswer)}` : `<p class="sub">${simTask()}</p>`}
         <p class="sub">${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}…` : ''}</p>`}`;
     } else if (state.phase === 'predict') {
       if (sm.isDealer) {
         const done = sm.predictFor.every((n) => n in simPred);
-        stage = `${simDieHtml()}${simCard(sm.card)}<p class="big">What did they say about you?</p>
+        stage = `${simWheelHtml()}${simCard(sm.card)}<p class="big">What did they say about you?</p>
           <p class="sub">Predict each player's answer. You exchange with everyone you get right.</p>
           ${sm.predictFor.map((n) => `<div class="sim-predict"><span>${simDot(n)}<b>${esc(n)}</b></span><div class="sim-scale small">${sm.scale.map((label, i) =>
             `<button type="button" class="sim-ans s${i} ${simPred[n] === i ? 'on' : ''}" data-pred="${esc(n)}" data-i="${i}" title="${esc(label)}">${esc(SIM_SHORT[i])}</button>`).join('')}</div></div>`).join('')}
           <button id="sim-predict" ${done ? '' : 'disabled'}>Lock in my predictions</button>`;
       } else {
-        stage = `${simDieHtml()}${simCard(sm.card)}<p class="big">${d} is predicting what everyone said…</p>
+        stage = `${simWheelHtml()}${simCard(sm.card)}<p class="big">${d} is predicting what everyone said…</p>
           <p class="sub">You said: <b>${esc(simAns(sm.myAnswer))}</b></p>`;
       }
     } else if (state.phase === 'reveal') {
       const canNext = sm.isDealer || state.me.isGM;
-      stage = `${simReveal()}${canNext ? '<button id="sim-next">Pass the die ➜</button>' : `<p class="sub">Talk it over! ${d} passes the die when you're ready.</p>`}`;
+      stage = `${simReveal()}${canNext ? '<button id="sim-next">Next turn ➜</button>' : `<p class="sub">Talk it over! ${d} starts the next turn when you're ready.</p>`}`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🤜🤛 Simpatico${sm.die ? ` · ${esc(sm.dealerName)} deals` : ''}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🤜🤛 Simpatico${sm.activity ? ` · ${esc(sm.dealerName)} deals` : ''}</span></span></div>
       <section class="stage sim-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       ${simFriends()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('leave').onclick = leave;
     app.querySelectorAll('[data-first]').forEach((b) => (b.onclick = () => socket.emit('sim-first', { name: b.dataset.first || null })));
-    document.getElementById('sim-roll')?.addEventListener('click', () => socket.emit('sim-roll'));
     app.querySelectorAll('[data-ans]').forEach((b) => (b.onclick = () => socket.emit('sim-answer', { answer: Number(b.dataset.ans) })));
     app.querySelectorAll('[data-pred]').forEach((b) => (b.onclick = () => { simPred[b.dataset.pred] = Number(b.dataset.i); render(); }));
     document.getElementById('sim-predict')?.addEventListener('click', () => socket.emit('sim-predict', { predictions: simPred }));
@@ -1328,12 +1337,11 @@
     setTimeout(simAnimate);
     let main = '';
     if (state.phase === 'sim-first') main = `<p class="screen-big">Who's the most unusual player?</p><p class="screen-say">They deal first.</p>`;
-    else if (state.phase === 'roll') main = `<p class="screen-big">🎲 ${d} is rolling…</p><p class="screen-say">⚀ ⚁ Match up · ⚂ ⚃ Reputation · ⚄ ⚅ Other's shoes</p>`;
     else if (state.phase === 'answer' || state.phase === 'predict') {
       const a = simAct(sm.activity);
       const how = { match: 'Everyone answers for themselves.', reputation: `Everyone answers about ${d}.`, shoes: `${d} answers for themselves; everyone else predicts it.` }[sm.activity];
-      const rolling = simRoll.id === sm.rollId && performance.now() - simRoll.start < SIM_ROLL_MS;
-      main = rolling ? simDieHtml() : `${simDieHtml()}${simCard(sm.card)}<p class="screen-say">${state.phase === 'predict' ? `${d} is predicting what everyone said about them…` : `${a.icon} ${how} ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}`}</p>`;
+      const rolling = sm.activity && simSpinning();
+      main = rolling ? simWheelHtml() : `${simWheelHtml()}${simCard(sm.card)}<p class="screen-say">${state.phase === 'predict' ? `${d} is predicting what everyone said about them…` : `${a.icon} ${how} ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}`}</p>`;
     } else if (state.phase === 'reveal') main = simReveal();
     return `${main}${simFriends()}`;
   }

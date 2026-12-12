@@ -54,15 +54,15 @@ Scoring: **+2** for finding the real answer, **+1** to a fake's author for each 
 
 ## Simpatico
 
-A game by Alexander and Rowan Landfair for 4–6 players: *find out who your real friends are!* Everyone starts with 15 tokens in their own color. The host picks the most unusual player to deal first (or leaves it to chance), and the die then goes around in join order.
+A game by Alexander and Rowan Landfair for 4–6 players: *find out who your real friends are!* Everyone starts with 15 tokens in their own color. The host picks the most unusual player to deal first (or leaves it to chance), and the deal then goes around in join order.
 
-Each turn the dealer rolls the die and a statement card is drawn. Everyone answers with one of six answer cards, from **strongly disagree** to **strongly agree** (there's no middle). What happens depends on the roll:
+Each turn a wheel on screen cycles through the three activities and lands on one at random (the printed game rolls a die), and a statement card is drawn. Nobody has to tap anything to start a turn. Everyone answers with one of six answer cards, from **strongly disagree** to **strongly agree** (there's no middle). What happens depends on the roll:
 
-- **🪞 Match up** (⚀ ⚁, self-reflection): everyone answers for themselves. Every two players who give the same answer exchange tokens.
-- **🗣️ Reputation** (⚂ ⚃, self-perception): everyone else answers *about the dealer*: their view of the dealer, not what the dealer would say. Then the dealer, who hasn't seen the answers, predicts what each player said, and exchanges with each one they got right.
-- **👟 Other's shoes** (⚄ ⚅, empathy): the dealer answers for themselves, and everyone else predicts that answer. The dealer exchanges with each one who got it.
+- **🪞 Match up** (self-reflection): everyone answers for themselves. Every two players who give the same answer exchange tokens.
+- **🗣️ Reputation** (self-perception): everyone else answers *about the dealer*: their view of the dealer, not what the dealer would say. Then the dealer, who hasn't seen the answers, predicts what each player said, and exchanges with each one they got right.
+- **👟 Other's shoes** (empathy): the dealer answers for themselves, and everyone else predicts that answer. The dealer exchanges with each one who got it.
 
-In an **exchange**, each player gives the other one of their own tokens, so two players always hold the same number of each other's tokens. After each turn everyone sees the answers and who exchanged, and the dealer (or the host) passes the die. The game ends when anyone runs out of tokens. The winner is the player holding the most tokens from any single opponent, which is always a pair: the two players who exchanged the most win together, and their names go in the Hall of Fame. Each device keeps its own Hall of Fame.
+In an **exchange**, each player gives the other one of their own tokens, so two players always hold the same number of each other's tokens. After each turn everyone sees the answers and who exchanged, and the dealer (or the host) starts the next turn. The game ends when anyone runs out of tokens. The winner is the player holding the most tokens from any single opponent, which is always a pair: the two players who exchanged the most win together, and their names go in the Hall of Fame. Each device keeps its own Hall of Fame.
 
 The host chooses the question cards: **Personality** (159 cards, from the October 2019 deck), **Values & opinions** (169 cards on society, morals, politics and old sayings), or **Everything** (both shuffled together; the 11 cards in both decks appear once). The rules engine and both decks are in `simpatico.js`, with checks in `test/simpatico.test.js`.
 

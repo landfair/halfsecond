@@ -9,8 +9,7 @@ assert.equal(S.DECKS.values.cards.length, 169);
 for (const d of Object.values(S.DECKS)) assert.equal(new Set(d.cards.map((i) => S.QUESTIONS[i])).size, d.cards.length, `no card twice in ${d.name}`);
 assert.equal(S.DECKS.both.cards.length, 317, 'the 11 cards in both decks appear once when mixed');
 assert.ok(S.QUESTIONS[S.DECKS.personality.cards[0]].startsWith("I'm a worrier"));
-// The die: two faces per activity.
-assert.deepEqual(S.DIE.slice(1).sort(), ['match', 'match', 'reputation', 'reputation', 'shoes', 'shoes']);
+assert.deepEqual(Object.keys(S.ACTIVITIES).sort(), ['match', 'reputation', 'shoes']);
 
 // Match up: every two players with the same answer.
 let pairs = S.exchanges('match', 'd', { d: 2, a: 2, b: 2, c: 5 });

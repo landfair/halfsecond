@@ -1,8 +1,8 @@
 // Simpatico: a party game by Alexander and Rowan Landfair (4–6 players). "Find out who your real friends are!"
 // The rules engine and question deck, kept free of networking so they can be tested on their own.
 //
-// Everyone starts with 15 tokens in their own color. Each turn the dealer rolls a die for one of
-// three activities, and players who are "in sync" exchange tokens: each gives the other one of
+// Everyone starts with 15 tokens in their own color. Each turn one of three activities is picked
+// at random (the printed game rolls a die), and players who are "in sync" exchange tokens: each gives the other one of
 // their own. So two players always hold the same number of each other's tokens, and the game is
 // won by a pair: the two players who exchanged the most. It ends when anyone runs out of tokens.
 //
@@ -23,8 +23,6 @@ const ACTIVITIES = {
   reputation: { name: 'Reputation', kind: 'self-perception', icon: '🗣️' },
   shoes: { name: "Other's shoes", kind: 'empathy', icon: '👟' },
 };
-/** The die: two faces for each activity. */
-const DIE = [null, 'match', 'match', 'reputation', 'reputation', 'shoes', 'shoes'];
 
 /** The answer cards, from 0 (strongly disagree) to 5 (strongly agree). */
 const SCALE = ['Strongly disagree', 'Disagree', 'Slightly disagree', 'Slightly agree', 'Agree', 'Strongly agree'];
@@ -429,4 +427,4 @@ function friendships(got) {
   return out.sort((p, q) => q.n - p.n);
 }
 
-module.exports = { TOKENS, ACTIVITIES, DIE, SCALE, QUESTIONS, DECKS, shuffle, exchanges, exchange, friendships };
+module.exports = { TOKENS, ACTIVITIES, SCALE, QUESTIONS, DECKS, shuffle, exchanges, exchange, friendships };

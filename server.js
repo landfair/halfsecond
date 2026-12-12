@@ -831,7 +831,7 @@ function resetGame(room) {
 }
 
 // ---------- Simpatico (4–6 players; by Alexander and Rowan Landfair) ----------
-// Each turn: the dealer rolls for an activity and draws a statement card; players answer on a scale
+// Each turn: an activity is picked at random (a wheel spins on screen) and a statement card is drawn; players answer on a scale
 // from strongly disagree to strongly agree; players in sync exchange tokens (see simpatico.js).
 const SIM_COLORS = ['#e4572e', '#f3a712', '#2fa84f', '#2e86ab', '#a23b72', '#6c4ab6'];
 const simDealer = (room) => room.sim.order[room.sim.dealer];
@@ -846,7 +846,6 @@ function simStart(room, deck) {
     deckName: Simpatico.DECKS[deck] ? deck : 'personality',
     deck: Simpatico.shuffle(Simpatico.DECKS[Simpatico.DECKS[deck] ? deck : 'personality'].cards),
     dealer: 0,
-    die: null,
     activity: null,
     card: null,
     rollId: 0,
@@ -864,13 +863,17 @@ function simAnswerers(room) {
   return room.players.filter((p) => p.connected && !(room.sim.activity === 'reputation' && p.token === dealer));
 }
 
+/** A new turn: pick the activity at random (each equally likely) and draw a card. */
 function simBeginTurn(room) {
-  room.sim.die = null;
-  room.sim.activity = null;
-  room.sim.card = null;
-  room.sim.answers = {};
-  room.sim.predictions = null;
-  room.phase = 'roll';
+  const sim = room.sim;
+  if (!sim.deck.length) sim.deck = Simpatico.shuffle(Simpatico.DECKS[sim.deckName].cards); // reshuffle
+  const kinds = Object.keys(Simpatico.ACTIVITIES);
+  sim.activity = kinds[Math.floor(Math.random() * kinds.length)];
+  sim.card = sim.deck.shift();
+  sim.rollId += 1; // screens spin the wheel once per turn
+  sim.answers = {};
+  sim.predictions = null;
+  room.phase = 'answer';
 }
 
 /** The next connected player clockwise deals. */
@@ -922,7 +925,6 @@ function simView(room, token) {
     activities: Simpatico.ACTIVITIES,
     dealerName: nameOf(room, dealer),
     isDealer: token === dealer,
-    die: sim.die,
     activity: sim.activity,
     rollId: sim.rollId,
     card: sim.card === null ? null : Simpatico.QUESTIONS[sim.card],
@@ -1468,21 +1470,6 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('sim-roll', () => {
-    const { room, player } = simCtx('roll');
-    if (!room || simDealer(room) !== player.token) return;
-    const sim = room.sim;
-    if (!sim.deck.length) sim.deck = Simpatico.shuffle(Simpatico.DECKS[sim.deckName].cards); // reshuffle
-    sim.die = 1 + Math.floor(Math.random() * 6);
-    sim.activity = Simpatico.DIE[sim.die];
-    sim.card = sim.deck.shift();
-    sim.rollId += 1;
-    sim.answers = {};
-    sim.predictions = null;
-    room.phase = 'answer';
-    broadcast(room);
-  });
-
   // An answer card (0–5). It can be changed until everyone's in.
   socket.on('sim-answer', ({ answer } = {}) => {
     const { room, player } = simCtx('answer');
@@ -1510,7 +1497,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // After the reveal, the dealer (or the host) passes the die on.
+  // After the reveal, the dealer (or the host) starts the next turn; the next player deals.
   socket.on('sim-next', () => {
     const { room, player } = simCtx('reveal');
     if (!room || (simDealer(room) !== player.token && room.gm !== player.token)) return;
@@ -1636,8 +1623,8 @@ function afterDeparture(room) {
   if (room.game === 'library' && room.lib) { libCheckWriting(room); libCheckGuessing(room); }
   if (room.game === 'four' && room.four && room.phase === 'turn' && !find(room, room.four.turn)?.connected) fourNextTurn(room);
   if (room.game === 'simpatico' && room.sim && !['sim-first', 'over'].includes(room.phase)) {
-    // A dealer who leaves passes the die; nobody waits on a player who's gone.
-    if (['roll', 'answer', 'predict'].includes(room.phase) && !find(room, simDealer(room))?.connected) simNextDealer(room);
+    // A dealer who leaves passes the deal on; nobody waits on a player who's gone.
+    if (['answer', 'predict'].includes(room.phase) && !find(room, simDealer(room))?.connected) simNextDealer(room);
     else simCheckAnswers(room);
   }
   if (room.game === 'anthill' && room.ant) {
