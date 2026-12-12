@@ -884,6 +884,87 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     SP.forEach((p) => p.s.close());
   }
 
+  // nom de plume: invent prompts, pick, write, then match responses to authors until someone has 2n paperclips.
+  {
+    const names = ['Nia', 'Ned', 'Noa', 'Nat'];
+    const NP = names.map((n) => Object.assign(player(n), { autoNext: false }));
+    const nc = (await NP[0].call('create', { name: 'Nia', game: 'plume' })).code;
+    for (const p of NP.slice(1)) assert.ok((await p.call('join', { code: nc, name: p.name })).ok);
+    await NP[0].until((s) => s.players.length === 4);
+    NP[0].s.emit('start', {});
+    const syncAll = async (pred) => { for (const p of NP) await p.until(pred); };
+    const by = (n) => NP.find((p) => p.name === n);
+    await syncAll(phase('plume-prompts'));
+    assert.equal(NP[0].state.plume.target, 8, '2n paperclips to win');
+    let rounds = 0, promptRounds = 0, rightGuesses = 0;
+    const secret = {}; // what each player wrote this round (the test knows; the views mustn't tell)
+    while (NP[0].state.phase !== 'over') {
+      const ph = NP[0].state.phase;
+      if (ph === 'plume-prompts') {
+        promptRounds++;
+        for (const p of NP) p.s.emit('plume-prompt', { text: `${p.name}'s prompt #${promptRounds}` });
+        await syncAll((s) => s.phase === 'plume-pick');
+      } else if (ph === 'plume-pick') {
+        const dealer = by(NP[0].state.plume.dealerName);
+        for (const p of NP) assert.equal(p.state.plume.offer.length > 0, p === dealer, 'only the dealer sees the prompts on offer');
+        assert.ok(dealer.state.plume.offer.length <= 5);
+        dealer.s.emit('plume-pick', { i: 0 });
+        await syncAll((s) => s.phase === 'plume-write');
+        rounds++;
+        for (const p of NP) { secret[p.name] = `${p.name} wrote this in round ${rounds}`; p.s.emit('plume-answer', { text: secret[p.name] }); }
+        await syncAll((s) => s.phase !== 'plume-write');
+        // Guessing starts left of the dealer.
+        const dIdx = names.indexOf(NP[0].state.plume.dealerName);
+        assert.equal(NP[0].state.plume.guesserName, names[(dIdx + 1) % 4], 'guessing starts left of the dealer');
+        assert.ok(NP[0].state.plume.cards.every((c) => c.by === null), "responses are anonymous");
+      } else if (ph === 'plume-guess') {
+        const pl = NP[0].state.plume;
+        const g = by(pl.guesserName);
+        const mine = g.state.plume;
+        const open = mine.cards.filter((c) => !c.by && !c.mine);
+        // Own answer can't be guessed.
+        const own = mine.cards.find((c) => c.mine);
+        const before = pl.log.length;
+        g.s.emit('plume-guess', { id: own.id, name: names.find((n) => n !== g.name) });
+        // A real guess: right half the time.
+        const card = open[Math.floor(Math.random() * open.length)];
+        const author = Object.keys(secret).find((n) => secret[n] === card.text);
+        const options = mine.suspects.filter((n) => n !== g.name && !card.wrong.includes(n));
+        const pick = Math.random() < 0.5 ? author : options[Math.floor(Math.random() * options.length)];
+        const score0 = g.state.players.find((p) => p.name === g.name).score;
+        g.s.emit('plume-guess', { id: card.id, name: pick });
+        await NP[0].until((s) => s.phase !== 'plume-guess' || s.plume.log.length > before);
+        const log = NP[0].state.plume.log;
+        assert.equal(log.length, before + 1, 'one guess counted (guessing your own answer is refused)');
+        const last = log[log.length - 1];
+        assert.equal(last.right, pick === author);
+        if (last.right) {
+          rightGuesses++;
+          await g.until((s) => s.players.find((p) => p.name === g.name).score === score0 + 1);
+          if (NP[0].state.phase === 'plume-guess') assert.equal(NP[0].state.plume.guesserName, g.name, 'a right guess guesses again');
+          const st = NP[0].state.plume;
+          if (st.identified.includes(author) && NP[0].state.phase === 'plume-guess') assert.notEqual(st.guesserName, author, 'identified players sit out');
+        } else {
+          // The same wrong match can't be tried twice.
+          g.s.emit('plume-guess', { id: card.id, name: pick });
+          await new Promise((r) => setTimeout(r, 40));
+          assert.equal(NP[0].state.plume.log.length, before + 1, 'a ruled-out match is refused');
+        }
+        await syncAll((s) => s.plume.log.length === NP[0].state.plume.log.length || s.phase !== 'plume-guess');
+      } else if (ph === 'plume-reveal') {
+        assert.ok(NP[0].state.plume.cards.every((c) => c.by), 'the reveal shows every author');
+        by(NP[0].state.plume.dealerName).s.emit('plume-next');
+        await syncAll((s) => ['plume-pick', 'plume-prompts'].includes(s.phase));
+      }
+      assert.ok(rounds < 60, 'the game ends');
+    }
+    const winner = NP[0].state.players.find((p) => p.name === NP[0].state.plume.winnerName);
+    assert.ok(winner && winner.score === 8, 'the winner has 2n paperclips');
+    assert.ok(promptRounds >= 2, 'a new prompt round when the deck runs out');
+    console.log(`nom de plume works: ${winner.name} won with 8 📎 after ${rounds} rounds, ${promptRounds} prompt rounds, ${rightGuesses} right guesses.`);
+    NP.forEach((p) => p.s.close());
+  }
+
   console.log('All checks passed.');
   srv.kill();
   process.exit(0); // don't wait on any connection a step above left open

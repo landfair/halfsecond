@@ -97,6 +97,7 @@ function createRoom(code = newCode()) {
     dil: null, // Prisoner's Dilemma state for the current game
     four: null, // Either Four state for the current game
     sim: null, // Simpatico state for the current game
+    plume: null, // nom de plume state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -333,7 +334,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -827,6 +828,7 @@ function resetGame(room) {
   room.dil = null;
   room.four = null;
   room.sim = null;
+  room.plume = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
@@ -945,6 +947,140 @@ function simView(room, token) {
   };
 }
 
+
+// ---------- nom de plume (3–10 players; by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair) ----------
+// Who's behind the words? Instead of printed cards, everyone first invents a prompt; those prompts are the deck
+// (and when it runs out, everyone invents another). Each round the dealer is offered up to five prompts and picks
+// one; everyone, dealer included, secretly writes an answer; the answers are shown anonymously; then, starting left
+// of the dealer, players match answers to authors. A right match earns a paperclip and another guess; a wrong one
+// passes the turn on. Once your answer is identified, you can't guess for the rest of the round.
+// First to 2n paperclips (n = number of players) wins.
+const PLUME_PROMPT_MAX = 120;
+const PLUME_ANSWER_MAX = 200;
+const PLUME_OFFER = 5;
+const plumeDealer = (room) => room.plume.order[room.plume.dealer];
+
+function plumeStart(room) {
+  const order = room.players.map((p) => p.token);
+  room.plume = {
+    order,
+    target: 2 * order.length,
+    dealer: Math.floor(Math.random() * order.length),
+    pile: [], // invented prompts not yet used: { text, by }
+    written: {}, // this prompt round's prompts, by token
+    offer: [], // the prompts the dealer is choosing from (indices into pile)
+    prompt: null,
+    answers: {}, // token → answer
+    cards: [], // this round's answers in shuffled order: { id, by }
+    identified: [], // tokens whose answers have been identified this round
+    guesser: null,
+    wrong: [], // this round's wrong matches: { id, by } (the "by" that was guessed)
+    log: [], // this round's guesses: { guesser, id, by, right }
+    roundNo: 0,
+    winner: null,
+  };
+  room.phase = 'plume-prompts';
+}
+
+const plumeHere = (room) => room.players.filter((p) => p.connected);
+
+/** Everyone who's here has invented a prompt: shuffle them into the pile and go on to the dealer's pick. */
+function plumeCheckPrompts(room) {
+  const pl = room.plume;
+  if (room.phase !== 'plume-prompts' || !plumeHere(room).every((p) => p.token in pl.written)) return;
+  pl.pile.push(...Simpatico.shuffle(Object.entries(pl.written).map(([by, text]) => ({ text, by }))));
+  pl.written = {};
+  plumeOffer(room);
+}
+
+/** The dealer draws up to five prompts to choose from. */
+function plumeOffer(room) {
+  const pl = room.plume;
+  if (!pl.pile.length) { room.phase = 'plume-prompts'; return; } // out of prompts: everyone invents another
+  pl.offer = Simpatico.shuffle(pl.pile.map((_, i) => i)).slice(0, PLUME_OFFER);
+  room.phase = 'plume-pick';
+}
+
+/** The next connected player clockwise (after index i in the order) who passes the test. */
+function plumeNextFrom(room, i, ok = () => true) {
+  const { order } = room.plume;
+  for (let k = 1; k <= order.length; k++) {
+    const t = order[(i + k) % order.length];
+    if (find(room, t)?.connected && ok(t)) return t;
+  }
+  return null;
+}
+
+function plumeCheckAnswers(room) {
+  const pl = room.plume;
+  if (room.phase !== 'plume-write' || !plumeHere(room).every((p) => p.token in pl.answers)) return;
+  pl.cards = Simpatico.shuffle(Object.keys(pl.answers)).map((by, id) => ({ id, by }));
+  pl.identified = [];
+  pl.wrong = [];
+  pl.log = [];
+  room.phase = 'plume-guess';
+  // Guessing starts on the dealer's left (the next player clockwise).
+  pl.guesser = plumeNextFrom(room, pl.dealer);
+  plumeCheckRoundEnd(room);
+}
+
+/** Who can still guess: here, not yet identified, and with someone else's answer still open. */
+const plumeOpen = (room) => room.plume.cards.filter((c) => !room.plume.identified.includes(c.by));
+const plumeCanGuess = (room, t) => !room.plume.identified.includes(t) && !!find(room, t)?.connected && plumeOpen(room).some((c) => c.by !== t);
+
+/** The round ends when at most one answer is left unidentified (or nobody left can guess). */
+function plumeCheckRoundEnd(room) {
+  const pl = room.plume;
+  if (room.phase !== 'plume-guess') return;
+  const guessers = pl.order.filter((t) => plumeCanGuess(room, t));
+  if (plumeOpen(room).length <= 1 || !guessers.length) { room.phase = 'plume-reveal'; return; }
+  if (!guessers.includes(pl.guesser)) plumeNextGuesser(room);
+}
+
+function plumeNextGuesser(room) {
+  const pl = room.plume;
+  const from = Math.max(0, pl.order.indexOf(pl.guesser));
+  pl.guesser = plumeNextFrom(room, from, (t) => plumeCanGuess(room, t));
+}
+
+function plumeView(room, token) {
+  const pl = room.plume;
+  if (!pl) return null;
+  const dealer = plumeDealer(room);
+  const name = (t) => nameOf(room, t);
+  const revealAll = ['plume-reveal', 'over'].includes(room.phase);
+  const showCards = ['plume-guess', 'plume-reveal', 'over'].includes(room.phase);
+  return {
+    target: pl.target,
+    roundNo: pl.roundNo,
+    dealerName: name(dealer),
+    isDealer: token === dealer,
+    promptsLeft: pl.pile.length,
+    wrotePrompt: Object.fromEntries(room.players.map((p) => [p.name, p.token in pl.written])),
+    myPrompt: token ? pl.written[token] ?? null : null,
+    // Only the dealer sees the prompts on offer (never who wrote them).
+    offer: room.phase === 'plume-pick' && token === dealer ? pl.offer.map((i) => pl.pile[i].text) : [],
+    prompt: pl.prompt,
+    myAnswer: token ? pl.answers[token] ?? null : null,
+    answered: Object.fromEntries(room.players.map((p) => [p.name, p.token in pl.answers])),
+    cards: showCards ? pl.cards.map((c) => ({
+      id: c.id,
+      text: pl.answers[c.by],
+      // The author shows once identified (or when the round is over); your own is marked for you.
+      by: revealAll || pl.identified.includes(c.by) ? name(c.by) : null,
+      mine: !!token && c.by === token,
+      wrong: pl.wrong.filter((w) => w.id === c.id).map((w) => name(w.by)),
+    })) : [],
+    // Players whose answers are still unidentified (the names a guess can pick from).
+    suspects: showCards ? pl.cards.filter((c) => !pl.identified.includes(c.by)).map((c) => name(c.by)) : [],
+    identified: pl.identified.map(name),
+    guesserName: room.phase === 'plume-guess' && pl.guesser ? name(pl.guesser) : null,
+    myGuess: room.phase === 'plume-guess' && token === pl.guesser,
+    log: pl.log.map((g) => ({ guesser: name(g.guesser), id: g.id, by: name(g.by), right: g.right })),
+    winnerName: pl.winner ? name(pl.winner) : null,
+  };
+}
+
 // ---------- what each phone sees ----------
 
 /** What one phone sees. With no token, it's the big screen's view: everything public, no "me". */
@@ -960,6 +1096,7 @@ function viewFor(room, token) {
     dil: dilView(room, token),
     four: fourView(room, token),
     sim: simView(room, token),
+    plume: plumeView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -1196,6 +1333,7 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
+    if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Either Four is for up to 10 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= 2) return ack?.({ ok: false, error: "Prisoner's Dilemma is for 2 players, and that game is full." });
@@ -1225,6 +1363,14 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       dilStart(room);
+      return broadcast(room);
+    }
+    if (room.game === 'plume') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length < 3 || here.length > 10) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      plumeStart(room);
       return broadcast(room);
     }
     if (room.game === 'simpatico') {
@@ -1452,6 +1598,81 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- nom de plume -----
+  const plumeCtx = (phase) => {
+    const { room, player } = ctx();
+    return room && room.game === 'plume' && room.plume && room.phase === phase ? { room, player } : {};
+  };
+
+  // Invent a prompt (it can be changed until everyone's in).
+  socket.on('plume-prompt', ({ text } = {}) => {
+    const { room, player } = plumeCtx('plume-prompts');
+    text = cleanText(text, PLUME_PROMPT_MAX);
+    if (!room || !text) return;
+    room.plume.written[player.token] = text;
+    plumeCheckPrompts(room);
+    broadcast(room);
+  });
+
+  // The dealer picks one of the prompts on offer (by its place in the offer).
+  socket.on('plume-pick', ({ i } = {}) => {
+    const { room, player } = plumeCtx('plume-pick');
+    if (!room || plumeDealer(room) !== player.token || !Number.isInteger(i) || !(i in room.plume.offer)) return;
+    const pl = room.plume;
+    pl.prompt = pl.pile.splice(pl.offer[i], 1)[0].text;
+    pl.offer = [];
+    pl.answers = {};
+    pl.roundNo += 1;
+    room.phase = 'plume-write';
+    broadcast(room);
+  });
+
+  // A secret answer (it can be changed until everyone's in).
+  socket.on('plume-answer', ({ text } = {}) => {
+    const { room, player } = plumeCtx('plume-write');
+    text = cleanText(text, PLUME_ANSWER_MAX);
+    if (!room || !text) return;
+    room.plume.answers[player.token] = text;
+    plumeCheckAnswers(room);
+    broadcast(room);
+  });
+
+  // The guesser matches an answer (by id) to a player (by name).
+  socket.on('plume-guess', ({ id, name } = {}) => {
+    const { room, player } = plumeCtx('plume-guess');
+    if (!room || room.plume.guesser !== player.token) return;
+    const pl = room.plume;
+    const card = pl.cards.find((c) => c.id === id);
+    const who = room.players.find((p) => p.name === name);
+    if (!card || !who || card.by === player.token || who.token === player.token) return; // not your own, either way
+    if (pl.identified.includes(card.by) || pl.identified.includes(who.token) || !(who.token in pl.answers)) return;
+    if (pl.wrong.some((w) => w.id === id && w.by === who.token)) return; // already ruled out
+    const right = card.by === who.token;
+    pl.log.push({ guesser: player.token, id, by: who.token, right });
+    if (right) {
+      pl.identified.push(who.token);
+      player.score += 1; // a paperclip, and another guess
+      if (player.score >= pl.target) { pl.winner = player.token; room.phase = 'over'; return broadcast(room); }
+    } else {
+      pl.wrong.push({ id, by: who.token });
+      plumeNextGuesser(room);
+    }
+    plumeCheckRoundEnd(room);
+    broadcast(room);
+  });
+
+  // After the reveal, the dealer (or the host) deals the next round: the next player clockwise deals.
+  socket.on('plume-next', () => {
+    const { room, player } = plumeCtx('plume-reveal');
+    if (!room || (plumeDealer(room) !== player.token && room.gm !== player.token)) return;
+    const pl = room.plume;
+    pl.dealer = pl.order.indexOf(plumeNextFrom(room, pl.dealer));
+    pl.prompt = null;
+    pl.cards = [];
+    plumeOffer(room);
+    broadcast(room);
+  });
+
   // ----- Simpatico -----
   const simCtx = (phase) => {
     const { room, player } = ctx();
@@ -1622,6 +1843,17 @@ function afterDeparture(room) {
   checkPricing(room);
   if (room.game === 'library' && room.lib) { libCheckWriting(room); libCheckGuessing(room); }
   if (room.game === 'four' && room.four && room.phase === 'turn' && !find(room, room.four.turn)?.connected) fourNextTurn(room);
+  if (room.game === 'plume' && room.plume) {
+    // Nobody waits on a player who's gone: a departed dealer passes the deal, a departed guesser the turn.
+    if (room.phase === 'plume-pick' && !find(room, plumeDealer(room))?.connected) {
+      room.plume.dealer = room.plume.order.indexOf(plumeNextFrom(room, room.plume.dealer));
+      plumeOffer(room);
+    }
+    plumeCheckPrompts(room);
+    plumeCheckAnswers(room);
+    if (room.phase === 'plume-guess' && !find(room, room.plume.guesser)?.connected) plumeNextGuesser(room);
+    plumeCheckRoundEnd(room);
+  }
   if (room.game === 'simpatico' && room.sim && !['sim-first', 'over'].includes(room.phase)) {
     // A dealer who leaves passes the deal on; nobody waits on a player who's gone.
     if (['answer', 'predict'].includes(room.phase) && !find(room, simDealer(room))?.connected) simNextDealer(room);

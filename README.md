@@ -12,7 +12,7 @@ The landing page shows a tile for each game and a box for joining with a code. T
 - **⛓️ Prisoner's Dilemma:** 2 players. See below.
 - **🤜 Simpatico:** 4–6 players. By Alexander and Rowan Landfair. See below.
 - **🎯 Either Four:** 2–10 players. Connect Four meets Tetris. See below.
-- **💬 Aaron's prompt game:** coming soon.
+- **🪶 nom de plume:** 3–10 players (best with 6–10). By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. See below.
 
 ## Prisoner's Dilemma
 
@@ -51,6 +51,18 @@ Everyone plays, including the game master. Each round:
 5. **Reveal.** The real answer is shown, along with who wrote each fake and who fell for it. Then everyone can ❤️ a favorite.
 
 Scoring: **+2** for finding the real answer, **+1** to a fake's author for each player it fooled, and **+3** to the game master if nobody finds it. Favorites are tallied as ❤️ on the leaderboard and don't count as points; the end screen names the most liked player. The game master role moves to the next player after every round, and there are as many rounds as players (at least 3).
+
+## nom de plume
+
+*Who's behind the words?* A game by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair for 3–10 players (the printed game is for 6–10). The first player to collect **2n paperclips** 📎 wins, where *n* is the number of players.
+
+1. **Prompts:** the printed game has a deck of cards; here, everyone starts by inventing a prompt instead, for example "Worst pickup line ever", "Something you don't want to hear your partner say", "I'm not a conspiracy theorist, but…" or "Like Ma used to say…". The prompts are shuffled into a deck nobody can see. When the deck runs out, everyone invents another.
+2. **Selection:** the dealer is offered up to five prompts from the deck (without seeing who wrote them) and picks one.
+3. **Writing:** everyone, dealer included, secretly writes a response. Lies and jokes are fine: deception is part of the game.
+4. **Reading:** the responses appear on every screen, shuffled and anonymous.
+5. **Guessing:** starting left of the dealer, the guesser taps a response, then who they think wrote it. Right: 📎, that author is identified, and the guesser goes again. Wrong: the turn passes clockwise, and that match is crossed off. Once a player has been identified, they can't guess for the rest of the round. The round ends when at most one response is left unidentified; then every author is revealed, and the next player clockwise deals.
+
+The game has its own look, taken from the printed rules: gray and white, typewriter type, blue headings and the lined-paper ghost. Each device keeps a Hall of Fame (name, score, date).
 
 ## Simpatico
 

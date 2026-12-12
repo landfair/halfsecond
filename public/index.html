@@ -532,6 +532,89 @@
   body.ewp .four-frame { fill: var(--nyu); stroke: none; }
   body.ewp .four-pick { border: 2px solid #ccc; }
   body.ewp .four-pick.on { box-shadow: 0 0 0 3px var(--nyu); }
+  /* ---------- nom de plume: the look of the printed rules (gray, white, typewriter type, blue headings) ---------- */
+  body.plume {
+    --ink: #1f1f1f; --ink-soft: #555; --page: #666; --paper: #f2f2f2; --plume-blue: #0b5394; --plume-sky: #cfe2f3;
+    --tomato: #444; --sunny: var(--plume-sky); --mint: #e6e6e6; --sky: var(--plume-sky); --grape: var(--plume-blue);
+    --tomato-soft: #eee; --sunny-soft: #eef4fb; --mint-soft: #f0f0f0; --grape-soft: #eef4fb;
+    --stroke: 2px solid #1f1f1f; --pop: 0 2px 0 #1f1f1f; --radius: 6px;
+    background: var(--page); background-image: none;
+    font: 400 16px/1.5 "Courier New", Courier, monospace;
+  }
+  body.plume h1, body.plume .screen-logo { transform: none; text-shadow: none; -webkit-text-stroke: 0; color: var(--plume-sky); font-family: "Courier New", monospace; font-style: italic; font-weight: 400; }
+  body.plume h1 span, body.plume .screen-logo span { color: white; }
+  body.plume .big, body.plume .screen-big { font-family: "Courier New", monospace; font-weight: 700; color: white; }
+  body.plume .card .big { color: var(--ink); }
+  body.plume .sub { color: #eee; }
+  body.plume .screen-say { color: #eee; }
+  body.plume .card .sub, body.plume .stage .card .sub { color: var(--ink-soft); }
+  body.plume label, body.plume .card h3 { font-family: "Courier New", monospace; color: var(--plume-blue); font-weight: 700; letter-spacing: .02em; }
+  body.plume button { font-family: "Courier New", monospace; font-weight: 700; background: #444; color: white; border: 2px solid #1f1f1f; border-radius: 4px; box-shadow: 0 2px 0 #1f1f1f; }
+  body.plume button:hover:not(:disabled) { background: #333; }
+  body.plume button.secondary, body.plume .style-opt { background: white; color: var(--ink); }
+  body.plume button.secondary:hover:not(:disabled) { background: var(--plume-sky); }
+  body.plume .link { background: none; border: 0; box-shadow: none; color: #eee; }
+  body.plume .round-tag { background: white; color: var(--plume-blue); border: 1.5px solid #1f1f1f; font-family: "Courier New", monospace; font-style: italic; }
+  body.plume .topbar { color: #eee; }
+  body.plume .room-code { color: var(--plume-sky); -webkit-text-stroke: 0; text-shadow: none; font-family: "Courier New", monospace; }
+  body.plume .players li { border-radius: 4px; border-width: 2px; }
+  body.plume .players li.me { background: #eef4fb; }
+  body.plume .tag { font-family: "Courier New", monospace; text-transform: none; letter-spacing: 0; }
+  body.plume .tag.done { background: var(--plume-sky); }
+  body.plume .tag.warn { background: #444; color: white; }
+  body.plume .banner.good { background: white; border-color: #1f1f1f; }
+  body.plume .setup-head { background: #666; color: white; }
+  body.plume .setup-head h2 { font-family: "Courier New", monospace; font-style: italic; font-weight: 400; color: var(--plume-sky); font-size: 30px; }
+  body.plume .setup-head .sub { color: #eee; }
+  body.plume textarea { border: 2px solid #1f1f1f; border-radius: 4px; font-family: "Courier New", monospace;
+    background: white repeating-linear-gradient(transparent 0 27px, #c8c8c8 27px 28px) 0 10px / 100% 28px local; line-height: 28px; }
+  body.plume textarea:focus { box-shadow: 0 0 0 4px var(--plume-sky); }
+  .plume-title { display: grid; justify-items: center; gap: 4px; margin: 4px 0 8px; }
+  .plume-title span { white-space: nowrap; text-align: center; font-family: "Courier New", monospace; font-style: italic; font-size: 32px; color: var(--plume-blue); letter-spacing: .04em; }
+  .plume-title small { font-family: Georgia, serif; font-style: italic; color: var(--ink-soft); }
+  .plume-title.big span { font-size: 72px; color: var(--plume-sky); }
+  .plume-title.big small { color: #eee; font-size: 22px; }
+  body.plume main > .plume-title span { color: var(--plume-sky); }
+  body.plume main > .plume-title small { color: #eee; }
+  .plume-ghost { display: block; width: 90px; height: auto; margin: 0 auto 6px; }
+  body.screen .plume-ghost { width: 150px; }
+  .plume-rules { text-align: left; }
+  .plume-rules h3 { text-align: center; margin: 14px 0 4px; font-size: 18px; }
+  .plume-rules ol { padding-left: 22px; margin: 4px 0; display: grid; gap: 6px; }
+  .plume-rules p { margin: 4px 0; }
+  .plume-card { position: relative; background: white; border: 2px solid #1f1f1f; border-radius: 4px; padding: 22px 18px; width: 100%; max-width: 460px; margin: 0 auto; box-shadow: 0 3px 0 #1f1f1f; }
+  .plume-card p { margin: 0; text-align: center; font-family: "Courier New", monospace; font-size: 22px; font-weight: 700; line-height: 1.3; }
+  .plume-card.pickable { text-align: center; cursor: pointer; }
+  body.plume .plume-card.pickable { background: white; color: var(--ink); }
+  body.plume .plume-card.pickable:hover { background: var(--plume-sky); }
+  .plume-offer { display: grid; gap: 10px; width: 100%; }
+  .plume-responses { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; }
+  .plume-resp { display: block; width: 100%; text-align: left; background: white; color: var(--ink); border: 2px solid #1f1f1f; border-radius: 4px; padding: 10px 12px; box-shadow: none;
+    background-image: repeating-linear-gradient(transparent 0 25px, #dcdcdc 25px 26px); }
+  body.plume button.plume-resp { background-color: white; color: var(--ink); box-shadow: 0 2px 0 #1f1f1f; font-weight: 400; }
+  body.plume button.plume-resp:hover { background-color: #eef4fb; }
+  .plume-resp p { margin: 0; font-family: "Courier New", monospace; font-size: 17px; line-height: 26px; }
+  .plume-by { display: block; text-align: right; font-family: Georgia, serif; font-style: italic; font-size: 14px; color: var(--plume-blue); min-height: 4px; }
+  .plume-by s { color: #999; margin-left: 8px; font-family: "Courier New", monospace; font-style: normal; }
+  .plume-responses li.named .plume-resp { opacity: .75; }
+  .plume-responses li.mine .plume-resp { border-style: dashed; }
+  .plume-responses li.on .plume-resp { outline: 4px solid var(--plume-blue); }
+  .plume-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; margin-top: 6px; }
+  .plume-names button { display: flex; align-items: center; gap: 6px; padding: 8px; font-size: 15px; }
+  .plume-names .av { width: 28px; height: 28px; }
+  .plume-log ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; text-align: left; }
+  .plume-log li.wrong { color: #888; }
+  .plume-hall-title { font-family: "Courier New", monospace; color: var(--plume-blue); text-align: center; font-weight: 400; font-size: 26px; margin: 0 0 8px; }
+  .plume-hall { width: 100%; border-collapse: collapse; font-family: "Courier New", monospace; font-size: 14px; }
+  .plume-hall th { background: #444; color: white; font-weight: 400; padding: 4px 8px; text-align: left; }
+  .plume-hall td { border: 2px solid #1f1f1f; padding: 6px 8px; }
+  .plume-hall td:last-child { border-style: dotted; border-width: 0 0 2px 0; }
+  body.screen .plume-card { max-width: 820px; }
+  body.screen .plume-card p { font-size: 40px; }
+  body.screen .plume-responses { max-width: 820px; margin: 0 auto; }
+  body.screen .plume-resp { background-image: none; }
+  body.screen .plume-resp p { font-size: 26px; line-height: 1.35; }
+  body.screen .plume-by { font-size: 18px; }
   /* ---------- Simpatico ---------- */
   .sim-stage { min-height: 0; justify-content: flex-start; gap: 12px; }
   .sim-how { text-align: left; margin: 6px 0; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; }
@@ -1161,6 +1244,168 @@
       ? (state.four.result === 'won' ? `The board is full${state.four.hearts === state.four.maxHearts ? ', and not a single line. Perfect!' : ` with ${fourHearts(state.four)} to spare.`}` : `Out of hearts, with the board ${Math.round((100 * state.four.filled) / (state.four.cols.length * state.four.rows))}% full.`)
       : `The board is full. ${state.four.draw ? "It's a tie at the top!" : `${esc(state.four.winner)} has the most points.`}`}</p>
     <div class="four-wrap">${fourBoardSvg()}</div>`;
+
+  // ---------- nom de plume (by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair) ----------
+  const PLUME_EXAMPLES = ['Worst pickup line ever', "Something you don't want to hear your partner say", "I'm not a conspiracy theorist, but…", 'Like Ma used to say…'];
+  // The ghost from the box: a sheet of lined paper with a wavy hem.
+  const PLUME_GHOST = `<svg class="plume-ghost" viewBox="0 0 120 140" aria-hidden="true"><defs><clipPath id="pg"><path d="M60 6C88 6 97 22 100 54C103 86 104 112 98 128C90 122 82 134 72 130C64 127 58 136 48 132C40 129 34 124 26 128C18 131 10 126 6 118C16 108 22 96 24 74C26 40 30 6 60 6Z"/></clipPath></defs>
+    <g clip-path="url(#pg)"><rect width="120" height="140" fill="#ececec"/>${Array.from({ length: 12 }, (_, i) => `<line x1="0" x2="120" y1="${16 + i * 10}" y2="${16 + i * 10}" stroke="#999" stroke-width="1"/>`).join('')}</g>
+    <path d="M60 6C88 6 97 22 100 54C103 86 104 112 98 128C90 122 82 134 72 130C64 127 58 136 48 132C40 129 34 124 26 128C18 131 10 126 6 118C16 108 22 96 24 74C26 40 30 6 60 6Z" fill="none" stroke="#111" stroke-width="4" stroke-linejoin="round"/></svg>`;
+  let plumePickCard = null; // the answer the guesser has tapped, waiting for a name
+  let plumePickRound = 0;
+
+  function plumeLobbyControls(count) {
+    if (!state.me.isGM) return `<div class="card plume-rules">${PLUME_GHOST}<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    const target = 2 * count;
+    return `<div class="card plume-rules"><div class="plume-title"><span>nom de plume</span><small>Who's behind the words?</small></div>${PLUME_GHOST}
+        <h3>How to win</h3><p>Be the first to collect <b>2n paperclips</b> 📎, where <i>n</i> is the number of players${count >= 3 ? ` (with ${count} of you: <b>${target}</b>)` : ''}.</p>
+        <h3>Gameplay</h3>
+        <ol><li><b>Prompts.</b> Everyone invents a prompt, like <i>“${esc(PLUME_EXAMPLES[0])}”</i> or <i>“${esc(PLUME_EXAMPLES[3])}”</i>. They're the deck.</li>
+          <li><b>Selection.</b> The dealer is offered up to five prompts and picks one.</li>
+          <li><b>Writing.</b> Everyone, dealer included, secretly writes a response. Lies and jokes are fine: deception is part of the game.</li>
+          <li><b>Reading.</b> The responses appear, shuffled and anonymous.</li>
+          <li><b>Guessing.</b> Starting left of the dealer, match responses to authors. Right: 📎 and guess again. Wrong: your turn ends. Once you've been identified, you can't guess for the rest of the round.</li></ol>
+        <h3>Strategy</h3><p>Recognize everyone else's style while disguising your own.</p></div>
+      <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 3 ? `nom de plume needs at least 3 players: ${plural(3 - count, 'more')} to go. Best with 6–10.` : count > 10 ? 'nom de plume is for up to 10 players.' : `${count} players · first to ${target} paperclips wins.`}</p>`;
+  }
+
+  const plumeCard = (text, extra = '') => `<div class="plume-card ${extra}"><p>${esc(text)}</p></div>`;
+  const clips = (n) => `${n} 📎`;
+
+  /** The anonymous responses. While guessing, the guesser taps one, then a name. */
+  function plumeResponses({ pick = false, reveal = false } = {}) {
+    const pl = state.plume;
+    return `<ul class="plume-responses">${pl.cards.map((c) => {
+      const can = pick && !c.by && !c.mine;
+      const on = can && plumePickCard === c.id;
+      return `<li class="${c.by && !reveal ? 'named' : ''} ${c.mine ? 'mine' : ''} ${on ? 'on' : ''}">
+        ${can ? `<button type="button" class="plume-resp" data-resp="${c.id}">` : '<div class="plume-resp">'}
+          <p>${esc(c.text)}</p>
+          <span class="plume-by">${c.by ? `— ${esc(c.by)}${reveal ? '' : ' ✓'}` : c.mine ? '(yours)' : ''}${c.wrong.length && !c.by ? `<s>${c.wrong.map(esc).join(', ')}</s>` : ''}</span>
+        ${can ? '</button>' : '</div>'}
+        ${on ? `<div class="plume-names">${pl.suspects.filter((n) => n !== state.me?.name && !c.wrong.includes(n)).map((n) =>
+          `<button type="button" class="secondary" data-author="${esc(n)}">${avatar(n)}${esc(n)}</button>`).join('')}</div>` : ''}
+      </li>`;
+    }).join('')}</ul>`;
+  }
+
+  /** The guesses so far this round, newest first. */
+  function plumeLog() {
+    const log = state.plume.log;
+    if (!log.length) return '';
+    const text = (id) => state.plume.cards.find((c) => c.id === id)?.text ?? '';
+    return `<div class="card plume-log"><label>Guesses</label><ul>${log.slice().reverse().map((g) =>
+      `<li class="${g.right ? 'right' : 'wrong'}">${g.right ? '📎' : '✗'} <b>${esc(g.guesser)}</b> guessed ${esc(g.by)} wrote “${esc(text(g.id).slice(0, 50))}${text(g.id).length > 50 ? '…' : ''}”${g.right ? '' : ' (no)'}</li>`).join('')}</ul></div>`;
+  }
+
+  /** What this round earned, for the reveal. */
+  function plumeRoundSummary() {
+    const got = {};
+    for (const g of state.plume.log) if (g.right) got[g.guesser] = (got[g.guesser] ?? 0) + 1;
+    const list = Object.entries(got).sort((a, b) => b[1] - a[1]);
+    return list.length ? list.map(([n, k]) => `${esc(n)} +${k} 📎`).join(' · ') : 'Nobody found anyone this round.';
+  }
+
+  function renderPlume() {
+    const pl = state.plume, d = esc(pl.dealerName), me = state.me;
+    // The tapped response only lasts while it's still your guess in the same round.
+    if (plumePickRound !== pl.roundNo || state.phase !== 'plume-guess' || !pl.myGuess) plumePickCard = null;
+    plumePickRound = pl.roundNo;
+    const waiting = (flag) => state.players.filter((p) => p.connected && !pl[flag][p.name]).map((p) => esc(p.name));
+    let stage = '';
+    if (state.phase === 'plume-prompts') {
+      const left = waiting('wrotePrompt');
+      const example = PLUME_EXAMPLES[(pl.roundNo + me.name.length) % PLUME_EXAMPLES.length];
+      stage = `<p class="big">${pl.roundNo ? 'Out of prompts!' : 'Invent a prompt'}</p>
+        <p class="sub">${pl.roundNo ? 'Everyone invents another one. ' : ''}Write something anyone could answer: a question, a category, the start of a sentence. Nobody will know it's yours.</p>
+        <form class="card" id="plume-prompt-form"><label for="plume-prompt">${pl.myPrompt ? 'Your prompt (you can still change it)' : 'Your prompt'}</label>
+          <textarea id="plume-prompt" maxlength="120" rows="2" placeholder="e.g. ${esc(example)}" required>${esc(pl.myPrompt ?? '')}</textarea>
+          <button type="submit">${pl.myPrompt ? 'Update' : 'Add to the deck'}</button></form>
+        <p class="sub">${left.length ? `Waiting on ${left.join(', ')}…` : ''}</p>`;
+    } else if (state.phase === 'plume-pick') {
+      stage = pl.isDealer
+        ? `<p class="big">You're the dealer.</p><p class="sub">Pick the prompt for this round.</p>
+           <div class="plume-offer">${pl.offer.map((t, i) => `<button type="button" class="plume-card pickable" data-offer="${i}"><p>${esc(t)}</p></button>`).join('')}</div>`
+        : `${PLUME_GHOST}<p class="big">${d} is choosing a prompt…</p><p class="sub">${plural(pl.promptsLeft, 'prompt')} in the deck.</p>`;
+    } else if (state.phase === 'plume-write') {
+      const left = waiting('answered');
+      stage = `${plumeCard(pl.prompt)}
+        <form class="card" id="plume-answer-form"><label for="plume-answer">${pl.myAnswer ? 'Your response (you can still change it)' : 'Your secret response'}</label>
+          <textarea id="plume-answer" maxlength="200" rows="3" required>${esc(pl.myAnswer ?? '')}</textarea>
+          <button type="submit">${pl.myAnswer ? 'Update' : 'Send'}</button></form>
+        <p class="sub">Lies and jokes are fine: deception is part of the game. ${left.length ? `Waiting on ${left.join(', ')}…` : ''}</p>`;
+    } else if (state.phase === 'plume-guess') {
+      stage = `${plumeCard(pl.prompt)}
+        ${pl.myGuess ? `<p class="big">Your guess!</p><p class="sub">${plumePickCard === null ? 'Tap a response, then who wrote it.' : 'Who wrote it?'}</p>`
+          : `<p class="big">${esc(pl.guesserName)} is guessing…</p>${pl.identified.includes(me.name) ? '<p class="sub">You\'ve been identified, so you sit out the rest of this round.</p>' : ''}`}
+        ${plumeResponses({ pick: pl.myGuess })}${plumeLog()}`;
+    } else if (state.phase === 'plume-reveal') {
+      stage = `${plumeCard(pl.prompt)}<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>
+        ${plumeResponses({ reveal: true })}
+        ${pl.isDealer || me.isGM ? '<button id="plume-next">Next round ➜</button>' : `<p class="sub">${d} deals the next round when you're ready.</p>`}`;
+    }
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">nom de plume${pl.roundNo ? ` · round ${pl.roundNo}` : ''}</span></span><span title="First to ${pl.target} paperclips wins">🏁 ${clips(pl.target)}</span></div>
+      <section class="stage plume-stage">${stage}</section>
+      ${playerList({ showProgress: true })}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    const submit = (form, field, ev) => document.getElementById(form)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      socket.emit(ev, { text: document.getElementById(field).value });
+      document.activeElement?.blur();
+    });
+    submit('plume-prompt-form', 'plume-prompt', 'plume-prompt');
+    submit('plume-answer-form', 'plume-answer', 'plume-answer');
+    app.querySelectorAll('[data-offer]').forEach((b) => (b.onclick = () => socket.emit('plume-pick', { i: Number(b.dataset.offer) })));
+    app.querySelectorAll('[data-resp]').forEach((b) => (b.onclick = () => { const id = Number(b.dataset.resp); plumePickCard = plumePickCard === id ? null : id; render(); }));
+    app.querySelectorAll('[data-author]').forEach((b) => (b.onclick = () => { socket.emit('plume-guess', { id: plumePickCard, name: b.dataset.author }); plumePickCard = null; }));
+    document.getElementById('plume-next')?.addEventListener('click', () => socket.emit('plume-next'));
+  }
+
+  /** nom de plume on the big screen. */
+  function screenPlume() {
+    const pl = state.plume, d = esc(pl.dealerName);
+    const left = (flag) => state.players.filter((p) => p.connected && !pl[flag][p.name]).map((p) => esc(p.name));
+    if (state.phase === 'plume-prompts') return `<div class="plume-title big"><span>nom de plume</span><small>Who's behind the words?</small></div>${PLUME_GHOST}
+      <p class="screen-say">${pl.roundNo ? 'Out of prompts! ' : ''}Everyone, invent a prompt on your phone. ${left('wrotePrompt').length ? `Waiting on ${left('wrotePrompt').join(', ')}.` : ''}</p>`;
+    if (state.phase === 'plume-pick') return `${PLUME_GHOST}<p class="screen-big">${d} is choosing a prompt…</p>`;
+    if (state.phase === 'plume-write') return `${plumeCard(pl.prompt)}<p class="screen-say">Everyone, write a response. ${left('answered').length ? `Waiting on ${left('answered').join(', ')}.` : ''}</p>`;
+    if (state.phase === 'plume-guess') return `${plumeCard(pl.prompt)}<p class="screen-say">${esc(pl.guesserName)} is guessing…</p>${plumeResponses()}${plumeLog()}`;
+    return `${plumeCard(pl.prompt)}<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>${plumeResponses({ reveal: true })}`;
+  }
+
+  // A Hall of Fame on each device, like the table in the rules: name, score, date.
+  const plumeHall = () => JSON.parse(localStorage.getItem('plumeHall') || '[]');
+  function plumeRecordHall() {
+    const key = `${state.code}-${state.plume.roundNo}-${state.plume.winnerName}`;
+    const hall = plumeHall();
+    if (!state.plume.winnerName || hall.some((h) => h.key === key)) return;
+    const w = state.players.find((p) => p.name === state.plume.winnerName);
+    hall.unshift({ key, name: state.plume.winnerName, score: w?.score ?? state.plume.target, date: new Date().toLocaleDateString() });
+    localStorage.setItem('plumeHall', JSON.stringify(hall.slice(0, 30)));
+  }
+  const plumeHallCard = () => `<div class="card"><h3 class="plume-hall-title">Hall of fame</h3><table class="plume-hall"><thead><tr><th>Name</th><th>Score</th><th>Date</th></tr></thead>
+    <tbody>${plumeHall().slice(0, 10).map((h) => `<tr><td>${esc(h.name)}</td><td>${h.score}</td><td>${esc(h.date)}</td></tr>`).join('')}</tbody></table></div>`;
+
+  function plumeOverHtml(big = false) {
+    plumeRecordHall();
+    const pl = state.plume;
+    return `<div class="plume-title ${big ? 'big' : ''}"><span>nom de plume</span><small>Who's behind the words?</small></div>
+      <p class="${big ? 'screen-big' : 'big'}">${esc(pl.winnerName ?? 'Nobody')} wins!</p>
+      <p class="sub">First to ${clips(pl.target)}, after ${plural(pl.roundNo, 'round')}.</p>
+      ${pl.prompt ? `${plumeCard(pl.prompt)}${plumeResponses({ reveal: true })}` : ''}${plumeHallCard()}`;
+  }
+
+  function renderPlumeOver() {
+    app.innerHTML = `${plumeOverHtml()}
+      <div class="card">${playerList()}</div>
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
+  }
 
   // ---------- Simpatico (by Alexander and Rowan Landfair) ----------
   const SIM_SHORT = ['Strongly\ndisagree', 'Disagree', 'Slightly\ndisagree', 'Slightly\nagree', 'Agree', 'Strongly\nagree'];
@@ -2019,6 +2264,7 @@
     if (s.game === 'dilemma' && !['lobby', 'over'].includes(s.phase)) return screenDilemma();
     if (s.game === 'four' && !['lobby', 'over'].includes(s.phase)) return screenFour();
     if (s.game === 'simpatico' && !['lobby', 'over'].includes(s.phase)) return screenSimpatico();
+    if (s.game === 'plume' && !['lobby', 'over'].includes(s.phase)) return screenPlume();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
     const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
@@ -2076,6 +2322,7 @@
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
         if (s.game === 'simpatico') return simOverHtml(true);
+        if (s.game === 'plume') return plumeOverHtml(true);
         if (s.game === 'four' && s.four.mode === 'together') return `<p class="screen-big">${s.four.result === 'won' ? '🤝 You filled the board!' : '💔 Out of hearts!'}</p>${fourOverBoard()}`;
         if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `🎯 ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
@@ -2100,12 +2347,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
+    const st = state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -2138,6 +2385,8 @@
   function applyTheme() {
     const ewp = currentTheme() === 'ewp';
     document.body.classList.toggle('ewp', ewp);
+    // nom de plume has its own look, from the printed rules: gray and white, typewriter type, blue headings.
+    document.body.classList.toggle('plume', !ewp && (state ? state.game === 'plume' : homeView() === 'plume'));
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : '#3ec9b6';
     document.title = ewp ? 'Half Second · NYU Expository Writing Program' : 'Half Second';
   }
@@ -2229,13 +2478,23 @@
   }
 
   function render() {
+    // Keep whatever is being typed (and the cursor) when an update redraws the screen.
+    const typing = document.activeElement?.matches?.('textarea[id], input[id]') ? document.activeElement : null;
+    const draft = typing && { id: typing.id, value: typing.value, a: typing.selectionStart, b: typing.selectionEnd };
+    renderNow();
+    if (draft) {
+      const el = document.getElementById(draft.id);
+      if (el && el !== typing) { el.value = draft.value; el.focus(); try { el.setSelectionRange(draft.a, draft.b); } catch {} }
+    }
+  }
+  function renderNow() {
     applyTheme();
     if (displayCode && state && !state.me) { renderDisplay(); return animateScores(); }
     document.body.classList.remove('screen');
     if (!state) return renderHome();
     document.body.classList.remove('landing');
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume }[state.game] ?? renderGame))();
     animateScores();
   }
 
@@ -2253,7 +2512,8 @@
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'Simpatico', icon: '🤜', players: '4–6 players', color: 'var(--grape)',
       how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },
-    aaron: { name: "Aaron's prompt game", icon: '💬', players: '', color: 'var(--grape)', soon: true },
+    plume: { name: 'nom de plume', icon: '🪶', players: '3–10 players', color: '#666',
+      how: "By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. Who's behind the words? Write anonymous answers, then unmask each other." },
   };
 
   // The home screen is a landing page of game tiles (#), a game's setup page (#trivia, #library…),
@@ -2370,6 +2630,14 @@
         if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
         if (state.game === 'anthill') tag = p.isTurn ? '<span class="tag done">turn</span>' : '';
         if (state.game === 'four') tag = state.four.turnName === p.name ? '<span class="tag done">turn</span>' : '';
+        if (state.game === 'plume' && state.plume) {
+          const pl = state.plume;
+          tag = state.phase === 'plume-prompts' ? (pl.wrotePrompt[p.name] ? '<span class="tag done">prompt in</span>' : '<span class="tag">thinking…</span>')
+            : state.phase === 'plume-write' ? (pl.answered[p.name] ? '<span class="tag done">written</span>' : '<span class="tag">writing…</span>')
+            : state.phase === 'plume-guess' && pl.guesserName === p.name ? '<span class="tag warn">guessing</span>'
+            : state.phase === 'plume-guess' && pl.identified.includes(p.name) ? '<span class="tag">identified</span>'
+            : pl.dealerName === p.name && state.phase !== 'over' ? '<span class="tag done">dealer</span>' : '';
+        }
         if (state.game === 'simpatico' && state.sim) {
           const sm = state.sim;
           tag = state.phase === 'answer' && (sm.waitingOn.includes(p.name) || sm.answered[p.name])
@@ -2387,9 +2655,9 @@
       if (!p.connected) tag = '<span class="tag">away</span>';
       if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make 👑</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'simpatico' ? `<span class="chips" title="Tokens left">🪙 ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'plume' ? '<span class="chips">📎</span>' : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">🪙 ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -2413,7 +2681,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.me.isGM
+      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
@@ -2658,6 +2926,7 @@
 
   function renderOver() {
     if (state.game === 'simpatico') return renderSimOver();
+    if (state.game === 'plume') return renderPlumeOver();
     if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
