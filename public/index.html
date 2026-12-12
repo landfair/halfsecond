@@ -2241,8 +2241,8 @@
 
   // ---------- the games ----------
   const GAMES = {
-    trivia: { name: 'Trivia', icon: '🔔', players: '3+ players', color: 'var(--tomato)',
-      how: 'Buzz in by being first, holding for half a second, or drawing a circle.' },
+    trivia: { name: 'Buzzer', icon: '🔔', players: '3+ players', color: 'var(--tomato)',
+      how: 'A buzzer for trivia or any game: buzz in by being first, holding for half a second, or drawing a circle.' },
     library: { name: 'Library', icon: '📚', players: '3+ players', color: 'var(--sky)',
       how: 'Library / Dictionary: write fake answers to a prompt, then find the real one.' },
     anthill: { name: 'Anthill', icon: '🐜', players: '2–4 players', color: 'var(--mint)',
@@ -2260,7 +2260,7 @@
   // or the join page (#join, or a ?code= link). The address keeps the browser's back button working.
   const params0 = new URLSearchParams(location.search);
   function homeView() {
-    const hash = location.hash.slice(1);
+    const hash = location.hash.slice(1) === 'buzzer' ? 'trivia' : location.hash.slice(1); // Buzzer's id is still "trivia"
     if (GAMES[hash] && !GAMES[hash].soon) return hash;
     if (hash === 'join' || params0.get('code')) return 'join';
     return 'landing';
@@ -2285,7 +2285,7 @@
       <h2 class="tiles-title">Start a game</h2>
       <div class="tiles-grid">${Object.entries(GAMES).map(([key, g]) => g.soon
         ? `<div class="game-tile soon" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b><small>Coming soon</small></div>`
-        : `<a class="game-tile" href="#${key}" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b>
+        : `<a class="game-tile" href="#${key === 'trivia' ? 'buzzer' : key}" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b>
              <small>${g.how}</small><span class="tile-players">${g.players}</span></a>`).join('')}</div>
       <p class="sub small-note">Hosting a room? Pick a game, then choose <b>📺 Host on a big screen</b> on a laptop or TV.</p>`;
     document.getElementById('quick-join').onsubmit = (e) => {

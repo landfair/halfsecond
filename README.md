@@ -6,7 +6,7 @@ A party buzzer for phones. Buzz in by being first, by holding the button for exa
 
 The landing page shows a tile for each game and a box for joining with a code. Tap a tile to start that game on a phone or host it on a big screen; joining with a code joins whatever that room is playing.
 
-- **🔔 Trivia:** the buzzer game described below.
+- **🔔 Buzzer:** an all-purpose buzzer, for trivia or any other game, described below. (Its id in the code and links is still `trivia`; `#buzzer` works too.)
 - **📚 Library / Dictionary:** see below.
 - **🐜 Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
 - **⛓️ Prisoner's Dilemma:** 2 players. See below.

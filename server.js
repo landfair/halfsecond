@@ -972,7 +972,7 @@ function viewFor(room, token) {
       mySpend: room.spends[token],
     },
     host: room.gm ? { name: nameOf(room, room.gm), connected: !!find(room, room.gm)?.connected } : null,
-    // In Trivia the game master hosts and isn't listed; in Library everyone plays, game master included.
+    // In Buzzer the game master hosts and isn't listed; in Library everyone plays, game master included.
     players: (room.game === 'trivia' ? contestants(room) : room.players).map((p) => ({
       name: p.name,
       score: p.score,
