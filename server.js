@@ -10,6 +10,7 @@ const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
 const Anthill = require('./anthill');
 const Simpatico = require('./simpatico');
+const Sure = require('./sure');
 const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
@@ -98,6 +99,7 @@ function createRoom(code = newCode()) {
     four: null, // Either Four state for the current game
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
+    sure: null, // Sure I'm Sure state for the current game
     lib: null, // Library state for the current game
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
@@ -334,7 +336,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -829,6 +831,7 @@ function resetGame(room) {
   room.four = null;
   room.sim = null;
   room.plume = null;
+  room.sure = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
@@ -1081,6 +1084,126 @@ function plumeView(room, token) {
   };
 }
 
+
+// ---------- Sure I'm Sure (3–10 players) ----------
+// Everyone writes a hard trivia question and its answer. Each player has confidence chips numbered 1..N.
+// For each question, everyone but its author answers and bets an unused chip; the author checks the answers
+// (pre-marked by fuzzy matching, see sure.js). Right: keep the chip, worth its number. Wrong: the chip is lost.
+// The author scores N points if exactly half the answerers got it (with an odd number, either count nearest half),
+// and loses N if everyone or no one got it.
+// After every question has been asked, the highest total wins.
+const SURE_COLORS = ['#e63946', '#2a9df4', '#f4a261', '#2a9d8f', '#9b5de5', '#f15bb5', '#fee440', '#00bbf9', '#8d6e63', '#adb5bd'];
+const SURE_Q_MAX = 200;
+const SURE_A_MAX = 80;
+const sureAuthor = (room) => room.sure.queue[room.sure.at];
+
+function sureStart(room) {
+  const order = room.players.map((p) => p.token);
+  const n = order.length;
+  room.sure = {
+    order,
+    n,
+    colors: Object.fromEntries(order.map((t, i) => [t, SURE_COLORS[i]])),
+    questions: {}, // token → { q, a }
+    queue: [], // authors, in the order their questions are asked
+    at: 0,
+    answers: {}, // token → { text, chip }
+    marks: {}, // token → right? (the author's call, pre-filled by matching)
+    chips: Object.fromEntries(order.map((t) => [t, Array.from({ length: n }, (_, i) => i + 1)])),
+    kept: Object.fromEntries(order.map((t) => [t, []])),
+    lost: Object.fromEntries(order.map((t) => [t, []])),
+    bonus: Object.fromEntries(order.map((t) => [t, 0])), // question-writer bonuses
+    last: null,
+  };
+  room.phase = 'sure-write';
+}
+
+const sureHere = (room) => room.players.filter((p) => p.connected);
+/** Who answers this question: everyone here but its author. */
+const sureAnswerers = (room) => sureHere(room).filter((p) => p.token !== sureAuthor(room));
+
+function sureCheckWritten(room) {
+  const su = room.sure;
+  if (room.phase !== 'sure-write' || !sureHere(room).every((p) => p.token in su.questions)) return;
+  su.queue = Simpatico.shuffle(Object.keys(su.questions));
+  su.at = 0;
+  sureAsk(room);
+}
+
+function sureAsk(room) {
+  const su = room.sure;
+  su.answers = {};
+  su.marks = {};
+  room.phase = 'sure-answer';
+}
+
+function sureCheckAnswers(room) {
+  const su = room.sure;
+  if (room.phase !== 'sure-answer' || !sureAnswerers(room).every((p) => p.token in su.answers)) return;
+  const key = su.questions[sureAuthor(room)].a;
+  su.marks = Object.fromEntries(Object.entries(su.answers).map(([t, x]) => [t, Sure.matches(x.text, key)]));
+  room.phase = 'sure-judge';
+}
+
+/** The author's calls stand: right answers keep their chips (points), wrong ones lose them. */
+function sureScore(room) {
+  const su = room.sure;
+  const author = sureAuthor(room);
+  const results = Object.entries(su.answers).map(([t, x]) => {
+    const right = !!su.marks[t];
+    su.chips[t] = su.chips[t].filter((c) => c !== x.chip);
+    (right ? su.kept : su.lost)[t].push(x.chip);
+    return { name: nameOf(room, t), text: x.text, chip: x.chip, right, auto: Sure.matches(x.text, su.questions[author].a) };
+  });
+  // The writer's bonus: +N for a question that exactly half the answerers got, -N if all or none did.
+  const rightCount = results.filter((r) => r.right).length;
+  const bonus = Sure.writerPoints(rightCount, results.length, su.n);
+  su.bonus[author] += bonus;
+  for (const p of room.players) p.score = su.kept[p.token].reduce((a, b) => a + b, 0) + su.bonus[p.token];
+  results.sort((a, b) => Number(b.right) - Number(a.right) || b.chip - a.chip);
+  su.last = { no: su.at + 1, author: nameOf(room, author), q: su.questions[author].q, a: su.questions[author].a, results, rightCount, bonus };
+  room.phase = 'sure-reveal';
+}
+
+/** May this player check the answers? The author, or the host if the author has left. */
+const sureJudge = (room, token) => token === sureAuthor(room) || (room.gm === token && !find(room, sureAuthor(room))?.connected);
+
+function sureView(room, token) {
+  const su = room.sure;
+  if (!su) return null;
+  const name = (t) => nameOf(room, t);
+  const author = su.queue.length ? sureAuthor(room) : null;
+  const asking = ['sure-answer', 'sure-judge', 'sure-reveal'].includes(room.phase);
+  const judging = room.phase === 'sure-judge' && sureJudge(room, token);
+  const byName = (m) => Object.fromEntries(su.order.map((t) => [name(t), m[t]]));
+  return {
+    n: su.n,
+    no: su.at + 1,
+    of: su.queue.length || su.n,
+    authorName: author ? name(author) : null,
+    isAuthor: !!token && token === author,
+    canJudge: judging,
+    canNext: room.phase === 'sure-reveal' && (token === author || room.gm === token),
+    q: asking ? su.questions[author].q : null,
+    // The answer stays with the author (and whoever's checking) until the reveal.
+    a: asking && (token === author || judging) ? su.questions[author].a : null,
+    myQuestion: token ? su.questions[token] ?? null : null,
+    wroteQ: Object.fromEntries(room.players.map((p) => [p.name, p.token in su.questions])),
+    myAnswer: token ? su.answers[token] ?? null : null,
+    mustAnswer: room.phase === 'sure-answer' && !!token && sureAnswerers(room).some((p) => p.token === token),
+    answered: Object.fromEntries(room.players.map((p) => [p.name, p.token in su.answers])),
+    waitingOn: room.phase === 'sure-answer' ? sureAnswerers(room).filter((p) => !(p.token in su.answers)).map((p) => p.name) : [],
+    // Answers (with chips) only for the one checking them; everyone sees them at the reveal.
+    toJudge: judging ? Object.entries(su.answers).map(([t, x]) => ({ name: name(t), text: x.text, chip: x.chip, right: !!su.marks[t] })) : [],
+    colors: byName(su.colors),
+    chips: byName(su.chips),
+    kept: byName(su.kept),
+    lost: byName(su.lost),
+    bonus: byName(su.bonus),
+    last: ['sure-reveal', 'over'].includes(room.phase) ? su.last : null,
+  };
+}
+
 // ---------- what each phone sees ----------
 
 /** What one phone sees. With no token, it's the big screen's view: everything public, no "me". */
@@ -1097,6 +1220,7 @@ function viewFor(room, token) {
     four: fourView(room, token),
     sim: simView(room, token),
     plume: plumeView(room, token),
+    sure: sureView(room, token),
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -1333,6 +1457,7 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
+    if (room.game === 'sure' && room.players.length >= 10) return ack?.({ ok: false, error: "Sure I'm Sure is for up to 10 players, and that game is full." });
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Either Four is for up to 10 players, and that game is full.' });
@@ -1363,6 +1488,14 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       dilStart(room);
+      return broadcast(room);
+    }
+    if (room.game === 'sure') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length < 3 || here.length > 10) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      sureStart(room);
       return broadcast(room);
     }
     if (room.game === 'plume') {
@@ -1595,6 +1728,61 @@ io.on('connection', (socket) => {
     room.ant.board = Anthill.removeBlocks(room.ant.board, pick.cells);
     room.phase = 'turn';
     if (antSettle(room)) antEndTurn(room);
+    broadcast(room);
+  });
+
+  // ----- Sure I'm Sure -----
+  const sureCtx = (phase) => {
+    const { room, player } = ctx();
+    return room && room.game === 'sure' && room.sure && room.phase === phase ? { room, player } : {};
+  };
+
+  // A question and its answer (they can be changed until everyone's in).
+  socket.on('sure-question', ({ q, a } = {}) => {
+    const { room, player } = sureCtx('sure-write');
+    q = cleanText(q, SURE_Q_MAX);
+    a = cleanText(a, SURE_A_MAX);
+    if (!room || !q || !a) return;
+    room.sure.questions[player.token] = { q, a };
+    sureCheckWritten(room);
+    broadcast(room);
+  });
+
+  // An answer and the confidence chip bet on it (changeable until everyone's in).
+  socket.on('sure-answer', ({ text, chip } = {}) => {
+    const { room, player } = sureCtx('sure-answer');
+    text = cleanText(text, SURE_A_MAX);
+    if (!room || !text || !room.sure.chips[player.token]?.includes(chip)) return;
+    if (!sureAnswerers(room).some((p) => p.token === player.token)) return; // not your own question
+    room.sure.answers[player.token] = { text, chip };
+    sureCheckAnswers(room);
+    broadcast(room);
+  });
+
+  // The author marks an answer right or wrong (overriding the automatic guess).
+  socket.on('sure-mark', ({ name, right } = {}) => {
+    const { room, player } = sureCtx('sure-judge');
+    if (!room || !sureJudge(room, player.token)) return;
+    const who = room.players.find((p) => p.name === name);
+    if (!who || !(who.token in room.sure.answers)) return;
+    room.sure.marks[who.token] = !!right;
+    broadcast(room);
+  });
+
+  socket.on('sure-reveal', () => {
+    const { room, player } = sureCtx('sure-judge');
+    if (!room || !sureJudge(room, player.token)) return;
+    sureScore(room);
+    broadcast(room);
+  });
+
+  // On to the next question (the author or the host); after the last one, the game is over.
+  socket.on('sure-next', () => {
+    const { room, player } = sureCtx('sure-reveal');
+    if (!room || (sureAuthor(room) !== player.token && room.gm !== player.token)) return;
+    const su = room.sure;
+    if (su.at + 1 >= su.queue.length) room.phase = 'over';
+    else { su.at += 1; sureAsk(room); }
     broadcast(room);
   });
 
@@ -1843,6 +2031,11 @@ function afterDeparture(room) {
   checkPricing(room);
   if (room.game === 'library' && room.lib) { libCheckWriting(room); libCheckGuessing(room); }
   if (room.game === 'four' && room.four && room.phase === 'turn' && !find(room, room.four.turn)?.connected) fourNextTurn(room);
+  if (room.game === 'sure' && room.sure) {
+    // Nobody waits on a player who's gone (a departed author's question is still asked; the host checks it).
+    sureCheckWritten(room);
+    sureCheckAnswers(room);
+  }
   if (room.game === 'plume' && room.plume) {
     // Nobody waits on a player who's gone: a departed dealer passes the deal, a departed guesser the turn.
     if (room.phase === 'plume-pick' && !find(room, plumeDealer(room))?.connected) {

@@ -12,6 +12,7 @@ The landing page shows a tile for each game and a box for joining with a code. T
 - **⛓️ Prisoner's Dilemma:** 2 players. See below.
 - **🤜 Simpatico:** 4–6 players. By Alexander and Rowan Landfair. See below.
 - **🎯 Either Four:** 2–10 players. Connect Four meets Tetris. See below.
+- **🎰 Sure I'm Sure:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
 - **🪶 nom de plume:** 3–10 players (best with 6–10). By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. See below.
 
 ## Prisoner's Dilemma
@@ -51,6 +52,17 @@ Everyone plays, including the game master. Each round:
 5. **Reveal.** The real answer is shown, along with who wrote each fake and who fell for it. Then everyone can ❤️ a favorite.
 
 Scoring: **+2** for finding the real answer, **+1** to a fake's author for each player it fooled, and **+3** to the game master if nobody finds it. Favorites are tallied as ❤️ on the leaderboard and don't count as points; the end screen names the most liked player. The game master role moves to the next player after every round, and there are as many rounds as players (at least 3).
+
+## Sure I'm Sure
+
+*How sure are you, really?* 3–10 players, styled like a high-stakes card table: green felt, gold trim, poker chips.
+
+1. **Write a stumper:** everyone writes a hard trivia question, and its answer, that they think about half the table can answer (say, "Who was the Beatles' original drummer?" or "Which man has won the most Grand Slam singles titles?"). The questions are asked in random order, one per player.
+2. **Bet your confidence:** each player has N chips in their color, numbered 1 to N (N = the number of players). For each question, everyone except its author types an answer and bets one unused chip: high for sure, low for not so sure. Each chip can be bet only once.
+3. **Check:** the author sees the answers, pre-marked right or wrong by fuzzy matching (tidied spelling, small typos, a surname alone, the whole answer inside a longer one; numbers must be exact; see `sure.js`), and taps ✓ or ✗ to overrule any call before revealing. If the author has left, the host checks instead.
+4. **Score:** right keeps the chip, worth its number in points; wrong loses it. The author scores **N points** if exactly half the players who answered got it right (with an odd number answering, either count nearest half earns it), and **loses N** if everyone got it or nobody did. (With only one player answering, the author scores nothing either way.)
+
+The game ends after every question has been asked, and the highest total wins. (The original draft ended the game at N² points, but no one can reach that: the most anyone can score is the N−1 highest chips plus one bonus of N. Scores can go below zero.)
 
 ## nom de plume
 

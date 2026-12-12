@@ -965,6 +965,74 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     NP.forEach((p) => p.s.close());
   }
 
+  // Sure I'm Sure: questions, confidence chips 1..N, keep or lose them, writer bonus for exactly half right.
+  {
+    const names = ['Sia', 'Sol', 'Sam', 'Sal'];
+    const SU = names.map((n) => Object.assign(player(n), { autoNext: false }));
+    const code = (await SU[0].call('create', { name: 'Sia', game: 'sure' })).code;
+    for (const p of SU.slice(1)) assert.ok((await p.call('join', { code, name: p.name })).ok);
+    await SU[0].until((s) => s.players.length === 4);
+    SU[0].s.emit('start', {});
+    const syncAll = async (pred) => { for (const p of SU) await p.until(pred); };
+    const by = (n) => SU.find((p) => p.name === n);
+    await syncAll(phase('sure-write'));
+    const KEY = { Sia: 'Pete Best', Sol: 'Novak Djokovic', Sam: 'Paris', Sal: '1969' };
+    for (const p of SU) p.s.emit('sure-question', { q: `${p.name}'s question?`, a: KEY[p.name] });
+    await syncAll((s) => s.phase === 'sure-answer');
+    assert.equal(SU[0].state.sure.of, 4, 'one question per player');
+    const expect = Object.fromEntries(names.map((n) => [n, 0]));
+    let bonuses = 0;
+    for (let qn = 1; qn <= 4; qn++) {
+      await syncAll((s) => s.phase === 'sure-answer' && s.sure.no === qn);
+      const author = SU[0].state.sure.authorName;
+      for (const p of SU) assert.equal(p.state.sure.a, p.name === author ? KEY[author] : null, 'only the author sees the answer');
+      assert.equal(by(author).state.sure.mustAnswer, false, "the author doesn't answer their own question");
+      // The author can't answer; answering needs an unused chip.
+      by(author).s.emit('sure-answer', { text: 'x', chip: 1 });
+      const answerers = SU.filter((p) => p.name !== author);
+      const plan = {};
+      answerers.forEach((p, i) => {
+        const left = p.state.sure.chips[p.name];
+        const chip = left[(qn + i) % left.length];
+        const right = (qn + i) % 2 === 0;
+        plan[p.name] = { chip, right };
+        p.s.emit('sure-answer', { text: 'nope', chip: 99 }); // not a chip they have: ignored
+        p.s.emit('sure-answer', { text: right ? KEY[author].toLowerCase() : 'Ringo Starr', chip });
+      });
+      await syncAll((s) => s.phase === 'sure-judge');
+      const judge = by(author).state.sure;
+      assert.ok(judge.canJudge && judge.toJudge.length === 3, 'the author checks every answer');
+      for (const x of judge.toJudge) assert.equal(x.right, plan[x.name].right, 'answers are pre-marked by matching');
+      for (const p of answerers) assert.equal(p.state.sure.toJudge.length, 0, "answers stay hidden from the other players");
+      // The author overrules one call: the first wrong answer counts after all ("close enough").
+      // (On the last question everyone ends up right, so the writer pays the penalty.)
+      for (const overrule of answerers.filter((p) => !plan[p.name].right).slice(0, qn === 4 ? 9 : 1)) {
+        by(author).s.emit('sure-mark', { name: overrule.name, right: true });
+        plan[overrule.name].right = true;
+        await by(author).until((s) => s.sure.toJudge.find((x) => x.name === overrule.name)?.right);
+      }
+      by(author).s.emit('sure-reveal');
+      await syncAll((s) => s.phase === 'sure-reveal');
+      for (const [n, x] of Object.entries(plan)) if (x.right) expect[n] += x.chip;
+      const nRight = Object.values(plan).filter((x) => x.right).length;
+      const bonus = nRight === 1 || nRight === 2 ? 4 : -4; // 3 answering: 1 or 2 right earns the writer N = 4; all or none costs 4
+      expect[author] += bonus;
+      if (bonus > 0) bonuses++;
+      const L = SU[0].state.sure.last;
+      assert.equal(L.bonus, bonus, 'writer bonus for (nearly) half right');
+      for (const p of SU[0].state.players) assert.equal(p.score, expect[p.name], `${p.name}'s score`);
+      for (const p of answerers) {
+        const sm = SU[0].state.sure;
+        assert.ok(!sm.chips[p.name].includes(plan[p.name].chip), 'a chip is spent once');
+        assert.ok((plan[p.name].right ? sm.kept : sm.lost)[p.name].includes(plan[p.name].chip), 'right keeps the chip, wrong loses it');
+      }
+      by(author).s.emit('sure-next');
+      await syncAll((s) => s.phase === (qn === 4 ? 'over' : 'sure-answer'));
+    }
+    console.log(`Sure I'm Sure works: 4 questions, scores ${SU[0].state.players.map((p) => `${p.name} ${p.score}`).join(', ')}, ${bonuses} writer bonuses.`);
+    SU.forEach((p) => p.s.close());
+  }
+
   console.log('All checks passed.');
   srv.kill();
   process.exit(0); // don't wait on any connection a step above left open

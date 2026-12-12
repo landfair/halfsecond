@@ -7,7 +7,7 @@
 <title>Half Second</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Alfa+Slab+One&display=swap" rel="stylesheet">
 <style>
   /* A party-game look: bright paper colors, chunky rounded type, thick ink outlines and
      hard "sticker" shadows, so everything feels drawn and pressable. */
@@ -532,6 +532,103 @@
   body.ewp .four-frame { fill: var(--nyu); stroke: none; }
   body.ewp .four-pick { border: 2px solid #ccc; }
   body.ewp .four-pick.on { box-shadow: 0 0 0 3px var(--nyu); }
+  /* ---------- Sure I'm Sure: a high-stakes card table ---------- */
+  body.sure {
+    --ink: #1d1a14; --ink-soft: #5b5446; --page: #0f6b45; --paper: #fbf5e6; --gold: #d4a62a; --gold-dark: #8a6a12; --felt-dark: #0a4a30;
+    --tomato: #b3261e; --sunny: var(--gold); --mint: #d9f0e3; --sky: #e9f3ee; --grape: var(--felt-dark);
+    --tomato-soft: #f6dcd9; --sunny-soft: #f7ecc9; --mint-soft: #e5f4ec; --grape-soft: #f3efe2;
+    --stroke: 2px solid var(--gold-dark); --pop: 0 3px 0 var(--gold-dark); --radius: 12px;
+    background: radial-gradient(ellipse at 50% 30%, #198a5a 0%, #0f6b45 45%, #08432b 100%) fixed;
+    font: 500 16px/1.45 "Montserrat", system-ui, sans-serif;
+  }
+  body.sure .big, body.sure .screen-big { font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; color: #fbf5e6; text-shadow: 0 2px 0 #0006; letter-spacing: .01em; }
+  body.sure .card .big { color: var(--ink); text-shadow: none; }
+  body.sure .sub, body.sure .screen-say, body.sure .topbar, body.sure .link { color: #e8f2ea; }
+  body.sure .sub b, body.sure .screen-say b, body.sure .topbar b { color: #f7d566; }
+  body.sure .card .sub { color: var(--ink-soft); }
+  body.sure .card .sub b { color: var(--ink); }
+  body.sure label { color: var(--gold-dark); letter-spacing: .08em; font-weight: 800; }
+  body.sure .card { border: 2px solid var(--gold); box-shadow: 0 4px 0 var(--gold-dark), 0 10px 24px #0004; }
+  body.sure button { font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; letter-spacing: .02em; background: linear-gradient(#f0c94a, #d4a62a); color: #2a1d00; border: 2px solid var(--gold-dark); box-shadow: 0 4px 0 var(--gold-dark); }
+  body.sure button:hover:not(:disabled) { background: linear-gradient(#f7d566, #ddb236); }
+  body.sure button:disabled { background: #cfc6ad; color: #7a725e; border-color: #a99f84; box-shadow: none; }
+  body.sure button.secondary, body.sure .style-opt { background: var(--paper); color: var(--ink); }
+  body.sure .link { background: none; border: 0; box-shadow: none; font-family: "Montserrat", sans-serif; }
+  body.sure .round-tag { background: var(--felt-dark); color: #f7d566; border: 1.5px solid var(--gold); }
+  body.sure .room-code { color: #f7d566; -webkit-text-stroke: 0; text-shadow: 0 3px 0 var(--felt-dark); font-family: "Alfa Slab One", serif; }
+  body.sure h1, body.sure .screen-logo { color: #f7d566; text-shadow: 0 3px 0 var(--felt-dark); -webkit-text-stroke: 0; }
+  body.sure h1 span, body.sure .screen-logo span { color: #fbf5e6; }
+  body.sure .players li { border: 2px solid var(--gold); }
+  body.sure .players li.me { background: #f7ecc9; }
+  body.sure .tag.warn { background: var(--felt-dark); color: #f7d566; border-color: var(--gold); }
+  body.sure .setup-head { background: radial-gradient(ellipse at 50% 0%, #198a5a, #0a4a30); color: #fbf5e6; border-color: var(--gold); }
+  body.sure .setup-head h2 { font-family: "Alfa Slab One", serif; font-weight: 400; color: #f7d566; }
+  body.sure .setup-head .sub { color: #e8f2ea; }
+  body.sure input, body.sure textarea { border: 2px solid var(--gold-dark); }
+  body.sure input:focus, body.sure textarea:focus { box-shadow: 0 0 0 4px #f7d56688; }
+  .sure-title { font-family: "Alfa Slab One", Georgia, serif; font-size: 38px; line-height: 1.05; text-align: center; color: #f7d566; text-shadow: 0 3px 0 #0a4a30, 0 0 18px #f7d56655; transform: rotate(-2deg); margin: 6px 0; }
+  .card .sure-title { color: var(--felt-dark); text-shadow: 0 2px 0 var(--gold); }
+  .sure-title.big { font-size: 80px; }
+  .sure-tag { text-align: center; font-style: italic; margin: 0 0 8px; color: var(--ink-soft); }
+  .sure-rules { text-align: left; }
+  .sure-rules ol { padding-left: 22px; display: grid; gap: 8px; margin: 6px 0; }
+  .sure-rules small { display: block; color: var(--ink-soft); font-style: italic; }
+  .poker { --c: #e63946; position: relative; display: inline-grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle, var(--c) 0 52%, transparent 53%), repeating-conic-gradient(var(--c) 0 22.5deg, #fff 22.5deg 45deg);
+    box-shadow: 0 0 0 2px #0006, 0 3px 0 2px #0005; }
+  .poker::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 2px dashed #ffffffcc; }
+  .poker b { position: relative; z-index: 1; font-family: "Alfa Slab One", Georgia, serif; font-weight: 400; font-size: 17px; color: white; text-shadow: 0 1px 2px #000a, 0 0 1px #000; }
+  .poker.small { width: 30px; height: 30px; }
+  .poker.small::after { inset: 6px; border-width: 1.5px; }
+  .poker.small b { font-size: 12px; }
+  .poker.lost { filter: grayscale(1) opacity(.45); }
+  .poker.lost::before { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; height: 3px; background: #b3261e; transform: rotate(-35deg); z-index: 2; border-radius: 2px; }
+  .sure-rack { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 6px 0; }
+  .sure-rack.demo { margin: 10px 0; }
+  .sure-rack.small { gap: 3px; justify-content: flex-start; }
+  body.sure .chip-btn { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 50%; transition: transform .12s; }
+  body.sure .chip-btn:hover:not(:disabled) { background: none; transform: translateY(-3px); }
+  body.sure .chip-btn.on { transform: translateY(-8px) scale(1.15); filter: drop-shadow(0 0 8px #f7d566); }
+  .chip-btn .poker { width: 52px; height: 52px; }
+  .chip-btn .poker b { font-size: 20px; }
+  .sure-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-soft); font-style: italic; padding: 0 6px; }
+  .sure-scale span:last-child::before { content: '→ '; }
+  .sure-piles { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; color: var(--ink-soft); }
+  .sure-piles span { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .sure-card { position: relative; width: 100%; max-width: 480px; margin: 0 auto; background: var(--paper); color: var(--ink); border: 3px solid var(--gold); border-radius: 14px;
+    padding: 18px 18px 20px; box-shadow: 0 0 0 4px #fbf5e6, 0 0 0 6px var(--gold-dark), 0 12px 26px #0005; text-align: center; }
+  .sure-card p { margin: 6px 0 0; font-family: Georgia, serif; font-size: 22px; line-height: 1.3; font-weight: 700; }
+  .sure-qno { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-dark); font-weight: 800; }
+  .sure-key { margin-top: 12px; display: inline-block; background: var(--felt-dark); color: #f7d566; font-family: "Alfa Slab One", serif; font-size: 22px; padding: 6px 16px; border-radius: 8px; border: 2px solid var(--gold); }
+  .sure-key.small { font-size: 15px; font-family: "Montserrat", sans-serif; font-weight: 700; }
+  .sure-results, .sure-judge, .sure-standings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; max-width: 480px; margin: 0 auto; }
+  .sure-results li, .sure-judge li { display: flex; align-items: center; gap: 10px; background: var(--paper); border: 2px solid var(--gold); border-radius: 12px; padding: 8px 10px; text-align: left; }
+  .sure-results li > span:not(.poker), .sure-judge li > span:not(.poker) { display: grid; flex: 1; min-width: 0; }
+  .sure-results li small, .sure-judge li small { font-size: 15px; overflow-wrap: anywhere; }
+  .sure-results li em { font-style: normal; font-family: "Alfa Slab One", serif; font-size: 22px; color: #0f6b45; }
+  .sure-results li.wrong { background: #efe9da; border-color: #b9ad8c; }
+  .sure-results li.wrong em { color: #b3261e; }
+  .sure-results.big li small { font-size: 22px; }
+  .sure-results.big li b { font-size: 22px; }
+  .sure-yn { display: flex; gap: 6px; }
+  .sure-bonus { text-align: center; font-size: 14px; color: #e8f2ea; margin: 10px 0 2px; }
+  .sure-bonus.hit { color: #f7d566; font-weight: 700; }
+  .sure-bonus.hit b { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 18px; }
+  .sure-bonus.miss { color: #ffb4ab; font-weight: 700; }
+  .sure-bonus.miss b { font-family: "Alfa Slab One", serif; font-weight: 400; font-size: 18px; }
+  .card .sure-bonus { color: var(--ink-soft); }
+  .sure-bonus-chip.neg { background: #b3261e; color: white; }
+  .sure-bonus-chip { align-self: center; margin-left: 4px; font-size: 12px; font-weight: 800; background: var(--felt-dark); color: #f7d566; border-radius: 999px; padding: 2px 8px; }
+  body.sure .sure-yn button { width: 46px; padding: 8px 0; font-size: 20px; }
+  body.sure .sure-yn button.on.yes { background: #198a5a; color: white; border-color: #0a4a30; box-shadow: 0 3px 0 #0a4a30; }
+  body.sure .sure-yn button.on.no { background: #b3261e; color: white; border-color: #6e1611; box-shadow: 0 3px 0 #6e1611; }
+  .sure-standings li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #c9b98b; text-align: left; }
+  .sure-standings li b { min-width: 70px; }
+  .sure-standings li > span { flex: 1; }
+  .sure-standings li em { font-style: normal; font-family: "Alfa Slab One", serif; font-size: 22px; }
+  body.screen .sure-card { max-width: 860px; }
+  body.screen .sure-card p { font-size: 44px; }
+  body.screen .sure-results { max-width: 860px; }
   /* ---------- nom de plume: the look of the printed rules (gray, white, typewriter type, blue headings) ---------- */
   body.plume {
     --ink: #1f1f1f; --ink-soft: #555; --page: #666; --paper: #f2f2f2; --plume-blue: #0b5394; --plume-sky: #cfe2f3;
@@ -1244,6 +1341,163 @@
       ? (state.four.result === 'won' ? `The board is full${state.four.hearts === state.four.maxHearts ? ', and not a single line. Perfect!' : ` with ${fourHearts(state.four)} to spare.`}` : `Out of hearts, with the board ${Math.round((100 * state.four.filled) / (state.four.cols.length * state.four.rows))}% full.`)
       : `The board is full. ${state.four.draw ? "It's a tie at the top!" : `${esc(state.four.winner)} has the most points.`}`}</p>
     <div class="four-wrap">${fourBoardSvg()}</div>`;
+
+  // ---------- Sure I'm Sure ----------
+  let surePick = null; // the chip chosen for the current question (before sending)
+  let surePickFor = '';
+  let sureDraft = ''; // the answer being typed (kept when tapping a chip redraws the screen)
+
+  /** A poker chip in a player's color, numbered. */
+  const sureChip = (n, color, cls = '', attrs = '') => `<span class="poker ${cls}" style="--c:${color}" ${attrs}><b>${n}</b></span>`;
+  const sureColor = (name) => state.sure.colors[name] ?? '#999';
+
+  function sureLobbyControls(count) {
+    const n = Math.max(count, 3);
+    const demo = Array.from({ length: Math.min(n, 10) }, (_, i) => sureChip(i + 1, '#e63946')).join('');
+    if (!state.me.isGM) return `<div class="card sure-rules"><div class="sure-title">Sure I'm Sure</div><p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    return `<div class="card sure-rules"><div class="sure-title">Sure I'm Sure</div><p class="sure-tag">How sure are you, really?</p>
+        <ol><li><b>Write a stumper.</b> Everyone writes a hard trivia question, with its answer, that you think about <b>half</b> the table can answer.
+          <small>Who was the Beatles' original drummer? Which man has won the most Grand Slam singles titles?</small></li>
+          <li><b>Bet your confidence.</b> You get ${count >= 3 ? count : 'N'} chips, numbered 1 to ${count >= 3 ? count : 'N'} (one per player). For each question, answer it and bet one chip: high = sure, low = not so sure. Each chip can only be bet once.</li>
+          <li><b>Keep or lose it.</b> The question's author checks the answers. Right: you keep the chip and score its number. Wrong: it's gone.</li>
+          <li><b>Hit the sweet spot.</b> If exactly half the players who answered get your question right, you score ${count >= 3 ? count : 'N'} points (with an odd number answering, either count nearest half counts). But if <b>everyone</b> gets it, or <b>nobody</b> does, you lose ${count >= 3 ? count : 'N'}.</li></ol>
+        <div class="sure-rack demo">${demo}</div>
+        <p>After every question has been asked, the highest total wins.</p></div>
+      <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — deal!</button>
+      <p class="sub">${count < 3 ? `Sure I'm Sure needs at least 3 players: ${plural(3 - count, 'more')} to go.` : count > 10 ? "Sure I'm Sure is for up to 10 players." : `${count} players · ${count} questions · chips 1–${count}.`}</p>`;
+  }
+
+  /** My chips: the ones left to bet (tappable while answering), plus what I've kept and lost. */
+  function sureRack({ pick = false } = {}) {
+    const sm = state.sure, me = state.me.name, c = sureColor(me);
+    const left = sm.chips[me] ?? [];
+    return `<div class="card sure-mine"><label>${pick ? 'Bet a chip: how sure are you?' : 'Your chips'}</label>
+      <div class="sure-rack">${left.map((n) => pick
+        ? `<button type="button" class="chip-btn ${surePick === n ? 'on' : ''}" data-chip="${n}" aria-label="Bet ${n}">${sureChip(n, c)}</button>`
+        : sureChip(n, c)).join('') || '<small>None left.</small>'}</div>
+      ${pick ? '<div class="sure-scale"><span>not sure</span><span>sure!</span></div>' : ''}
+      ${(sm.kept[me]?.length || sm.lost[me]?.length) ? `<div class="sure-piles">
+        <span>Kept ${sm.kept[me].map((n) => sureChip(n, c, 'small')).join('') || '—'}</span>
+        <span>Lost ${sm.lost[me].map((n) => sureChip(n, c, 'small lost')).join('') || '—'}</span></div>` : ''}</div>`;
+  }
+
+  const sureQ = (sm, extra = '') => `<div class="sure-card"><span class="sure-qno">Question ${sm.no} of ${sm.of} · by ${esc(sm.authorName)}</span><p>${esc(sm.q)}</p>${extra}</div>`;
+
+  /** The revealed question: the answer, then everyone's answer and chip, right or wrong. */
+  function sureResults(L, big = false) {
+    if (!L) return '';
+    return `<div class="sure-card"><span class="sure-qno">Question ${L.no} · by ${esc(L.author)}</span><p>${esc(L.q)}</p>
+      <div class="sure-key">${esc(L.a)}</div></div>
+      <div class="sure-bonus ${L.bonus > 0 ? 'hit' : L.bonus < 0 ? 'miss' : ''}">${L.rightCount} of ${L.results.length} got it · ${L.bonus > 0 ? `${esc(L.author)} hit the sweet spot: <b>+${L.bonus}</b>`
+        : L.bonus < 0 ? `${L.rightCount ? 'too easy' : 'too hard'}! ${esc(L.author)} <b>−${-L.bonus}</b>` : `nothing for ${esc(L.author)}`}</div>
+      <ul class="sure-results ${big ? 'big' : ''}">${L.results.map((r) => `<li class="${r.right ? 'right' : 'wrong'}">
+        ${sureChip(r.chip, sureColor(r.name), r.right ? '' : 'lost')}<span><b>${esc(r.name)}</b><small>${esc(r.text)}</small></span>
+        <em>${r.right ? `+${r.chip}` : '✗'}</em></li>`).join('')}</ul>`;
+  }
+
+  function renderSure() {
+    const sm = state.sure, me = state.me;
+    const key = `${sm.no}`;
+    if (surePickFor !== key) { surePick = sm.myAnswer?.chip ?? null; sureDraft = sm.myAnswer?.text ?? ''; surePickFor = key; }
+    let stage = '';
+    if (state.phase === 'sure-write') {
+      const left = state.players.filter((p) => p.connected && !sm.wroteQ[p.name]).map((p) => esc(p.name));
+      stage = `<div class="sure-title">Sure I'm Sure</div>
+        <p class="sub">Write a hard trivia question that you think <b>half</b> the table can answer. If exactly half get it, you score ${sm.n} points; if everyone or no one does, you lose ${sm.n}. You'll check the answers.</p>
+        <form class="card" id="sure-q-form"><label for="sure-q">${sm.myQuestion ? 'Your question (you can still change it)' : 'Your question'}</label>
+          <textarea id="sure-q" maxlength="200" rows="3" placeholder="e.g. Who was the Beatles' original drummer?" required>${esc(sm.myQuestion?.q ?? '')}</textarea>
+          <label for="sure-a">The answer</label>
+          <input id="sure-a" maxlength="80" placeholder="e.g. Pete Best" value="${esc(sm.myQuestion?.a ?? '')}" required>
+          <button type="submit">${sm.myQuestion ? 'Update' : 'Put it in the pot'}</button></form>
+        <p class="sub">${left.length ? `Waiting on ${left.join(', ')}…` : ''}</p>`;
+    } else if (state.phase === 'sure-answer') {
+      if (sm.mustAnswer) {
+        stage = `${sureQ(sm)}
+          <form class="card" id="sure-a-form"><label for="sure-ans">Your answer</label>
+            <input id="sure-ans" maxlength="80" autocomplete="off" value="${esc(sureDraft)}" required></form>
+          ${sureRack({ pick: true })}
+          <button id="sure-send" ${surePick ? '' : 'disabled'}>${sm.myAnswer ? 'Update my bet' : surePick ? `Bet ${surePick}` : 'Pick a chip'}</button>
+          <p class="sub">${sm.myAnswer ? `Locked in: “${esc(sm.myAnswer.text)}” for ${sm.myAnswer.chip}. You can change it until everyone's in. ` : ''}${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}…` : ''}</p>`;
+      } else {
+        stage = `${sureQ(sm, sm.a ? `<div class="sure-key small">Answer: ${esc(sm.a)}</div>` : '')}
+          <p class="big">${sm.isAuthor ? "Your question! Everyone's betting…" : 'Everyone is answering…'}</p>
+          <p class="sub">${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}…` : ''}</p>${sureRack()}`;
+      }
+    } else if (state.phase === 'sure-judge') {
+      stage = sm.canJudge
+        ? `${sureQ(sm, `<div class="sure-key">${esc(sm.a)}</div>`)}
+           <p class="big">Check the answers</p><p class="sub">They're pre-marked by spelling; tap to change any call. Close enough counts if you say so.</p>
+           <ul class="sure-judge">${sm.toJudge.map((x) => `<li>${sureChip(x.chip, sureColor(x.name), 'small')}<span><b>${esc(x.name)}</b><small>${esc(x.text)}</small></span>
+             <div class="sure-yn"><button type="button" class="${x.right ? 'on yes' : 'secondary'}" data-mark="${esc(x.name)}" data-right="1">✓</button><button type="button" class="${x.right ? 'secondary' : 'on no'}" data-mark="${esc(x.name)}" data-right="0">✗</button></div></li>`).join('')}</ul>
+           <button id="sure-reveal">Reveal</button>`
+        : `${sureQ(sm)}<p class="big">${esc(sm.authorName)} is checking the answers…</p>
+           ${sm.myAnswer ? `<p class="sub">You said “${esc(sm.myAnswer.text)}” and bet ${sm.myAnswer.chip}.</p>` : ''}${sureRack()}`;
+    } else if (state.phase === 'sure-reveal') {
+      stage = `${sureResults(sm.last)}
+        ${sm.canNext ? `<button id="sure-next">${sm.no >= sm.of ? 'Final scores' : 'Next question ➜'}</button>` : `<p class="sub">${esc(sm.authorName)} moves on when you're ready.</p>`}
+        ${sureRack()}`;
+    }
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Sure I'm Sure${['sure-answer', 'sure-judge', 'sure-reveal'].includes(state.phase) ? ` · ${sm.no}/${sm.of}` : ''}</span></span></div>
+      <section class="stage sure-stage">${stage}</section>
+      ${playerList({ showProgress: true })}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    document.getElementById('sure-q-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      socket.emit('sure-question', { q: document.getElementById('sure-q').value, a: document.getElementById('sure-a').value });
+      document.activeElement?.blur();
+    });
+    const send = () => {
+      const text = document.getElementById('sure-ans').value.trim();
+      if (!text) return document.getElementById('sure-ans').focus();
+      if (surePick) { socket.emit('sure-answer', { text, chip: surePick }); document.activeElement?.blur(); }
+    };
+    document.getElementById('sure-ans')?.addEventListener('input', (e) => (sureDraft = e.target.value));
+    document.getElementById('sure-a-form')?.addEventListener('submit', (e) => { e.preventDefault(); send(); });
+    document.getElementById('sure-send')?.addEventListener('click', send);
+    app.querySelectorAll('[data-chip]').forEach((b) => (b.onclick = () => { surePick = Number(b.dataset.chip); render(); }));
+    app.querySelectorAll('[data-mark]').forEach((b) => (b.onclick = () => socket.emit('sure-mark', { name: b.dataset.mark, right: b.dataset.right === '1' })));
+    document.getElementById('sure-reveal')?.addEventListener('click', () => socket.emit('sure-reveal'));
+    document.getElementById('sure-next')?.addEventListener('click', () => socket.emit('sure-next'));
+  }
+
+  /** Sure I'm Sure on the big screen. */
+  function screenSure() {
+    const sm = state.sure;
+    if (state.phase === 'sure-write') {
+      const left = state.players.filter((p) => p.connected && !sm.wroteQ[p.name]).map((p) => esc(p.name));
+      return `<div class="sure-title big">Sure I'm Sure</div><p class="screen-say">Everyone, write a hard trivia question on your phone. ${left.length ? `Waiting on ${left.join(', ')}.` : ''}</p>`;
+    }
+    if (state.phase === 'sure-answer') return `${sureQ(sm)}<p class="screen-say">Answer and bet a chip! ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}</p>`;
+    if (state.phase === 'sure-judge') return `${sureQ(sm)}<p class="screen-say">${esc(sm.authorName)} is checking the answers…</p>`;
+    return sureResults(sm.last, true);
+  }
+
+  /** Everyone's kept chips, for the end. */
+  function sureStandings() {
+    const sm = state.sure;
+    const rows = state.players.slice().sort((a, b) => b.score - a.score);
+    return `<ul class="sure-standings">${rows.map((p) => `<li><b>${esc(p.name)}</b><span class="sure-rack small">${(sm.kept[p.name] ?? []).slice().sort((a, b) => b - a).map((n) => sureChip(n, sureColor(p.name), 'small')).join('') || '—'}${sm.bonus[p.name] ? `<span class="sure-bonus-chip ${sm.bonus[p.name] < 0 ? 'neg' : ''}">${sm.bonus[p.name] > 0 ? '+' : '−'}${Math.abs(sm.bonus[p.name])} as writer</span>` : ''}</span><em>${p.score}</em></li>`).join('')}</ul>`;
+  }
+
+  function sureOverHtml(big = false) {
+    const top = Math.max(...state.players.map((p) => p.score));
+    const winners = state.players.filter((p) => p.score === top).map((p) => esc(p.name));
+    return `<div class="sure-title ${big ? 'big' : ''}">Sure I'm Sure</div>
+      <p class="${big ? 'screen-big' : 'big'}">${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}!</p>
+      <p class="sub">${plural(top, 'point')}${winners.length > 1 ? ' each' : ''}.</p>
+      <div class="card"><label>Chips kept, plus points as a writer</label>${sureStandings()}</div>
+      ${big ? '' : sureResults(state.sure.last)}`;
+  }
+
+  function renderSureOver() {
+    app.innerHTML = `${sureOverHtml()}
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
+  }
 
   // ---------- nom de plume (by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair) ----------
   const PLUME_EXAMPLES = ['Worst pickup line ever', "Something you don't want to hear your partner say", "I'm not a conspiracy theorist, but…", 'Like Ma used to say…'];
@@ -2265,6 +2519,7 @@
     if (s.game === 'four' && !['lobby', 'over'].includes(s.phase)) return screenFour();
     if (s.game === 'simpatico' && !['lobby', 'over'].includes(s.phase)) return screenSimpatico();
     if (s.game === 'plume' && !['lobby', 'over'].includes(s.phase)) return screenPlume();
+    if (s.game === 'sure' && !['lobby', 'over'].includes(s.phase)) return screenSure();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
     const left = (flag) => s.players.filter((p) => p.connected && !p.isBuzzer && !p[flag]).length;
@@ -2323,6 +2578,7 @@
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
         if (s.game === 'simpatico') return simOverHtml(true);
         if (s.game === 'plume') return plumeOverHtml(true);
+        if (s.game === 'sure') return sureOverHtml(true);
         if (s.game === 'four' && s.four.mode === 'together') return `<p class="screen-big">${s.four.result === 'won' ? '🤝 You filled the board!' : '💔 Out of hearts!'}</p>${fourOverBoard()}`;
         if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `🎯 ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
@@ -2347,12 +2603,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
+    const st = state.game === 'sure' ? { icon: '🎰', name: "Sure I'm Sure" } : state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Half<span>Second</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `Sure I'm Sure${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -2386,7 +2642,10 @@
     const ewp = currentTheme() === 'ewp';
     document.body.classList.toggle('ewp', ewp);
     // nom de plume has its own look, from the printed rules: gray and white, typewriter type, blue headings.
-    document.body.classList.toggle('plume', !ewp && (state ? state.game === 'plume' : homeView() === 'plume'));
+    const game = state ? state.game : homeView();
+    document.body.classList.toggle('plume', !ewp && game === 'plume');
+    // Sure I'm Sure: a high-stakes card table (green felt, gold trim, poker chips).
+    document.body.classList.toggle('sure', !ewp && game === 'sure');
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : '#3ec9b6';
     document.title = ewp ? 'Half Second · NYU Expository Writing Program' : 'Half Second';
   }
@@ -2494,7 +2753,7 @@
     if (!state) return renderHome();
     document.body.classList.remove('landing');
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure }[state.game] ?? renderGame))();
     animateScores();
   }
 
@@ -2512,6 +2771,8 @@
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'Simpatico', icon: '🤜', players: '4–6 players', color: 'var(--grape)',
       how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },
+    sure: { name: "Sure I'm Sure", icon: '🎰', players: '3–10 players', color: '#0f6b45',
+      how: 'Write a stumper, then bet numbered confidence chips on your answers. Right: keep the chip. Wrong: lose it.' },
     plume: { name: 'nom de plume', icon: '🪶', players: '3–10 players', color: '#666',
       how: "By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. Who's behind the words? Write anonymous answers, then unmask each other." },
   };
@@ -2630,6 +2891,12 @@
         if (state.phase === 'armed' && p.tapped) tag = '<span class="tag done">done</span>';
         if (state.game === 'anthill') tag = p.isTurn ? '<span class="tag done">turn</span>' : '';
         if (state.game === 'four') tag = state.four.turnName === p.name ? '<span class="tag done">turn</span>' : '';
+        if (state.game === 'sure' && state.sure) {
+          const sm = state.sure;
+          tag = state.phase === 'sure-write' ? (sm.wroteQ[p.name] ? '<span class="tag done">question in</span>' : '<span class="tag">writing…</span>')
+            : sm.authorName === p.name && state.phase !== 'over' ? '<span class="tag warn">asking</span>'
+            : state.phase === 'sure-answer' ? (sm.answered[p.name] ? '<span class="tag done">bet in</span>' : '<span class="tag">thinking…</span>') : '';
+        }
         if (state.game === 'plume' && state.plume) {
           const pl = state.plume;
           tag = state.phase === 'plume-prompts' ? (pl.wrotePrompt[p.name] ? '<span class="tag done">prompt in</span>' : '<span class="tag">thinking…</span>')
@@ -2655,9 +2922,9 @@
       if (!p.connected) tag = '<span class="tag">away</span>';
       if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make 👑</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'plume' ? '<span class="chips">📎</span>' : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">🪙 ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? '<span class="chips">📎</span>' : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">🪙 ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -2681,7 +2948,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.me.isGM
+      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
         : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
@@ -2927,6 +3194,7 @@
   function renderOver() {
     if (state.game === 'simpatico') return renderSimOver();
     if (state.game === 'plume') return renderPlumeOver();
+    if (state.game === 'sure') return renderSureOver();
     if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
