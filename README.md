@@ -13,7 +13,7 @@ The landing page is a board-game trail with a stop for each game and a box for j
 - **Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
 - **Prisoner's Dilemma:** 2 players. See below.
 - **Simpatico:** 4–6 players. By Alexander and Rowan Landfair. See below.
-- **Either Four:** 2–10 players. Connect Four meets Tetris. See below.
+- **Any Four:** 2–10 players. Connect Four meets Tetris. See below.
 - **Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
 - **nom de plume:** 3–10 players (best with 6–10). By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. See below.
 
@@ -97,7 +97,7 @@ In an **exchange**, each player gives the other one of their own tokens, so two 
 
 The host chooses the question cards: **Personality** (159 cards, from the October 2019 deck), **Values & opinions** (169 cards on society, morals, politics and old sayings), or **Everything** (both shuffled together; the 11 cards in both decks appear once). The rules engine and both decks are in `simpatico.js`, with checks in `test/simpatico.test.js`.
 
-## Either Four
+## Any Four
 
 Connect Four crossed with Tetris, and nobody owns a color. There are as many colors as players (red, yellow, blue, green, purple, orange, pink, teal, brown, white), and on your turn you pick **any** color and a column.
 
@@ -121,7 +121,7 @@ Without a big screen, a game can still be started from a phone with *Start a new
 
 ## EWP mode (hidden)
 
-Each game looks like its own piece of print: Buzzer is a letterpress fight poster, Library a green cloth book with catalog cards, Anthill a naturalist's field guide, Prisoner's Dilemma a police height chart, Either Four a 1970s toy box, and Simpatico its printed booklet. In `public/index.html`, `body.print` holds what they share and `body.<game>` sets each one's paper, inks and type.
+Each game looks like its own piece of print: Buzzer is a letterpress fight poster, Library a green cloth book with catalog cards, Anthill a naturalist's field guide, Prisoner's Dilemma a police height chart, Any Four a 1970s toy box, and Simpatico its printed booklet. In `public/index.html`, `body.print` holds what they share and `body.<game>` sets each one's paper, inks and type.
 
 Type the Konami code (↑ ↑ ↓ ↓ ← → ← → B A) to switch to a plain, professional look for class: NYU Expository Writing Program branding, NYU purple, Montserrat and simple white cards. On a phone, swipe up, up, down, down, left, right, left, right anywhere outside the buzzer or drawing pad, then tap twice. Do it again to switch back.
 

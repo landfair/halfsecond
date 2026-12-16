@@ -101,7 +101,7 @@ function createRoom(code = newCode()) {
     game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one) | anthill (the building game)
     ant: null, // Anthill state for the current game
     dil: null, // Prisoner's Dilemma state for the current game
-    four: null, // Either Four state for the current game
+    four: null, // Any Four state for the current game
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
     sure: null, // Half Right state for the current game
@@ -705,7 +705,7 @@ function dilView(room, token) {
   };
 }
 
-// ---------- Either Four (2–10 players) ----------
+// ---------- Any Four (2–10 players) ----------
 // Connect Four where everyone can drop any of the game's colors: as many colors as players.
 // Whoever drops the disc that completes four in a row of that color (across, up and down, or
 // diagonally) wins, no matter who placed the rest. The board grows with the number of players:
@@ -1678,7 +1678,7 @@ io.on('connection', (socket) => {
     if (room.game === 'sure' && room.players.length >= 10) return ack?.({ ok: false, error: "Half Right is for up to 10 players, and that game is full." });
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
-    if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Either Four is for up to 10 players, and that game is full.' });
+    if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Any Four is for up to 10 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= 2) return ack?.({ ok: false, error: "Prisoner's Dilemma is for 2 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
@@ -1893,7 +1893,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // ----- Either Four -----
+  // ----- Any Four -----
   socket.on('four-drop', ({ col, color } = {}) => {
     const { room, player } = ctx();
     if (!room || room.game !== 'four' || room.phase !== 'turn' || room.four.turn !== player.token) return;

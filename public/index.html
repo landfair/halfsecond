@@ -548,7 +548,7 @@
   body.screen .dil-card b { font-size: 30px; }
   body.screen .dil-reveal { max-width: 900px; width: 100%; margin: 0 auto; }
   body.screen .dil-history { font-size: 20px; }
-  /* ---------- Either Four ---------- */
+  /* ---------- Any Four ---------- */
   .four-stage { min-height: 0; justify-content: flex-start; gap: 12px; }
   .four-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .four-board { display: block; width: 100%; height: auto; min-width: var(--four-min, 0px); }
@@ -943,7 +943,7 @@
   body.dilemma .dil-choices button { font-family: var(--display); font-weight: 600; font-size: 28px; }
   body.dilemma .topbar, body.dilemma .link { color: var(--ink); } body.dilemma .link { background: var(--page); align-self: center; }
 
-  /* Either Four: the box of a 1970s toy. Geometric type, round corners, four stripes. */
+  /* Any Four: the box of a 1970s toy. Geometric type, round corners, four stripes. */
   body.four {
     --ink: #23304a; --ink-soft: #5a6377; --page: #f7efdc; --paper: #fffaf0; --accent: #2f6fdc; --btn: #e8503a; --line: #e6dcc3; --sunny: #ffd65c; --grape-soft: #e9effa; --radius: 20px;
     --display: "Jost", "Futura", "Century Gothic", sans-serif; --display-weight: 800; --stroke: 2.5px solid var(--ink); font-family: "Jost", "Futura", "Century Gothic", sans-serif;
@@ -1389,7 +1389,7 @@
   }
 
   // ---------- screens ----------
-  // ---------- Either Four ----------
+  // ---------- Any Four ----------
   const FOUR_FILL = { red: '#ff5a4e', yellow: '#ffcb2e', blue: '#3d7be0', green: '#2fbf71', purple: '#8e5cf2',
     orange: '#ff8c1a', pink: '#ff6fb5', teal: '#19b5b0', brown: '#8a5530', white: '#f4f1ea' };
   const cap = (w) => w[0].toUpperCase() + w.slice(1);
@@ -1426,7 +1426,7 @@
         <b>the line's length</b> (4 points for four, 5 for five…), no matter who placed the rest. If the falling discs make new lines, those clear
         and score for the same player. When the board fills up, the highest score wins.`} The board grows with more players.</p></div>
       <button id="start" ${count < 2 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 10 ? 'either four is for up to 10 players.' : `${count} players, ${count} colors, a ${cols}×${rows} board.`}</p>`;
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 10 ? 'any four is for up to 10 players.' : `${count} players, ${count} colors, a ${cols}×${rows} board.`}</p>`;
   }
 
   const FOUR_FLASH_MS = 900; // three flashes
@@ -1566,7 +1566,7 @@
       ? `<p class="big">Your turn!</p><p class="sub">${f.mode === 'together' ? "Pick a color, then a column. Don't make four in a row of any color!" : 'Pick a color, then a column. Lines of 4+ of one color clear and score their length.'}</p>`
       : `<p class="big">${esc(f.turnName)}'s turn</p><p class="sub">${fourLast() || 'Watch the board…'}</p>`;
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${f.mode === 'together' ? I.together : I.target} either four · ${f.cols.length}×${f.rows}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${f.mode === 'together' ? I.together : I.target} any four · ${f.cols.length}×${f.rows}</span></span></div>
       ${fourTeamBar()}
       <section class="stage four-stage">
         ${status}
@@ -2902,12 +2902,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'either four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
+    const st = state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} either four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? `${I.sound} Sound on` : `${I.mute} Turn on sound`}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -3070,7 +3070,7 @@
       how: 'A building game by Rowan Wojczuk Landfair. Stack blocks; groups of four score.' },
     dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2 players', color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
-    four: { name: 'either four', icon: I.four, players: '2–10 players', color: 'var(--tomato)',
+    four: { name: 'any four', icon: I.four, players: '2–10 players', color: 'var(--tomato)',
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'simpatico', icon: I.fists, players: '4–6 players', color: 'var(--grape)',
       how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },

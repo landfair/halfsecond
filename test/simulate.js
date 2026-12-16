@@ -678,7 +678,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   for (let g = 0; g < 4; g++) lengths.push(await dilGame());
   console.log(`Prisoner's Dilemma works: games of ${lengths.join(', ')} rounds.`);
 
-  // Either Four: Connect Four where everyone plays every color; the board and palette grow with the players.
+  // Any Four: Connect Four where everyone plays every color; the board and palette grow with the players.
   const fourGame = async (names, mode) => {
     const ps = names.map((n) => Object.assign(player(n), { autoNext: false }));
     const fc = (await ps[0].call('create', { name: names[0], game: 'four' })).code;
@@ -814,7 +814,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   const eleventh = player('Jk');
   assert.equal((await eleventh.call('join', { code: jc, name: 'Jk' })).ok, false, 'ten players at most');
   [...extra, eleventh].forEach((p) => p.s.close());
-  console.log(`Either Four works: clears, chains, a full board after ${turns} drops (${f3Result}), Together mode won and lost, 10 players.`);
+  console.log(`Any Four works: clears, chains, a full board after ${turns} drops (${f3Result}), Together mode won and lost, 10 players.`);
 
   // Simpatico: 4–6 players; roll, answer (and predict), exchange tokens until someone runs out.
   {
