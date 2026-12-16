@@ -9,7 +9,7 @@ const PORT = 3999;
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const URL = `http://localhost:${PORT}`;
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40, QUESTIONS_PER_ROUND: 3, LIB_SHOW_ALL_MS: 30, LIB_FLASH_MS: 20, DIL_RESULT_MS: 40 },
+  env: { ...process.env, ANTHROPIC_API_KEY: '', PORT, RECONNECT_GRACE_MS: 300, BUZZ_WINDOW_MS: 150, CIRCLE_WINDOW_MS: 150, REVEAL_MS: 40, QUESTIONS_PER_ROUND: 3, LIB_SHOW_ALL_MS: 30, LIB_FLASH_MS: 20, DIL_RESULT_MS: 40 },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 

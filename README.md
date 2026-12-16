@@ -12,7 +12,7 @@ The landing page shows a tile for each game and a box for joining with a code. T
 - **⛓️ Prisoner's Dilemma:** 2 players. See below.
 - **🤜 Simpatico:** 4–6 players. By Alexander and Rowan Landfair. See below.
 - **🎯 Either Four:** 2–10 players. Connect Four meets Tetris. See below.
-- **🎯 Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
+- **🌗 Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
 - **🪶 nom de plume:** 3–10 players (best with 6–10). By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. See below.
 
 ## Prisoner's Dilemma
@@ -61,6 +61,9 @@ Scoring: **+2** for finding the real answer, **+1** to a fake's author for each 
 2. **Bet your confidence:** each player has N chips in their color, numbered 1 to N (N = the number of players). For each question, everyone except its author types an answer and bets one unused chip: high for sure, low for not so sure. Each chip can be bet only once.
 3. **Check:** the author sees the answers, pre-marked right or wrong by fuzzy matching (tidied spelling, small typos, a surname alone, the whole answer inside a longer one; numbers must be exact; see `sure.js`), and taps ✓ or ✗ to overrule any call before revealing. If the author has left, the host checks instead.
 4. **Score:** right keeps the chip, worth its number in points; wrong loses it. The author scores **N points** if exactly half the players who answered got it right (with an odd number answering, either count nearest half earns it), and **loses N** if everyone got it or nobody did. (With only one player answering, the author scores nothing either way.)
+5. **Challenge a wrong answer key:** at the reveal, the author can admit their answer was wrong, or any other player can challenge it (once each per question). If everyone but the author agrees (at least two players), the question is cancelled: every chip bet on it goes back to its owner, and the author loses N in place of any bonus. One "It stands" ends the challenge, and so does a minute without everyone agreeing (`SURE_CHALLENGE_MS`). The game doesn't move on while a challenge is open.
+
+**AI checking (optional).** With an `ANTHROPIC_API_KEY` on the server, Claude Haiku 5.5 helps in two places (see `sure-ai.js`): it warns a writer, privately, if their answer looks wrong before the game starts (they can keep it), and it marks answers that aren't a plain match, so nicknames and different wording count. The author still has the last word. Without a key, or if a check fails or takes over 6 seconds, the spelling match is used instead. Questions and answers are sent to Anthropic, without names; the lobby says so. `SURE_AI_MAX_PER_DAY` (3000) caps the calls each server makes in a day.
 
 The game ends after every question has been asked, and the highest total wins. (The original draft ended the game at N² points, but no one can reach that: the most anyone can score is the N−1 highest chips plus one bonus of N. Scores can go below zero.)
 

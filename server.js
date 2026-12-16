@@ -11,6 +11,7 @@ const { analyzeCircle } = require('./circle');
 const Anthill = require('./anthill');
 const Simpatico = require('./simpatico');
 const Sure = require('./sure');
+const SureAI = require('./sure-ai');
 const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
@@ -1092,10 +1093,22 @@ function plumeView(room, token) {
 // The author scores N points if exactly half the answerers got it (with an odd number, either count nearest half),
 // and loses N if everyone or no one got it.
 // After every question has been asked, the highest total wins.
+// If the writer's own answer was wrong, the question can be cancelled at the reveal: the writer admits it, or
+// everyone else agrees to a challenge. Every chip bet on it goes back, and the writer loses N.
+// With an API key on the server, Claude helps: it warns a writer whose answer looks wrong, and pre-marks answers
+// the spelling match can't settle (see sure-ai.js).
+const SURE_CHALLENGE_MS = Number(process.env.SURE_CHALLENGE_MS ?? 60000); // an unanswered challenge lapses after this
 const SURE_COLORS = ['#e63946', '#2a9df4', '#f4a261', '#2a9d8f', '#9b5de5', '#f15bb5', '#fee440', '#00bbf9', '#8d6e63', '#adb5bd'];
 const SURE_Q_MAX = 200;
 const SURE_A_MAX = 80;
 const sureAuthor = (room) => room.sure.queue[room.sure.at];
+// AI checks under way, by game: who's having a question checked, and whether answers are being marked.
+// Deliberately not saved with the game: after a restart, nothing waits on a check that died with the old server.
+const sureChecks = new WeakMap();
+const sureBusy = (su) => {
+  if (!sureChecks.has(su)) sureChecks.set(su, { writing: new Map(), marking: null });
+  return sureChecks.get(su);
+};
 
 function sureStart(room) {
   const order = room.players.map((p) => p.token);
@@ -1105,10 +1118,14 @@ function sureStart(room) {
     n,
     colors: Object.fromEntries(order.map((t, i) => [t, SURE_COLORS[i]])),
     questions: {}, // token → { q, a }
+    doubts: {}, // token → what the answer should probably be (only that writer sees it)
     queue: [], // authors, in the order their questions are asked
     at: 0,
     answers: {}, // token → { text, chip }
     marks: {}, // token → right? (the author's call, pre-filled by matching)
+    touched: {}, // token → the author set this mark themselves, so a late AI check leaves it alone
+    challenge: null, // { by, yes: [tokens], open, refused: token or null, until }
+    challenged: {}, // token → they've already raised a challenge on this question
     chips: Object.fromEntries(order.map((t) => [t, Array.from({ length: n }, (_, i) => i + 1)])),
     kept: Object.fromEntries(order.map((t) => [t, []])),
     lost: Object.fromEntries(order.map((t) => [t, []])),
@@ -1122,18 +1139,39 @@ const sureHere = (room) => room.players.filter((p) => p.connected);
 /** Who answers this question: everyone here but its author. */
 const sureAnswerers = (room) => sureHere(room).filter((p) => p.token !== sureAuthor(room));
 
+/** A question is in once it's written, checked, and any doubt about its answer has been dealt with. */
+const sureWrote = (su, token) => token in su.questions && !sureBusy(su).writing.has(token) && !su.doubts[token];
+
 function sureCheckWritten(room) {
   const su = room.sure;
-  if (room.phase !== 'sure-write' || !sureHere(room).every((p) => p.token in su.questions)) return;
+  if (room.phase !== 'sure-write' || !sureHere(room).every((p) => sureWrote(su, p.token))) return;
   su.queue = Simpatico.shuffle(Object.keys(su.questions));
   su.at = 0;
   sureAsk(room);
+}
+
+/** Ask the AI whether a writer's answer looks wrong, and hold their question until it replies. */
+async function sureCheckKey(room, token) {
+  const su = room.sure;
+  const question = su.questions[token];
+  const writing = sureBusy(su).writing;
+  writing.set(token, question);
+  const suggestion = await SureAI.checkKey(question.q, question.a);
+  if (writing.get(token) !== question) return; // they've changed it since
+  writing.delete(token);
+  if (room.sure !== su || room.phase !== 'sure-write') return;
+  if (suggestion && !Sure.matches(suggestion, question.a)) su.doubts[token] = suggestion;
+  sureCheckWritten(room);
+  broadcast(room);
 }
 
 function sureAsk(room) {
   const su = room.sure;
   su.answers = {};
   su.marks = {};
+  su.touched = {};
+  su.challenge = null;
+  su.challenged = {};
   room.phase = 'sure-answer';
 }
 
@@ -1143,6 +1181,28 @@ function sureCheckAnswers(room) {
   const key = su.questions[sureAuthor(room)].a;
   su.marks = Object.fromEntries(Object.entries(su.answers).map(([t, x]) => [t, Sure.matches(x.text, key)]));
   room.phase = 'sure-judge';
+  if (SureAI.enabled) sureAiMark(room);
+}
+
+/** Let the AI settle every answer that isn't simply the key. The author still has the last word. */
+async function sureAiMark(room) {
+  const su = room.sure;
+  const { q, a } = su.questions[sureAuthor(room)];
+  const unsure = Object.keys(su.answers).filter((t) => Sure.norm(su.answers[t].text) !== Sure.norm(a) || !Sure.norm(a));
+  if (!unsure.length) return;
+  const answers = su.answers;
+  const busy = sureBusy(su);
+  busy.marking = answers;
+  const same = await SureAI.sameAnswers(q, a, unsure.map((t) => answers[t].text));
+  if (busy.marking === answers) busy.marking = null;
+  if (room.sure !== su || su.answers !== answers || room.phase !== 'sure-judge') return;
+  if (same) unsure.forEach((t, i) => { if (!su.touched[t]) su.marks[t] = same[i]; });
+  broadcast(room);
+}
+
+function sureTally(room) {
+  const su = room.sure;
+  for (const p of room.players) p.score = su.kept[p.token].reduce((a, b) => a + b, 0) + su.bonus[p.token];
 }
 
 /** The author's calls stand: right answers keep their chips (points), wrong ones lose them. */
@@ -1159,14 +1219,44 @@ function sureScore(room) {
   const rightCount = results.filter((r) => r.right).length;
   const bonus = Sure.writerPoints(rightCount, results.length, su.n);
   su.bonus[author] += bonus;
-  for (const p of room.players) p.score = su.kept[p.token].reduce((a, b) => a + b, 0) + su.bonus[p.token];
+  sureTally(room);
   results.sort((a, b) => Number(b.right) - Number(a.right) || b.chip - a.chip);
   su.last = { no: su.at + 1, author: nameOf(room, author), q: su.questions[author].q, a: su.questions[author].a, results, rightCount, bonus };
   room.phase = 'sure-reveal';
 }
 
+/** The writer's answer was wrong: every chip bet on the question goes back, and the writer loses N. */
+function sureCancel(room, why) {
+  const su = room.sure;
+  const author = sureAuthor(room);
+  for (const [t, { chip }] of Object.entries(su.answers)) {
+    su.kept[t] = su.kept[t].filter((c) => c !== chip);
+    su.lost[t] = su.lost[t].filter((c) => c !== chip);
+    su.chips[t] = [...su.chips[t], chip].sort((a, b) => a - b);
+  }
+  su.bonus[author] -= su.last.bonus + su.n;
+  su.last = { ...su.last, bonus: -su.n, cancelled: why };
+  su.challenge = null;
+  sureTally(room);
+}
+
+/** Who has a say in a challenge: everyone here but the writer. It takes at least two of them. */
+const sureVoters = sureAnswerers;
+const sureChallengeOpen = (su) => !!su.challenge?.open && Date.now() < su.challenge.until;
+
+function sureCheckChallenge(room) {
+  const su = room.sure;
+  if (room.phase !== 'sure-reveal' || !su.challenge?.open) return;
+  const voters = sureVoters(room);
+  if (voters.length >= 2 && voters.every((p) => su.challenge.yes.includes(p.token))) sureCancel(room, 'challenge');
+  else if (voters.length < 2 || Date.now() >= su.challenge.until) su.challenge.open = false;
+}
+
 /** May this player check the answers? The author, or the host if the author has left. */
 const sureJudge = (room, token) => token === sureAuthor(room) || (room.gm === token && !find(room, sureAuthor(room))?.connected);
+
+const sureCanChallenge = (room, token) => room.phase === 'sure-reveal' && !room.sure.last.cancelled && !sureChallengeOpen(room.sure)
+  && !room.sure.challenged[token] && sureVoters(room).length >= 2 && sureVoters(room).some((p) => p.token === token);
 
 function sureView(room, token) {
   const su = room.sure;
@@ -1183,12 +1273,25 @@ function sureView(room, token) {
     authorName: author ? name(author) : null,
     isAuthor: !!token && token === author,
     canJudge: judging,
-    canNext: room.phase === 'sure-reveal' && (token === author || room.gm === token),
+    canNext: room.phase === 'sure-reveal' && (token === author || room.gm === token) && !sureChallengeOpen(su),
+    marking: judging && !!sureBusy(su).marking, // the AI is still looking at the answers
+    checking: !!token && sureBusy(su).writing.has(token), // …or at your question
+    doubt: (token && room.phase === 'sure-write' && su.doubts[token]) || null,
+    challenge: room.phase === 'sure-reveal' && su.challenge ? {
+      by: name(su.challenge.by),
+      open: sureChallengeOpen(su),
+      yes: su.challenge.yes.map(name),
+      need: sureVoters(room).length,
+      refused: su.challenge.refused ? name(su.challenge.refused) : null,
+      canVote: sureChallengeOpen(su) && sureVoters(room).some((p) => p.token === token) && !su.challenge.yes.includes(token),
+    } : null,
+    canChallenge: sureCanChallenge(room, token),
+    canConcede: room.phase === 'sure-reveal' && !!token && token === author && !su.last.cancelled,
     q: asking ? su.questions[author].q : null,
     // The answer stays with the author (and whoever's checking) until the reveal.
     a: asking && (token === author || judging) ? su.questions[author].a : null,
     myQuestion: token ? su.questions[token] ?? null : null,
-    wroteQ: Object.fromEntries(room.players.map((p) => [p.name, p.token in su.questions])),
+    wroteQ: Object.fromEntries(room.players.map((p) => [p.name, sureWrote(su, p.token)])),
     myAnswer: token ? su.answers[token] ?? null : null,
     mustAnswer: room.phase === 'sure-answer' && !!token && sureAnswerers(room).some((p) => p.token === token),
     answered: Object.fromEntries(room.players.map((p) => [p.name, p.token in su.answers])),
@@ -1221,6 +1324,7 @@ function viewFor(room, token) {
     sim: simView(room, token),
     plume: plumeView(room, token),
     sure: sureView(room, token),
+    sureAi: SureAI.enabled,
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -1329,6 +1433,8 @@ function restoreRoom(code) {
         displays: new Set(), timer: null, cleanupTimer: null, saveTimer: null,
         savedAvatars: new Set(Object.keys(saved.avatars)),
       });
+      // Games saved before challenges existed don't have these.
+      if (room.sure) room.sure = { doubts: {}, touched: {}, challenge: null, challenged: {}, ...room.sure };
       // Everyone is away until they reconnect (a reload rejoins them automatically).
       for (const p of room.players) Object.assign(p, { connected: false, socketId: null, avatar: saved.avatars[p.token] ?? null });
       resumeTimers(room);
@@ -1449,6 +1555,8 @@ io.on('connection', (socket) => {
       existing.avatar = cleanAvatar(avatar) ?? existing.avatar;
       clearTimeout(existing.dropTimer);
       if (!room.players.some((p) => p.token === room.gm && p.connected)) room.gm = token;
+      // If the server restarted while the last question was being checked, pick up from there.
+      if (room.game === 'sure' && room.sure && room.players.every((p) => p.token in room.sure.questions)) sureCheckWritten(room);
       return enter(room, existing, ack);
     }
 
@@ -1743,7 +1851,24 @@ io.on('connection', (socket) => {
     q = cleanText(q, SURE_Q_MAX);
     a = cleanText(a, SURE_A_MAX);
     if (!room || !q || !a) return;
-    room.sure.questions[player.token] = { q, a };
+    const su = room.sure;
+    const before = su.questions[player.token];
+    const same = before?.q === q && before?.a === a;
+    if (same && !su.doubts[player.token]) return; // nothing new (and perhaps still being checked)
+    delete su.doubts[player.token]; // sending the same answer again means "I'm sure"
+    if (!same) {
+      su.questions[player.token] = { q, a };
+      if (SureAI.enabled) sureCheckKey(room, player.token);
+    }
+    sureCheckWritten(room);
+    broadcast(room);
+  });
+
+  // "Keep my answer": the writer is sure, whatever the AI thinks.
+  socket.on('sure-keep', () => {
+    const { room, player } = sureCtx('sure-write');
+    if (!room || !room.sure.doubts[player.token]) return;
+    delete room.sure.doubts[player.token];
     sureCheckWritten(room);
     broadcast(room);
   });
@@ -1766,6 +1891,7 @@ io.on('connection', (socket) => {
     const who = room.players.find((p) => p.name === name);
     if (!who || !(who.token in room.sure.answers)) return;
     room.sure.marks[who.token] = !!right;
+    room.sure.touched[who.token] = true;
     broadcast(room);
   });
 
@@ -1776,11 +1902,47 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // "I was wrong": the writer gives the question up, no vote needed.
+  socket.on('sure-concede', () => {
+    const { room, player } = sureCtx('sure-reveal');
+    if (!room || sureAuthor(room) !== player.token || room.sure.last.cancelled) return;
+    sureCancel(room, 'conceded');
+    broadcast(room);
+  });
+
+  // The writer's answer is wrong, says one player (once each per question). Everyone else has to agree.
+  socket.on('sure-challenge', () => {
+    const { room, player } = sureCtx('sure-reveal');
+    if (!room || !sureCanChallenge(room, player.token)) return;
+    const su = room.sure;
+    su.challenged[player.token] = true;
+    const challenge = su.challenge = { by: player.token, yes: [player.token], open: true, refused: null, until: Date.now() + SURE_CHALLENGE_MS };
+    // Someone who never answers can't hold the game up for good.
+    setTimeout(() => {
+      if (room.sure !== su || su.challenge !== challenge || !challenge.open) return;
+      sureCheckChallenge(room);
+      broadcast(room);
+    }, SURE_CHALLENGE_MS + 20).unref();
+    broadcast(room);
+  });
+
+  // Agree with the challenge, or say the answer stands. One "it stands" ends it.
+  socket.on('sure-vote', ({ agree } = {}) => {
+    const { room, player } = sureCtx('sure-reveal');
+    if (!room || !sureChallengeOpen(room.sure) || !sureVoters(room).some((p) => p.token === player.token)) return;
+    const ch = room.sure.challenge;
+    if (agree) { if (!ch.yes.includes(player.token)) ch.yes.push(player.token); }
+    else { ch.open = false; ch.refused = player.token; }
+    sureCheckChallenge(room);
+    broadcast(room);
+  });
+
   // On to the next question (the author or the host); after the last one, the game is over.
   socket.on('sure-next', () => {
     const { room, player } = sureCtx('sure-reveal');
     if (!room || (sureAuthor(room) !== player.token && room.gm !== player.token)) return;
     const su = room.sure;
+    if (sureChallengeOpen(su)) return; // settle the challenge first
     if (su.at + 1 >= su.queue.length) room.phase = 'over';
     else { su.at += 1; sureAsk(room); }
     broadcast(room);
@@ -2035,6 +2197,7 @@ function afterDeparture(room) {
     // Nobody waits on a player who's gone (a departed author's question is still asked; the host checks it).
     sureCheckWritten(room);
     sureCheckAnswers(room);
+    sureCheckChallenge(room);
   }
   if (room.game === 'plume' && room.plume) {
     // Nobody waits on a player who's gone: a departed dealer passes the deal, a departed guesser the turn.

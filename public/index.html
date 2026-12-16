@@ -642,6 +642,14 @@
   body.screen .sure-card p { font-size: 40px; line-height: 56px; }
   body.screen .sure-key { font-size: 40px; line-height: 56px; }
   body.screen .sure-results { max-width: 860px; }
+  .sure-key.struck { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 3px; }
+  .sure-results li.back em { color: var(--ink-soft); }
+  .sure-challenge, .sure-doubt { display: grid; gap: 10px; text-align: center; }
+  .sure-challenge p, .sure-doubt p { margin: 0; }
+  .sure-doubt { text-align: left; }
+  .sure-challenge small, .sure-busy, .sure-ai-note { color: var(--ink-soft); font-size: 13px; text-align: center; }
+  .sure-vote { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  body.sure .sure-vote button { padding-left: 6px; padding-right: 6px; font-size: 16px; text-transform: none; }
   body.sure .screen-info { font-size: 16px; }
   body.sure .screen-info span, body.sure.screen button { white-space: nowrap; }
   body.sure .big { font-weight: 400; }
@@ -1363,6 +1371,8 @@
   let surePickFor = '';
   let sureDraft = ''; // the answer being typed (kept when tapping a chip redraws the screen)
 
+  let sureWriting = null; // the question being written: { code, q, a } (kept when someone else's update redraws the screen)
+
   /** A poker chip in a player's color, numbered. */
   const sureChip = (n, color, cls = '', attrs = '') => `<span class="poker ${cls}" style="--c:${color}" ${attrs}><b>${n}</b></span>`;
   const sureColor = (name) => state.sure.colors[name] ?? '#999';
@@ -1376,7 +1386,9 @@
           <small>Who was the Beatles' original drummer? Which man has won the most Grand Slam singles titles?</small></li>
           <li><b>Bet your confidence.</b> You get ${count >= 3 ? count : 'N'} chips, numbered 1 to ${count >= 3 ? count : 'N'} (one per player). For each question, answer it and bet one chip: high = sure, low = not so sure. Each chip can only be bet once.</li>
           <li><b>Keep or lose it.</b> The question's author checks the answers. Right: you keep the chip and score its number. Wrong: it's gone.</li>
-          <li><b>Hit the sweet spot.</b> If exactly half the players who answered get your question right, you score ${count >= 3 ? count : 'N'} points (with an odd number answering, either count nearest half counts). But if <b>everyone</b> gets it, or <b>nobody</b> does, you lose ${count >= 3 ? count : 'N'}.</li></ol>
+          <li><b>Hit the sweet spot.</b> If exactly half the players who answered get your question right, you score ${count >= 3 ? count : 'N'} points (with an odd number answering, either count nearest half counts). But if <b>everyone</b> gets it, or <b>nobody</b> does, you lose ${count >= 3 ? count : 'N'}.</li>
+          <li><b>Wrong answer key?</b> If the author's own answer was wrong, they can admit it, or everyone else can challenge it together. Then all the chips bet on it come back and the author loses ${count >= 3 ? count : 'N'}.</li></ol>
+        ${state.sureAi ? `<p class="sure-ai-note">Claude, an AI, helps check the questions and answers, so what you type is sent to Anthropic (without your names).</p>` : ''}
         <div class="sure-rack demo">${demo}</div>
         <p>After every question has been asked, the highest total wins.</p></div>
       <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — deal!</button>
@@ -1403,12 +1415,31 @@
   function sureResults(L, big = false) {
     if (!L) return '';
     return `<div class="sure-card"><span class="sure-qno"><span>Q ${L.no} · answer</span><span>from: ${esc(L.author)}</span></span><p>${esc(L.q)}</p>
-      <div class="sure-key">${esc(L.a)}</div></div>
-      <div class="sure-bonus ${L.bonus > 0 ? 'hit' : L.bonus < 0 ? 'miss' : ''}">${L.rightCount} of ${L.results.length} got it · ${L.bonus > 0 ? `${esc(L.author)} hit the sweet spot: <b>+${L.bonus}</b>`
-        : L.bonus < 0 ? `${L.rightCount ? 'too easy' : 'too hard'}! ${esc(L.author)} <b>−${-L.bonus}</b>` : `nothing for ${esc(L.author)}`}</div>
-      <ul class="sure-results ${big ? 'big' : ''}">${L.results.map((r) => `<li class="${r.right ? 'right' : 'wrong'}">
-        ${sureChip(r.chip, sureColor(r.name), r.right ? '' : 'lost')}<span><b>${esc(r.name)}</b><small>${esc(r.text)}</small></span>
-        <em>${r.right ? `+${r.chip}` : 'NO'}</em></li>`).join('')}</ul>`;
+      <div class="sure-key ${L.cancelled ? 'struck' : ''}">${esc(L.a)}</div></div>
+      ${L.cancelled ? `<div class="sure-bonus miss">${L.cancelled === 'conceded' ? `${esc(L.author)} admits the answer was wrong` : 'Challenge upheld: the answer was wrong'}. All chips go back. ${esc(L.author)} <b>−${-L.bonus}</b></div>` : `<div class="sure-bonus ${L.bonus > 0 ? 'hit' : L.bonus < 0 ? 'miss' : ''}">${L.rightCount} of ${L.results.length} got it · ${L.bonus > 0 ? `${esc(L.author)} hit the sweet spot: <b>+${L.bonus}</b>`
+        : L.bonus < 0 ? `${L.rightCount ? 'too easy' : 'too hard'}! ${esc(L.author)} <b>−${-L.bonus}</b>` : `nothing for ${esc(L.author)}`}</div>`}
+      <ul class="sure-results ${big ? 'big' : ''}">${L.results.map((r) => `<li class="${L.cancelled ? 'back' : r.right ? 'right' : 'wrong'}">
+        ${sureChip(r.chip, sureColor(r.name), r.right || L.cancelled ? '' : 'lost')}<span><b>${esc(r.name)}</b><small>${esc(r.text)}</small></span>
+        <em>${L.cancelled ? 'BACK' : r.right ? `+${r.chip}` : 'NO'}</em></li>`).join('')}</ul>`;
+  }
+
+  /** Where a challenge to the writer's answer stands (on every phone and the big screen). */
+  function sureChallengeNews(sm) {
+    const ch = sm.challenge;
+    if (!ch) return '';
+    if (ch.open) return `<b>${esc(ch.by)}</b> says ${esc(sm.authorName)}'s answer is wrong. ${ch.yes.length} of ${ch.need} agree.`;
+    return ch.refused ? `${esc(ch.refused)} says the answer stands, so it counts.` : 'Not everyone agreed, so the answer stands.';
+  }
+
+  /** The challenge card at the reveal: raise one, vote on one, or (the writer) own up. */
+  function sureChallengeCard(sm) {
+    const ch = sm.challenge, news = sureChallengeNews(sm);
+    const buttons = ch?.canVote ? `<div class="sure-vote"><button type="button" data-vote="1">It's wrong</button><button type="button" class="secondary" data-vote="">It stands</button></div>`
+      : sm.canConcede ? '<button type="button" class="secondary" id="sure-concede">My answer was wrong</button>'
+      : sm.canChallenge ? '<button type="button" class="secondary" id="sure-challenge">Challenge the answer</button>' : '';
+    if (!news && !buttons) return '';
+    const hint = ch?.canVote ? 'If everyone but the author agrees, all the chips go back.' : ch?.open && !sm.isAuthor ? 'Waiting for the others…' : '';
+    return `<div class="card sure-challenge ${ch?.open ? 'open' : ''}">${news ? `<p>${news}</p>` : ''}${buttons}${hint ? `<small>${hint}</small>` : ''}</div>`;
   }
 
   function renderSure() {
@@ -1416,15 +1447,19 @@
     const key = `${sm.no}`;
     if (surePickFor !== key) { surePick = sm.myAnswer?.chip ?? null; sureDraft = sm.myAnswer?.text ?? ''; surePickFor = key; }
     let stage = '';
+    if (state.phase !== 'sure-write') sureWriting = null;
     if (state.phase === 'sure-write') {
+      if (sureWriting?.code !== state.code) sureWriting = { code: state.code, q: sm.myQuestion?.q ?? '', a: sm.myQuestion?.a ?? '' };
       const left = state.players.filter((p) => p.connected && !sm.wroteQ[p.name]).map((p) => esc(p.name));
       stage = `<div class="sure-title">Half Right</div>
         <p class="sub">Write a hard trivia question that you think <b>half</b> the table can answer. If exactly half get it, you score ${sm.n} points; if everyone or no one does, you lose ${sm.n}. You'll check the answers.</p>
+        ${sm.doubt ? `<div class="card sure-doubt"><label>Are you sure?</label><p>You wrote <b>${esc(sm.myQuestion?.a)}</b>, but the answer might be <b>${esc(sm.doubt)}</b>. A wrong answer can be challenged, and that costs you ${sm.n}. (The AI that checked can be wrong too.)</p>
+          <button type="button" id="sure-keep">Keep my answer</button><button type="button" class="secondary" id="sure-fix">Let me change it</button></div>` : ''}
         <form class="card" id="sure-q-form"><label for="sure-q">${sm.myQuestion ? 'Your question (you can still change it)' : 'Your question'}</label>
-          <textarea id="sure-q" maxlength="200" rows="3" placeholder="e.g. Who was the Beatles' original drummer?" required>${esc(sm.myQuestion?.q ?? '')}</textarea>
+          <textarea id="sure-q" maxlength="200" rows="3" placeholder="e.g. Who was the Beatles' original drummer?" required>${esc(sureWriting.q)}</textarea>
           <label for="sure-a">The answer</label>
-          <input id="sure-a" maxlength="80" placeholder="e.g. Pete Best" value="${esc(sm.myQuestion?.a ?? '')}" required>
-          <button type="submit">${sm.myQuestion ? 'Update' : 'Put it in the pot'}</button></form>
+          <input id="sure-a" maxlength="80" placeholder="e.g. Pete Best" value="${esc(sureWriting.a)}" required>
+          <button type="submit">${sm.myQuestion ? 'Update' : 'Put it in the pot'}</button>${sm.checking ? '<small class="sure-busy">Checking your answer…</small>' : ''}</form>
         <p class="sub">${left.length ? `Waiting on ${left.join(', ')}…` : ''}</p>`;
     } else if (state.phase === 'sure-answer') {
       if (sm.mustAnswer) {
@@ -1442,15 +1477,16 @@
     } else if (state.phase === 'sure-judge') {
       stage = sm.canJudge
         ? `${sureQ(sm, `<div class="sure-key">${esc(sm.a)}</div>`)}
-           <p class="big">Check the answers</p><p class="sub">They're pre-marked by spelling; tap to change any call. Close enough counts if you say so.</p>
+           <p class="big">Check the answers</p><p class="sub">${sm.marking ? 'Marking them for you…' : "They're already marked; tap to change any call."} Close enough counts if you say so.</p>
            <ul class="sure-judge">${sm.toJudge.map((x) => `<li>${sureChip(x.chip, sureColor(x.name), 'small')}<span><b>${esc(x.name)}</b><small>${esc(x.text)}</small></span>
              <div class="sure-yn"><button type="button" class="${x.right ? 'on yes' : 'secondary'}" data-mark="${esc(x.name)}" data-right="1">✓</button><button type="button" class="${x.right ? 'secondary' : 'on no'}" data-mark="${esc(x.name)}" data-right="0">✗</button></div></li>`).join('')}</ul>
-           <button id="sure-reveal">Reveal</button>`
+           <button id="sure-reveal" ${sm.marking ? 'disabled' : ''}>${sm.marking ? 'Checking…' : 'Reveal'}</button>`
         : `${sureQ(sm)}<p class="big">${esc(sm.authorName)} is checking the answers…</p>
            ${sm.myAnswer ? `<p class="sub">You said “${esc(sm.myAnswer.text)}” and bet ${sm.myAnswer.chip}.</p>` : ''}${sureRack()}`;
     } else if (state.phase === 'sure-reveal') {
       stage = `${sureResults(sm.last)}
-        ${sm.canNext ? `<button id="sure-next">${sm.no >= sm.of ? 'Final scores' : 'Next question ➜'}</button>` : `<p class="sub">${esc(sm.authorName)} moves on when you're ready.</p>`}
+        ${sureChallengeCard(sm)}
+        ${sm.challenge?.open ? '' : sm.canNext ? `<button id="sure-next">${sm.no >= sm.of ? 'Final scores' : 'Next question ➜'}</button>` : `<p class="sub">${esc(sm.authorName)} moves on when you're ready.</p>`}
         ${sureRack()}`;
     }
     app.innerHTML = `
@@ -1464,6 +1500,12 @@
       socket.emit('sure-question', { q: document.getElementById('sure-q').value, a: document.getElementById('sure-a').value });
       document.activeElement?.blur();
     });
+    for (const k of ['q', 'a']) document.getElementById(`sure-${k}`)?.addEventListener('input', (e) => { if (sureWriting) sureWriting[k] = e.target.value; });
+    document.getElementById('sure-keep')?.addEventListener('click', () => socket.emit('sure-keep'));
+    document.getElementById('sure-fix')?.addEventListener('click', () => { const el = document.getElementById('sure-a'); el.focus(); el.select(); });
+    document.getElementById('sure-concede')?.addEventListener('click', () => { if (confirm(`Cancel this question? Everyone gets their chips back and you lose ${sm.n}.`)) socket.emit('sure-concede'); });
+    document.getElementById('sure-challenge')?.addEventListener('click', () => socket.emit('sure-challenge'));
+    app.querySelectorAll('[data-vote]').forEach((b) => (b.onclick = () => socket.emit('sure-vote', { agree: !!b.dataset.vote })));
     const send = () => {
       const text = document.getElementById('sure-ans').value.trim();
       if (!text) return document.getElementById('sure-ans').focus();
@@ -1487,7 +1529,8 @@
     }
     if (state.phase === 'sure-answer') return `${sureQ(sm)}<p class="screen-say">Answer and bet a chip! ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}</p>`;
     if (state.phase === 'sure-judge') return `${sureQ(sm)}<p class="screen-say">${esc(sm.authorName)} is checking the answers…</p>`;
-    return sureResults(sm.last, true);
+    const news = sureChallengeNews(sm);
+    return `${sureResults(sm.last, true)}${news ? `<p class="screen-say">${news}</p>` : ''}`;
   }
 
   /** Everyone's kept chips, for the end. */
@@ -2619,7 +2662,7 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'sure' ? { icon: '🎯', name: "Half Right" } : state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
+    const st = state.game === 'sure' ? { icon: '🌗', name: "Half Right" } : state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
@@ -2787,7 +2830,7 @@
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'Simpatico', icon: '🤜', players: '4–6 players', color: 'var(--grape)',
       how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },
-    sure: { name: "Half Right", icon: '🎯', players: '3–10 players', color: '#c0392b',
+    sure: { name: "Half Right", icon: '🌗', players: '3–10 players', color: '#c0392b',
       how: 'Write a stumper, then bet numbered confidence chips on your answers. Right: keep the chip. Wrong: lose it.' },
     plume: { name: 'nom de plume', icon: '🪶', players: '3–10 players', color: '#666',
       how: "By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. Who's behind the words? Write anonymous answers, then unmask each other." },
