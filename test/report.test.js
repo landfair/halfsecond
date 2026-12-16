@@ -8,7 +8,7 @@ const { io } = require('socket.io-client');
 const { newPuzzle, isHuman } = require('../human');
 
 const PORT = 3990;
-const EMAIL = 'someone@secret.example';
+const EMAIL = 'someone at secret dot example';
 const root = path.join(__dirname, '..');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -70,7 +70,7 @@ setTimeout(() => { console.error('Timed out.'); finish(1); }, 30000).unref();
 
   // It's in no page or file the server hands out, nor the log.
   const get = (p) => new Promise((r) => http.get(`http://localhost:${PORT}${p}`, (res) => { let b = ''; res.on('data', (d) => (b += d)); res.on('end', () => r(b)); }));
-  for (const p of ['/', '/app.js', '/config.js', '/index.html']) assert.ok(!(await get(p)).includes('@secret'), p);
+  for (const p of ['/', '/app.js', '/config.js', '/index.html']) assert.ok(!(await get(p)).includes('at secret dot'), p);
   assert.ok(!log.includes(EMAIL));
   // And no real address is in the repo's own files (made-up ones end in .example or example.com).
   const found = execSync('git grep -hoIE "[A-Za-z0-9._+-]+@[A-Za-z0-9-]+\\.(edu|com|org|net)" -- . ":!package-lock.json" ":!public/vendor" || true', { cwd: root }).toString().split('\n').filter((x) => x && !/@example\.com$/.test(x));

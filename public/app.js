@@ -2259,10 +2259,10 @@
       const points = drawn.filter((_, i) => i % step === 0 || i === drawn.length - 1).map(([x, y, t]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000, Math.round(t - drawn[0][2])]);
       socket.emit('report-check', { points }, (r) => {
         if (!r.email) return reportPuzzle(r.ok ? r : { ok: false, error: r.error }, 'Not quite. Try this one: a single loop, drawn by hand.');
-        const subject = `xandyland problem${state?.code ? ` (game ${state.code}, ${new Date().toLocaleString()})` : ''}`;
-        reportDialog.innerHTML = `<h2>Report a problem</h2><p>Write to:</p>
-          <p class="report-email"><a href="mailto:${esc(r.email)}?subject=${encodeURIComponent(subject)}">${esc(r.email)}</a></p>
-          <p>Say which game it was, when, and what happened. If someone is in danger, call your local emergency number first.</p>${REPORT_CLOSE}`;
+        // The address is spelled out ("name at place dot edu"), so it's plain text, not a link.
+        reportDialog.innerHTML = `<h2>Report a problem</h2><p>Email:</p>
+          <p class="report-email">${esc(r.email)}</p>
+          <p>Say which game it was${state?.code ? ` (this one is ${esc(state.code)})` : ''}, when, and what happened. If someone is in danger, call your local emergency number first.</p>${REPORT_CLOSE}`;
       });
     };
   }
