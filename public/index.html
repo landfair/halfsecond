@@ -879,12 +879,20 @@
   body.print .dil-history small, body.print .ant-group small, body.print .players li.up .score, body.print .players li.up .delta { color: #1b6b40; }
   body.print .sim-slot small { color: #4a4a4a; }
 
+  /* reporting a problem */
+  .report { margin: 18px 0 4px; text-align: center; }
+  #remove-dialog .report { margin: 10px 0 0; }
+  #remove-dialog .link, #report-dialog a { color: var(--ink); }
+  #report-dialog .pad { max-width: 320px; background: #fff; margin-bottom: 16px; }
+  #report-dialog .report-note { color: #a3221a; font-weight: 600; }
+  #report-dialog .report-email { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; user-select: all; }
+
   /* removing a player */
   .home-news { margin: 0 0 14px; padding: 12px 14px; border: var(--stroke); border-radius: var(--radius); background: var(--paper); color: var(--ink); font-weight: 600; text-align: center; }
-  #remove-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 20px; border: var(--stroke); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
-  #remove-dialog::backdrop { background: rgba(0, 0, 0, .5); }
-  #remove-dialog h2 { margin: 0 0 8px; font-size: 24px; }
-  #remove-dialog p { margin: 0 0 12px; font-size: 15px; color: var(--ink-soft); }
+  #report-dialog, #remove-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 20px; border: var(--stroke); border-radius: var(--radius); background: var(--paper); color: var(--ink); }
+  #report-dialog::backdrop, #remove-dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  #report-dialog h2, #remove-dialog h2 { margin: 0 0 8px; font-size: 24px; }
+  #report-dialog p, #remove-dialog p { margin: 0 0 12px; font-size: 15px; color: var(--ink-soft); }
   #remove-dialog ul { list-style: none; margin: 0 0 16px; padding: 0; }
   #remove-dialog li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(0, 0, 0, .18); }
   #remove-dialog li .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -1045,6 +1053,7 @@
 </header>
 <main id="app"></main>
 <dialog id="remove-dialog"></dialog>
+<dialog id="report-dialog"></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
 <script src="vendor/socket.io.min.js"></script>

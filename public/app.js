@@ -385,7 +385,8 @@
       <ul>${state.boot.map((b) => `<li>${avatar(b.name)}<span class="name"><b>${esc(b.name)}</b>${b.votes ? `<small>${votesText(b)}</small>` : ''}</span>
         ${b.canRemove ? `<button type="button" data-remove="${esc(b.name)}">Remove</button>`
           : `<button type="button" class="${b.mine ? 'secondary' : ''}" data-boot="${esc(b.name)}" ${b.mine ? 'data-undo' : ''}>${b.mine ? 'Undo vote' : 'Vote to remove'}</button>`}</li>`).join('')}</ul>
-      <button type="button" class="secondary" data-remove-close>Close</button>`;
+      <button type="button" class="secondary" data-remove-close>Close</button>
+      ${reportLink()}`;
   }
 
   document.addEventListener('click', (e) => {
@@ -2214,6 +2215,70 @@
   // Redrawn whenever the page's width or fonts move the stops.
   const trailWatcher = new ResizeObserver(([entry]) => { if (entry.target.isConnected) drawTrail(entry.target); });
 
+  // ---------- reporting a problem ----------
+  // The address isn't in this code or on any page. The server shows it once you've circled the right picture (human.js).
+  const reportDialog = document.getElementById('report-dialog');
+  const reportLink = () => '<p class="report"><button type="button" class="link" data-report>Report a problem</button></p>';
+  const REPORT_CLOSE = '<button type="button" class="secondary" data-report-close>Close</button>';
+
+  function reportPuzzle(p, note = '') {
+    if (!p.ok) { reportDialog.innerHTML = `<h2>Report a problem</h2><p role="alert">${esc(p.error)}</p>${REPORT_CLOSE}`; return; }
+    reportDialog.innerHTML = `<h2>Report a problem</h2>
+      <p>To see the address to write to, show you're not a robot: <b>draw a circle around the ${esc(p.what)}</b>.</p>
+      ${note ? `<p class="report-note" role="alert">${esc(note)}</p>` : ''}
+      <canvas id="report-pad" class="pad" width="640" height="640" aria-label="Draw a circle around the ${esc(p.what)}"></canvas>
+      ${REPORT_CLOSE}`;
+    const pad = document.getElementById('report-pad');
+    const ctx = pad.getContext('2d');
+    const img = new Image();
+    img.onload = () => ctx.drawImage(img, 0, 0, pad.width, pad.height);
+    img.src = p.image;
+    Object.assign(ctx, { lineCap: 'round', lineJoin: 'round', lineWidth: 8, strokeStyle: '#d8352a' });
+    let pts = null;
+    const add = (e) => {
+      const r = pad.getBoundingClientRect();
+      const q = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.timeStamp];
+      const last = pts.at(-1) ?? q;
+      ctx.beginPath(); ctx.moveTo(last[0] * pad.width, last[1] * pad.height); ctx.lineTo(q[0] * pad.width, q[1] * pad.height); ctx.stroke();
+      pts.push(q);
+    };
+    pad.onpointerdown = (e) => {
+      if (pts) return;
+      e.preventDefault();
+      try { pad.setPointerCapture(e.pointerId); } catch { /* keep drawing without capture */ }
+      pts = [];
+      add(e);
+    };
+    pad.onpointermove = (e) => { if (pts) add(e); };
+    pad.onpointerup = pad.onpointercancel = () => {
+      if (!pts) return;
+      const drawn = pts, step = Math.ceil(pts.length / 400);
+      if (drawn.length < 10) { pts = null; return; } // a stray tap
+      pad.onpointerdown = null;
+      pts = null;
+      const points = drawn.filter((_, i) => i % step === 0 || i === drawn.length - 1).map(([x, y, t]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000, Math.round(t - drawn[0][2])]);
+      socket.emit('report-check', { points }, (r) => {
+        if (!r.email) return reportPuzzle(r.ok ? r : { ok: false, error: r.error }, 'Not quite. Try this one: a single loop, drawn by hand.');
+        const subject = `xandyland problem${state?.code ? ` (game ${state.code}, ${new Date().toLocaleString()})` : ''}`;
+        reportDialog.innerHTML = `<h2>Report a problem</h2><p>Write to:</p>
+          <p class="report-email"><a href="mailto:${esc(r.email)}?subject=${encodeURIComponent(subject)}">${esc(r.email)}</a></p>
+          <p>Say which game it was, when, and what happened. If someone is in danger, call your local emergency number first.</p>${REPORT_CLOSE}`;
+      });
+    };
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('reportClose' in b.dataset) reportDialog.close();
+    if ('report' in b.dataset) {
+      reportDialog.innerHTML = `<h2>Report a problem</h2><p>One moment…</p>${REPORT_CLOSE}`;
+      if (!reportDialog.open) reportDialog.showModal();
+      socket.emit('report', {}, (p) => reportPuzzle(p));
+    }
+  });
+  reportDialog.addEventListener('close', () => { reportDialog.innerHTML = ''; });
+
   function renderLanding() {
     app.innerHTML = `
       <header class="landing-head">
@@ -2231,7 +2296,8 @@
       <nav class="trail" aria-label="Games"><svg aria-hidden="true"></svg>${Object.entries(GAMES).filter(([, g]) => !g.soon).map(([key, g]) =>
         `<a class="stop" href="#${({ trivia: 'buzzer', sure: 'halfright' })[key] ?? key}"><span class="stop-icon" aria-hidden="true">${g.icon}</span>
           <span class="stop-text"><b>${g.name}</b><small>${g.how}</small><i>${g.players}${g.open ? ', friends or anyone online' : ''}</i>${g.open ? `<em class="waiting-now" data-waiting="${key}">${waitingText(key)}</em>` : ''}</span></a>`).join('')}</nav>
-      <p class="sub small-note">Hosting a room? Pick a game, then choose <b>${I.tv} Host on a big screen</b> on a laptop or TV.</p>`;
+      <p class="sub small-note">Hosting a room? Pick a game, then choose <b>${I.tv} Host on a big screen</b> on a laptop or TV.</p>
+      ${reportLink()}`;
     trailWatcher.disconnect();
     trailWatcher.observe(document.querySelector('.trail'));
     document.getElementById('quick-join').onsubmit = (e) => {
@@ -2285,7 +2351,8 @@
       ${joining ? '' : `<div class="card screen-offer">
         <button type="button" class="secondary" id="screen-btn">${I.tv} Host ${g.name} on a big screen</button>
         <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and what's happening. Players join on their phones, and the first one in is the game master.</p>
-      </div>`}`;
+      </div>`}
+      ${reportLink()}`;
     document.getElementById('screen-btn')?.addEventListener('click', () => {
       socket.emit('host-screen', { game: chosenGame }, (res) => {
         if (!res.ok) return showHomeError(res.error);

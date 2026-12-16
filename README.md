@@ -125,7 +125,7 @@ Any Four, Anthill, Prisoner's Dilemma and Simpatico can be played with other vis
 
 ## Removing a player
 
-*Remove a player* at the bottom of the screen starts a vote. A quarter of the players (to the nearest whole number), and never fewer than two, is enough: 2 votes with up to 9 players, 3 with 10 to 13. The player isn't told about the vote, and nobody sees who voted. With friends, the game master can also remove someone directly, except in Library once it's going. A removed player's name, drawing and words disappear, and they can't rejoin that game from the same browser. In a two-player game, just leave.
+*Remove a player* at the bottom of the screen starts a vote. A quarter of the players (to the nearest whole number), and never fewer than two, is enough: 2 votes with up to 9 players, 3 with 10 to 13. The player isn't told about the vote, and nobody sees who voted. With friends, the game master can also remove someone directly, except in Library once it's going. A removed player's name, drawing and words disappear, and they can't rejoin that game from the same browser. In a two-player game, just leave. *Report a problem* (on the homepage, each game's page and this dialog) shows an email address once the visitor has circled the right picture, to keep out address-collecting robots (`human.js`). The address is the server's `REPORT_EMAIL` setting; never put it in this repo.
 
 ## Security
 

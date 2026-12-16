@@ -8,6 +8,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
+const { newPuzzle, isHuman } = require('./human');
 const Anthill = require('./anthill');
 const Simpatico = require('./simpatico');
 const Sure = require('./sure');
@@ -91,6 +92,8 @@ function limiter(max, windowMs) {
   return { hit: (key) => counts.set(key, (counts.get(key) ?? 0) + 1), over: (key) => (counts.get(key) ?? 0) >= max };
 }
 const roomLimit = limiter(MAX_ROOMS_PER_ADDRESS, 10 * 60 * 1000);
+const REPORT_EMAIL = process.env.REPORT_EMAIL ?? ''; // set on the server only: it must never be in the repo or the page
+const reportTries = limiter(Number(process.env.MAX_REPORT_TRIES ?? 20), 10 * 60 * 1000); // per address
 const wrongCodes = limiter(MAX_WRONG_CODES, 60 * 1000);
 const wrongCodesFrom = limiter(MAX_WRONG_CODES_PER_ADDRESS, 60 * 1000);
 const socketsFrom = new Map(); // address -> open connections
@@ -2602,6 +2605,22 @@ io.on('connection', (socket) => {
     const { room, player } = ctx();
     const target = room && bootTarget(room, player, name);
     if (target && canRemove(room, player)) bootPlayer(room, target, 'host');
+  });
+
+  // Reporting a problem: a puzzle first, and the address only for whoever solves it. Each puzzle is good for one try.
+  const puzzleFor = (ack) => {
+    if (!REPORT_EMAIL) return ack?.({ ok: false, error: "Reporting isn't set up on this server." });
+    if (reportTries.over(address)) return ack?.({ ok: false, error: 'Too many tries. Please try again in ten minutes.' });
+    reportTries.hit(address);
+    const puzzle = socket.data.puzzle = newPuzzle();
+    ack?.({ ok: true, image: puzzle.image, what: puzzle.what });
+  };
+  on('report', (_, ack) => puzzleFor(ack));
+  on('report-check', ({ points } = {}, ack) => {
+    const { puzzle } = socket.data;
+    socket.data.puzzle = null;
+    if (REPORT_EMAIL && puzzle && isHuman(puzzle, points)) ack?.({ ok: true, email: REPORT_EMAIL });
+    else puzzleFor(ack);
   });
 
   on('leave', () => leaveRoom());
