@@ -1,23 +1,25 @@
-# Xandyland
+# xandyland
 
 Party and classroom games for phones, with an optional big screen. (It was called Half Second, and the repo, Firebase project and Cloud Run service still are.) It began as a buzzer: buzz in by being first, by holding the button for exactly half a second, or by drawing the most perfect circle. The winner answers, and the other players judge the answer.
 
 ## Games
 
+Icons are original drawings: the `<symbol>`s at the top of `public/index.html`, used in code as `I.crown`, `I.heart` and so on (no emoji). Titles are always lowercase.
+
 The landing page is a board-game trail with a stop for each game and a box for joining with a code. Tap a stop to start that game on a phone or host it on a big screen; joining with a code joins whatever that room is playing.
 
-- **🔔 Buzzer:** an all-purpose buzzer, for trivia or any other game, described below. (Its id in the code and links is still `trivia`; `#buzzer` works too.)
-- **📚 Library / Dictionary:** see below.
-- **🐜 Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
-- **⛓️ Prisoner's Dilemma:** 2 players. See below.
-- **🤜 Simpatico:** 4–6 players. By Alexander and Rowan Landfair. See below.
-- **🎯 Either Four:** 2–10 players. Connect Four meets Tetris. See below.
-- **🌗 Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
-- **🪶 nom de plume:** 3–10 players (best with 6–10). By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. See below.
+- **Buzzer:** an all-purpose buzzer, for trivia or any other game, described below. (Its id in the code and links is still `trivia`; `#buzzer` works too.)
+- **Library / Dictionary:** see below.
+- **Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
+- **Prisoner's Dilemma:** 2 players. See below.
+- **Simpatico:** 4–6 players. By Alexander and Rowan Landfair. See below.
+- **Either Four:** 2–10 players. Connect Four meets Tetris. See below.
+- **Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
+- **nom de plume:** 3–10 players (best with 6–10). By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. See below.
 
 ## Prisoner's Dilemma
 
-Two players. Each round both secretly choose 🤝 **Cooperate** or 🗡️ **Defect** (a choice can be changed until both are in), then both choices are revealed:
+Two players. Each round both secretly choose **Cooperate** or **Defect** (a choice can be changed until both are in), then both choices are revealed:
 
 | | They cooperate | They defect |
 |---|---|---|
@@ -37,7 +39,7 @@ A building game by Rowan Wojczuk Landfair, played live on 2–4 phones (and opti
 - **End:** when every block is played or no one can move. The highest score wins.
 - **Scoring animation** (Rowan's idea): a scoring group flashes yellow three times. Then a line of ants marches in from the nearest edge of the board, one ant per block. Each ant lifts its block onto its back and carries it off the board, and then the blocks above drop into place. Each step of a chain plays in turn.
 - **Team mode** (the game master picks it in the lobby): everyone's points go into one pot, and the team wins as soon as it reaches the target before the blocks run out. Targets: Easy 35, Normal 45, Hard 55. Three connected greens lose the game for the team. When a green could finish two colors, the player who placed it picks. Talking is allowed. Simulated games, whatever the number of players, total about 30 with random play and about 44 when every move takes its best immediate score, so Normal is roughly a coin flip for a team that plays move by move.
-- **Turning the board:** ↺ and ↻ under the board turn it a quarter turn at a time, so you can see it from every side. Each phone and the big screen turns its own view; a small 🐜 marks one corner of the board.
+- **Turning the board:** ↺ and ↻ under the board turn it a quarter turn at a time, so you can see it from every side. Each phone and the big screen turns its own view; a small marks one corner of the board.
 
 The rules engine is in `anthill.js`, with its own checks in `test/anthill.test.js`.
 
@@ -49,9 +51,9 @@ Everyone plays, including the game master. Each round:
 2. **Fakes.** Everyone else writes a convincing fake answer on their phone. Answers are anonymous, and a player can change theirs until everyone's in. The game master can move on without stragglers. A player who happens to write the real answer gets +2, and their entry is quietly left out.
 3. **Showing.** The answers are shown together in a shuffled order, then flashed one at a time (on the big screen and on phones), so they can be read aloud.
 4. **Guessing.** Players vote for the answer they think is real. They can't pick their own, and can change their pick until everyone has voted.
-5. **Reveal.** The real answer is shown, along with who wrote each fake and who fell for it. Then everyone can ❤️ a favorite.
+5. **Reveal.** The real answer is shown, along with who wrote each fake and who fell for it. Then everyone can a favorite.
 
-Scoring: **+2** for finding the real answer, **+1** to a fake's author for each player it fooled, and **+3** to the game master if nobody finds it. Favorites are tallied as ❤️ on the leaderboard and don't count as points; the end screen names the most liked player. The game master role moves to the next player after every round, and there are as many rounds as players (at least 3).
+Scoring: **+2** for finding the real answer, **+1** to a fake's author for each player it fooled, and **+3** to the game master if nobody finds it. Favorites are tallied as on the leaderboard and don't count as points; the end screen names the most liked player. The game master role moves to the next player after every round, and there are as many rounds as players (at least 3).
 
 ## Half Right
 
@@ -69,13 +71,13 @@ The game ends after every question has been asked, and the highest total wins. (
 
 ## nom de plume
 
-*Who's behind the words?* A game by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair for 3–10 players (the printed game is for 6–10). The first player to collect **2n paperclips** 📎 wins, where *n* is the number of players.
+*Who's behind the words?* A game by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair for 3–10 players (the printed game is for 6–10). The first player to collect **2n paperclips** wins, where *n* is the number of players.
 
 1. **Prompts:** the printed game has a deck of cards; here, everyone starts by inventing a prompt instead, for example "Worst pickup line ever", "Something you don't want to hear your partner say", "I'm not a conspiracy theorist, but…" or "Like Ma used to say…". The prompts are shuffled into a deck nobody can see. When the deck runs out, everyone invents another.
 2. **Selection:** the dealer is offered up to five prompts from the deck (without seeing who wrote them) and picks one.
 3. **Writing:** everyone, dealer included, secretly writes a response. Lies and jokes are fine: deception is part of the game.
 4. **Reading:** the responses appear on every screen, shuffled and anonymous.
-5. **Guessing:** starting left of the dealer, the guesser taps a response, then who they think wrote it. Right: 📎, that author is identified, and the guesser goes again. Wrong: the turn passes clockwise, and that match is crossed off. Once a player has been identified, they can't guess for the rest of the round. The round ends when at most one response is left unidentified; then every author is revealed, and the next player clockwise deals.
+5. **Guessing:** starting left of the dealer, the guesser taps a response, then who they think wrote it. Right: , that author is identified, and the guesser goes again. Wrong: the turn passes clockwise, and that match is crossed off. Once a player has been identified, they can't guess for the rest of the round. The round ends when at most one response is left unidentified; then every author is revealed, and the next player clockwise deals.
 
 The game has its own look, taken from the printed rules: gray and white, typewriter type, blue headings and the lined-paper ghost. Each device keeps a Hall of Fame (name, score, date).
 
@@ -85,9 +87,9 @@ A game by Alexander and Rowan Landfair for 4–6 players: *find out who your rea
 
 Each turn a wheel on screen cycles through the three activities and lands on one at random (the printed game rolls a die), and a statement card is drawn. Nobody has to tap anything to start a turn. Everyone answers with one of six answer cards, from **strongly disagree** to **strongly agree** (there's no middle). What happens depends on the roll:
 
-- **🪞 Match up** (self-reflection): everyone answers for themselves. Every two players who give the same answer exchange tokens.
-- **🗣️ Reputation** (self-perception): everyone else answers *about the dealer*: their view of the dealer, not what the dealer would say. Then the dealer, who hasn't seen the answers, predicts what each player said, and exchanges with each one they got right.
-- **👟 Other's shoes** (empathy): the dealer answers for themselves, and everyone else predicts that answer. The dealer exchanges with each one who got it.
+- **Match up** (self-reflection): everyone answers for themselves. Every two players who give the same answer exchange tokens.
+- **Reputation** (self-perception): everyone else answers *about the dealer*: their view of the dealer, not what the dealer would say. Then the dealer, who hasn't seen the answers, predicts what each player said, and exchanges with each one they got right.
+- **Other's shoes** (empathy): the dealer answers for themselves, and everyone else predicts that answer. The dealer exchanges with each one who got it.
 
 In an **exchange**, each player gives the other one of their own tokens, so two players always hold the same number of each other's tokens. After each turn everyone sees the answers and who exchanged, and the dealer (or the host) starts the next turn. The game ends when anyone runs out of tokens. The winner is the player holding the most tokens from any single opponent, which is always a pair: the two players who exchanged the most win together, and their names go in the Hall of Fame. Each device keeps its own Hall of Fame.
 
@@ -99,7 +101,7 @@ Connect Four crossed with Tetris, and nobody owns a color. There are as many col
 
 When **four or more of one color** line up (across, up and down, or diagonally), the line flashes three times and clears, and the discs above it fall. Whoever dropped the disc scores **the line's length**: 4 points for four in a row, 5 for five, and so on, no matter who placed the rest. If the falling discs form new lines, those clear too and also score for that player. Lines that cross clear together, and each scores in full. When the board fills up, the game is over and the highest score wins (a tie at the top is a draw).
 
-**Together mode** (the game master picks it in the lobby): everyone is on one team, trying to fill the whole board **without** making four in a row of any color. A line that forms still clears and the discs above it fall, but that move costs the team one of its 3 ❤️ (a chain still costs just one). Fill the board and everyone wins; lose all three hearts and everyone loses.
+**Together mode** (the game master picks it in the lobby): everyone is on one team, trying to fill the whole board **without** making four in a row of any color. A line that forms still clears and the discs above it fall, but that move costs the team one of its 3 (a chain still costs just one). Fill the board and everyone wins; lose all three hearts and everyone loses.
 
 The board grows with the group: 7×6 for two players, then two more columns and one more row for each extra player (9×7 for three, up to 23×14 for ten). On a computer, point at a column to preview your disc and click to drop it; on a phone, tap a column to preview and tap it again to drop.
 
@@ -109,7 +111,7 @@ Games are saved to Firestore as they change, so if the server restarts (Cloud Ru
 
 ## Big screen (optional)
 
-Like Drawful, a game can run on a shared screen that everyone watches. On a laptop or TV, open the site and tap **📺 Host on a big screen**. The screen shows a QR code, the join address and the game code. Players join on their phones, and **the first phone in becomes the game master**, who can hand the role to someone else in the lobby.
+Like Drawful, a game can run on a shared screen that everyone watches. On a laptop or TV, open the site and tap **Host on a big screen**. The screen shows a QR code, the join address and the game code. Players join on their phones, and **the first phone in becomes the game master**, who can hand the role to someone else in the lobby.
 
 During the game, the big screen shows the leaderboard (rows slide as scores change), whether the buzzer is open, everyone's results, who got in, judging and chip progress, round breaks and a final podium. It plays sounds: the buzzer opening, someone getting in, right and wrong answers, and a fanfare at the end of a round. Click **Turn on sound** once, since browsers keep pages silent until you click. The screen doesn't play. More than one screen can watch the same game, and a refreshed screen reconnects on its own.
 
@@ -148,7 +150,7 @@ A game has three rounds. Before each round, the game master picks how players bu
 If the game master doesn't change the picks, round 1 is Half second, round 2 is Circle and round 3 is Classic. The same style can be used more than once.
 
 
-1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** 👑. The game master hosts and doesn't play: they read the questions, start games and rematches, open the buzzer for each question and void bad buzzes. They don't buzz, vote, spend chips or appear on the scoreboard. Everyone else joins with the code and a name. Before joining, everyone (the game master too) must draw their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. The ink is a thick, slightly grainy crayon, translucent so it gets darker where strokes cross. The game master starts the game once at least 2 players (not counting the game master) are in.
+1. **Lobby.** One person taps *Start a new game* and gets a 4-letter code. Whoever creates the room is the **game master** . The game master hosts and doesn't play: they read the questions, start games and rematches, open the buzzer for each question and void bad buzzes. They don't buzz, vote, spend chips or appear on the scoreboard. Everyone else joins with the code and a name. Before joining, everyone (the game master too) must draw their profile picture, Drawful-style: two randomly assigned inks, and no eraser, undo or clear. The ink is a thick, slightly grainy crayon, translucent so it gets darker where strokes cross. The game master starts the game once at least 2 players (not counting the game master) are in.
 2. **Open the buzzer.** The game master reads a question out loud and taps *Open* the instant they finish the last word. The buzzer appears on every phone right away. It never opens by itself.
 3. **Buzz in.** In *Classic*, the first buzz to reach the server wins outright and judging starts right away. In *Half second*: each player gets one press, trying to hold the button for exactly 0.5 s. Once everyone has let go, or 3 seconds after the first player lets go, the hold closest to 0.5 s wins. An exact tie goes to whoever finished first. A hold more than 0.25 s off (under 0.25 s or over 0.75 s) doesn't count; if nobody is that close, nobody answers, and the game master can reopen the buzzer for the same question. Players who don't press are simply out for that question, with no penalty. Each phone times its own press, so Wi-Fi lag doesn't count against you. On a laptop, the spacebar works as the button.
    - **In *Circle*** you draw one circle instead. The server scores it as *roundness × ends meet × goes around*: roundness is 1 − (widest − narrowest radius) ÷ average radius, ends meet is 1 minus the gap between your start and end as a share of the circumference, and goes around is how much of a full turn the stroke covers. Others get 5 seconds after the first circle comes in. The highest score wins, and under 25% doesn't count.
@@ -158,7 +160,7 @@ If the game master doesn't change the picks, round 1 is Half second, round 2 is 
    - **Tie:** a random player who didn't buzz in decides.
    - **Majority correct:** go to step 5.
 5. **Spend.** Each player starts with one chip of each value from 1 to 10. When an answer is judged correct, every other player spends one unused chip, and the answerer earns the average of the chips spent.
-   - **Bad sport:** voting Wrong when the majority votes Correct counts as a strike. At 3 strikes you get a warning, and everyone sees a ⚠️ next to your name. At 5 you lose half your points, and the count starts over. A tie broken by a random player doesn't count, and this can only happen with 4 or more players.
+   - **Bad sport:** voting Wrong when the majority votes Correct counts as a strike. At 3 strikes you get a warning, and everyone sees a next to your name. At 5 you lose half your points, and the count starts over. A tie broken by a random player doesn't count, and this can only happen with 4 or more players.
    After the chips are in, the question is over, and the buzzer stays closed until the game master opens it for the next one.
 6. **Void.** If someone buzzes before a question was asked, or anything else goes wrong, the game master can tap *Void this buzz* at any point before the chips are in. Nobody's points, chips or bad-sport strikes change, and the buzzer stays closed until the game master opens it again.
 7. **Next round.** A round ends as soon as any player has spent their last chip. Everyone gets a fresh set of chips, scores carry over, and the game master picks the next round's buzz style and starts it.

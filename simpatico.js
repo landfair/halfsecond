@@ -19,9 +19,9 @@
 
 const TOKENS = 15;
 const ACTIVITIES = {
-  match: { name: 'Match up', kind: 'self-reflection', icon: '🪞' },
-  reputation: { name: 'Reputation', kind: 'self-perception', icon: '🗣️' },
-  shoes: { name: "Other's shoes", kind: 'empathy', icon: '👟' },
+  match: { name: 'Match up', kind: 'self-reflection', icon: 'mirror' },
+  reputation: { name: 'Reputation', kind: 'self-perception', icon: 'speech' },
+  shoes: { name: "Other's shoes", kind: 'empathy', icon: 'shoe' },
 };
 
 /** The answer cards, from 0 (strongly disagree) to 5 (strongly agree). */

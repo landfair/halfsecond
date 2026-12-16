@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3ec9b6">
-<title>Xandyland</title>
+<title>xandyland</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@0,500;0,700;1,400&display=swap" rel="stylesheet">
@@ -47,8 +47,12 @@
   .sub b { color: var(--ink); }
   .big { font-size: 32px; font-weight: 700; text-align: center; margin: 0; line-height: 1.15; }
   .big .who { color: var(--grape); }
-  label { font-size: 14px; font-weight: 600; color: var(--ink); text-transform: uppercase; letter-spacing: .08em; }
+  label { font-size: 14px; font-weight: 600; color: var(--ink); letter-spacing: .03em; }
   .error { color: var(--tomato); font-weight: 600; text-align: center; min-height: 1.4em; margin: 0; text-shadow: 0 1px 0 var(--paper); }
+
+  .ic { width: 1.2em; height: 1.2em; vertical-align: -.24em; overflow: visible; }
+  /* Titles are never capitalized. */
+  h1, h2, h3, label, .screen-logo, .round-tag, .stop b, .style-opt b, .sim-slot b, .dil-card b { text-transform: lowercase; }
 
   /* ---------- cards, inputs, buttons ---------- */
   .card { background: var(--paper); border: var(--stroke); border-radius: var(--radius); box-shadow: var(--pop); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -79,7 +83,7 @@
   .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
   .topbar b { color: var(--ink); letter-spacing: .15em; }
   .round-tag { background: var(--paper); border: 2px solid var(--ink); border-radius: 99px; padding: 2px 10px; font-weight: 700; color: var(--grape); }
-  .podium { font-size: 72px; text-align: center; margin: 0; filter: drop-shadow(3px 3px 0 var(--ink)); }
+  .podium { font-size: 72px; text-align: center; margin: 0; line-height: 1; }
 
   /* ---------- players ---------- */
   .players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -278,7 +282,6 @@
   body.ewp .divider::before, body.ewp .divider::after { height: 1px; background: #ddd; opacity: 1; }
   body.ewp .room-code { color: var(--nyu); -webkit-text-stroke: 0; text-shadow: none; font-weight: 800; }
   body.ewp .round-tag { border: 1.5px solid var(--nyu); color: var(--nyu); background: white; }
-  body.ewp .podium { filter: none; }
   body.ewp .big .who { color: var(--nyu); }
   body.ewp .players li { border: 1.5px solid #e4e4e4; border-radius: 8px; }
   body.ewp .players li.me { background: var(--nyu-light); border-color: #d9c4ec; }
@@ -371,7 +374,7 @@
   body.landing:not(.ewp) h1 span { color: inherit; }
   body.landing:not(.ewp) .landing-head .sub { font-size: 20px; font-style: italic; font-weight: 400; margin-top: 10px; text-wrap: balance; }
   body.landing:not(.ewp) .join-bar { width: 100%; max-width: 440px; margin: 8px auto 0; padding: 0; background: none; border: 0; box-shadow: none; gap: 6px; }
-  body.landing:not(.ewp) .join-bar label { font-size: 17px; font-weight: 500; letter-spacing: 0; text-transform: none; text-align: center; }
+  body.landing:not(.ewp) .join-bar label { font-size: 17px; font-weight: 500; letter-spacing: 0; text-align: center; }
   body.landing:not(.ewp) .join-row { gap: 0; border: 2px solid var(--ink); border-radius: 10px; background: #fff; overflow: hidden; }
   body.landing:not(.ewp) .join-row:focus-within { box-shadow: 0 0 0 4px #f2b632; }
   body.landing:not(.ewp) .join-row input { border: 0; border-radius: 0; box-shadow: none; }
@@ -380,7 +383,7 @@
   body.landing:not(.ewp) .tiles-title { font-size: 26px; font-weight: 700; margin-top: 18px; }
 
   body.landing:not(.ewp) .trail { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 56px 0; padding: 12px 0 28px; }
-  .trail svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .trail > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   body.landing:not(.ewp) .stop { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
   body.landing:not(.ewp) .stop-icon { width: 108px; height: 108px; flex: none; font-size: 54px; line-height: 1; background: #fff; border: 3px solid var(--ink); border-radius: 50%; transition: transform .15s; }
   body.landing:not(.ewp) .stop-text { max-width: 196px; margin-top: 30px; }
@@ -415,10 +418,10 @@
 
   body.ewp .join-bar { max-width: 520px; width: 100%; margin: 0 auto; }
   body.ewp .trail { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px; }
-  body.ewp .trail svg { display: none; }
+  body.ewp .trail > svg { display: none; }
   body.ewp .stop { background: white; border: 1.5px solid #ddd; border-radius: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, .06); overflow: hidden; }
   body.ewp .stop:hover { box-shadow: 0 6px 18px rgba(87, 6, 140, .15); }
-  body.ewp .stop-icon { background: var(--nyu); height: 84px; font-size: 46px; }
+  body.ewp .stop-icon { background: var(--nyu); color: white; height: 84px; font-size: 46px; }
   body.ewp .stop-text { display: block; padding: 14px 16px 16px; }
   body.ewp .stop b { font-size: 19px; }
   body.ewp .stop small { font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
@@ -427,11 +430,10 @@
   .back { color: var(--ink); font-weight: 600; text-decoration: none; }
   .back:hover { text-decoration: underline; }
   .setup-head { display: flex; align-items: center; gap: 14px; background: var(--tile); border: var(--stroke); border-radius: var(--radius); box-shadow: var(--pop); padding: 14px 16px; }
-  .setup-head .tile-icon { font-size: 46px; filter: drop-shadow(2px 2px 0 var(--ink)); }
+  .setup-head .tile-icon { font-size: 46px; line-height: 1; }
   .setup-head h2 { text-align: left; font-size: 28px; }
   .setup-head .sub { text-align: left; color: var(--ink); }
   body.ewp .setup-head { background: var(--nyu-light); border: 1.5px solid #e0d0ee; box-shadow: none; }
-  body.ewp .setup-head .tile-icon { filter: none; }
 
   /* ---------- game menu ---------- */
   .games { display: grid; gap: 10px; }
@@ -502,7 +504,7 @@
   body.ewp .ant-meter { border: 1px solid #ccc; }
   body.ewp .ant-meter span { background: var(--nyu); }
   .ant-walker .legs path { stroke: #3a2418; stroke-width: 1.6; stroke-linecap: round; fill: none; }
-  .ant-mark { font-size: 16px; text-anchor: middle; pointer-events: none; opacity: .75; }
+  .ant-mark { pointer-events: none; opacity: .75; }
   .ant-chip { display: inline-block; width: 22px; height: 22px; border-radius: 5px; background: var(--c); border: 2px solid var(--ink); vertical-align: middle; position: relative; }
   .ant-chip.green::after { content: "★"; position: absolute; inset: 0; color: white; font-size: 13px; line-height: 18px; text-align: center; }
   .ant-hand-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -584,7 +586,7 @@
   body.sure .sub b, body.sure .screen-say b, body.sure .topbar b { color: var(--gold); }
   body.sure .card .sub { color: var(--ink-soft); }
   body.sure .card .sub b { color: var(--ink); }
-  body.sure label { font-family: "Courier Prime", monospace; color: var(--red); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+  body.sure label { font-family: "Courier Prime", monospace; color: var(--red); font-weight: 700; letter-spacing: .02em; font-size: 14px; }
   body.sure .card { background: var(--paper); border: 0; border-radius: 2px; box-shadow: 0 2px 0 rgba(0,0,0,.25); border-top: 2px solid var(--red); }
   body.sure button { font-family: "Courier Prime", monospace; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; background: var(--paper); color: var(--red); border: 2px solid var(--red); border-radius: 2px; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
   body.sure button:hover:not(:disabled) { background: #fff; }
@@ -642,7 +644,7 @@
   .sure-card { position: relative; width: 100%; max-width: 480px; margin: 0 auto; color: var(--ink); text-align: left; padding: 0 16px 16px; box-shadow: 0 2px 0 rgba(0,0,0,.25);
     background: linear-gradient(var(--paper) 0 40px, var(--red) 40px 42px, transparent 42px), repeating-linear-gradient(var(--paper) 0 27px, var(--rule) 27px 28px) 0 42px; background-color: var(--paper); }
   .sure-card p { margin: 0; font-family: "Courier Prime", monospace; font-size: 20px; line-height: 28px; font-weight: 400; }
-  .sure-qno { display: flex; justify-content: space-between; gap: 10px; height: 42px; align-items: center; font: 700 13px "Courier Prime", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--red); }
+  .sure-qno { display: flex; justify-content: space-between; gap: 10px; height: 42px; align-items: center; font: 700 13px "Courier Prime", monospace; text-transform: lowercase; color: var(--red); }
   .sure-key { margin-top: 6px; font: 700 22px/28px "Courier Prime", monospace; color: var(--blue); }
   .sure-key::before { content: 'A: '; color: var(--red); }
   .sure-key.small { font-size: 16px; }
@@ -826,9 +828,52 @@
 </style>
 </head>
 <body>
+<svg id="icons" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-buzzer" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#d8315b" d="M11 31a13 13 0 0 1 26 0z"/><rect x="5" y="31" width="38" height="10" rx="4" fill="#fff"/><path d="M24 5v6M8 10l5 5M40 10l-5 5"/></symbol>
+<symbol id="i-books" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="33" width="36" height="9" rx="2" fill="#4a94d4"/><rect x="10" y="23" width="31" height="10" rx="2" fill="#d8315b"/><rect x="8" y="13" width="27" height="10" rx="2" fill="#f2b632"/><path d="M13 33v9M34 23v10M15 13v10"/></symbol>
+<symbol id="i-ant" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M22 33l-5 9M26 33l1 9M30 32l6 10M39 21c0-5 2-8 6-8M34 21c-1-5 0-9 3-12"/><path fill="currentColor" d="M3 29a9 7 0 1 0 18 0a9 7 0 1 0-18 0zM20 29a5.500 4 0 1 0 11 0a5.500 4 0 1 0-11 0z"/><circle cx="36" cy="26" r="5.5" fill="currentColor"/><circle cx="38" cy="25" r="1.6" fill="#fff" stroke="none"/><rect x="13" y="7" width="13" height="13" rx="2" fill="#3a9d5d"/><path d="M17 20l5 6M24 20l1 5"/></symbol>
+<symbol id="i-chain" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="17" cy="31" r="11.5" fill="#9a77cf"/><path d="M10 31a7 7 0 0 1 5-7"/><circle cx="28" cy="21" r="3.5" fill="none"/><circle cx="32" cy="15.5" r="3.5" fill="none"/><circle cx="39" cy="9" r="5.5" fill="none"/></symbol>
+<symbol id="i-four" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="38" height="38" rx="6" fill="#4a94d4"/><circle cx="10.5" cy="10.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="10.5" cy="19.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="10.5" cy="28.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="10.5" cy="37.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="19.5" cy="10.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="19.5" cy="19.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="19.5" cy="28.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="19.5" cy="37.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="28.5" cy="10.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="28.5" cy="19.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="28.5" cy="28.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="28.5" cy="37.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="37.5" cy="10.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="37.5" cy="19.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="37.5" cy="28.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="37.5" cy="37.5" r="3.2" fill="#245a8c" stroke="none"/></symbol>
+<symbol id="i-fists" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 4v7M14 6l4 6M34 6l-4 6M24 44v-7M14 42l4-6M34 42l-4-6"/><path fill="#f2b632" d="M2 18h8c2-3 5-3 8-3h3c3 0 3 4 1 4.500 2 .5 2 4 0 4.500 2 .5 2 4 0 4.500 2 .5 1 4.500-2 4.500h-8c-2 0-3-1-4-3H2z"/><path fill="#4a94d4" d="M46 18h-8c-2-3-5-3-8-3h-3c-3 0-3 4-1 4.500-2 .5-2 4 0 4.500-2 .5-2 4 0 4.500-2 .5-1 4.500 2 4.500h8c2 0 3-1 4-3h6z"/><path d="M16 19.500h5M16 24h5M16 28.500h5M32 19.500h-5M32 24h-5M32 28.500h-5"/></symbol>
+<symbol id="i-half" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="18" fill="#fff"/><path fill="#f2b632" d="M24 6a18 18 0 0 1 0 36z"/></symbol>
+<symbol id="i-feather" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#9a77cf" d="M42 5C25 6 13 17 13 34c15 0 28-9 29-29z"/><path d="M31 16L6 43M21 26h9M26 21V13"/></symbol>
+<symbol id="i-crown" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M7 38V14l9 9 8-14 8 14 9-9v24z"/><path d="M7 32h34"/></symbol>
+<symbol id="i-heart" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#d8315b" d="M24 41C9 31 4 23 6 15c3-9 14-9 18 0 4-9 15-9 18 0 2 8-3 16-18 26z"/></symbol>
+<symbol id="i-heartless" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 41C9 31 4 23 6 15c3-9 14-9 18 0 4-9 15-9 18 0 2 8-3 16-18 26z"/></symbol>
+<symbol id="i-heartbreak" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#d8315b" d="M24 41C9 31 4 23 6 15c3-9 14-9 18 0 4-9 15-9 18 0 2 8-3 16-18 26z"/><path d="M24 15l-5 7 9 6-5 12"/></symbol>
+<symbol id="i-together" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="33" cy="14" r="6" fill="#f2b632"/><path fill="#f2b632" d="M22 40v-4a11 11 0 0 1 22 0v4z"/><circle cx="16" cy="16" r="6.5" fill="#4a94d4"/><path fill="#4a94d4" d="M4 42v-4a12 12 0 0 1 24 0v4z"/></symbol>
+<symbol id="i-dagger" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#cfd6dc" d="M24 3l5 8v18H19V11z"/><path d="M24 11v12M11 30h26"/><path fill="#d8315b" d="M21 31h6v10h-6z"/><circle cx="24" cy="43" r="2.5" fill="currentColor"/></symbol>
+<symbol id="i-clip" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M35 14v18a10.500 10.500 0 0 1-21 0V13a7 7 0 0 1 14 0v18a3.500 3.500 0 0 1-7 0V16"/></symbol>
+<symbol id="i-finish" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="7" width="30" height="20" rx="1" fill="#fff"/><path fill="currentColor" d="M10 7h10v7H10zM30 7h10v7H30zM20 14h10v6H20zM10 20h10v7H10zM30 20h10v7H30z" stroke="none"/><path d="M10 5v39"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 11H6c0 7 4 11 9 11M34 11h8c0 7-4 11-9 11M24 30v9"/><path fill="#f2b632" d="M14 6h20v14a10 10 0 0 1-20 0z"/><path d="M15 41h18"/></symbol>
+<symbol id="i-target" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="18" fill="#fff"/><circle cx="24" cy="24" r="11" fill="#d8315b"/><circle cx="24" cy="24" r="4" fill="#fff"/></symbol>
+<symbol id="i-stopwatch" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="28" r="15" fill="#fff"/><path d="M24 13V6M19 5h10M24 28v-8M36 14l3 3"/><path fill="#ee7b30" d="M24 28V13a15 15 0 0 1 15 15z"/></symbol>
+<symbol id="i-circle" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M26 7C13 5 6 14 7 26c1 11 10 16 19 15 10-1 16-9 15-19C40 11 32 6 20 10"/></symbol>
+<symbol id="i-tag" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M6 8h17l20 19-15 15L6 24z"/><circle cx="15" cy="16" r="2.5" fill="#fff"/></symbol>
+<symbol id="i-equals" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="12" width="34" height="9" rx="3" fill="#4a94d4"/><rect x="7" y="27" width="34" height="9" rx="3" fill="#4a94d4"/></symbol>
+<symbol id="i-climb" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#3a9d5d" d="M6 42V33h9v-9h9v-9h9V6h9v36z"/></symbol>
+<symbol id="i-mirror" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="24" cy="18" rx="13" ry="14" fill="#cfe6f5"/><path d="M24 32v12M17 18c0-4 2-7 6-8"/></symbol>
+<symbol id="i-scales" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M9 14L3 28h12zM39 14l-6 14h12z"/><path d="M24 6v35M14 42h20M8 14h32"/></symbol>
+<symbol id="i-cards" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-12 18 26)"><rect x="8" y="11" width="19" height="28" rx="3" fill="#4a94d4"/></g><g transform="rotate(12 30 26)"><rect x="21" y="10" width="19" height="28" rx="3" fill="#fff"/><path fill="#d8315b" d="M30.500 18l5 6-5 6-5-6z" stroke="none"/></g></symbol>
+<symbol id="i-speech" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#fff" d="M6 7h36v25H23l-10 9v-9H6z"/><path d="M14 16h20M14 23h12"/></symbol>
+<symbol id="i-shoe" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#d8315b" d="M5 15c4 4 9 3 12-1l11 11c4 3 15 1 15 9H5z"/><path fill="#fff" d="M5 34h38v5H5z"/><path d="M20 23l4-4M25 28l4-4"/></symbol>
+<symbol id="i-coin" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="18" fill="#f2b632"/><circle cx="24" cy="24" r="11" fill="none"/></symbol>
+<symbol id="i-die" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="34" height="34" rx="7" fill="#fff"/><circle cx="16" cy="16" r="2.8" fill="currentColor" stroke="none"/><circle cx="32" cy="16" r="2.8" fill="currentColor" stroke="none"/><circle cx="24" cy="24" r="2.8" fill="currentColor" stroke="none"/><circle cx="16" cy="32" r="2.8" fill="currentColor" stroke="none"/><circle cx="32" cy="32" r="2.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-sprout" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 43V21"/><path fill="#3a9d5d" d="M24 27C24 17 17 13 7 13c0 10 7 14 17 14zM24 21c0-8 6-13 17-13 0 9-6 13-17 13z"/></symbol>
+<symbol id="i-flame" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#ee7b30" d="M25 4c1 9 14 13 14 25a15 15 0 0 1-30 0c0-6 3-9 6-13 1 4 3 6 5 6 2-5 1-11 5-18z"/><path fill="#f2b632" d="M24 28c4 4 6 6 6 9a6 6 0 0 1-12 0c0-3 3-5 6-9z" stroke="none"/></symbol>
+<symbol id="i-check" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="18" fill="#3a9d5d"/><path d="M15 25l7 7 12-15" stroke="#fff" stroke-width="5"/></symbol>
+<symbol id="i-cross" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="18" fill="#d8315b"/><path d="M17 17l14 14M31 17L17 31" stroke="#fff" stroke-width="5"/></symbol>
+<symbol id="i-sound" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#4a94d4" d="M5 18h8l11-9v30l-11-9H5z"/><path d="M31 18c3 4 3 8 0 12M37 12c7 7 7 17 0 24"/></symbol>
+<symbol id="i-mute" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#fff" d="M5 18h8l11-9v30l-11-9H5z"/><path d="M32 19l10 10M42 19L32 29"/></symbol>
+<symbol id="i-tv" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="40" height="27" rx="3" fill="#4a94d4"/><path d="M15 42h18M24 35v7"/></symbol>
+<symbol id="i-ticket" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M5 12h38v8a4 4 0 0 0 0 8v8H5v-8a4 4 0 0 0 0-8z"/><path d="M31 16v3M31 23v3M31 30v3"/></symbol>
+<symbol id="i-warn" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M24 6l20 35H4z"/><path d="M24 18v11M24 35v.1"/></symbol>
+<symbol id="i-block" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#3a9d5d" d="M24 5l17 9v20l-17 9-17-9V14z"/><path d="M7 14l17 9 17-9M24 23v20"/></symbol>
+<symbol id="i-flag" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#d8315b" d="M11 7h28l-7 9 7 9H11z"/><path d="M11 5v39"/></symbol>
+</defs></svg>
 <header class="ewp-bar">
   <img src="brand/ewp-logo-white.png" alt="NYU Expository Writing Program">
-  <span>Xandyland</span>
+  <span>xandyland</span>
 </header>
 <main id="app"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -836,6 +881,14 @@
 <script src="vendor/socket.io.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script>
+  // Every picture on the site is one of these drawings (the <symbol>s at the top of the page). I.crown is ready-to-use HTML.
+  const ICON_LABELS = { crown: 'game master', heart: 'heart', clip: 'paperclip', coin: 'tokens', check: 'right', cross: 'wrong' }; // read aloud, where the picture carries meaning
+  const I = Object.fromEntries([...document.querySelectorAll('#icons symbol')].map(({ id }) => {
+    const name = id.slice(2);
+    const label = ICON_LABELS[name];
+    return [name, `<svg class="ic" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}><use href="#${id}"/></svg>`];
+  }));
+
   // ---------- identity: one token per browser tab, so a refresh rejoins the same seat ----------
   const store = sessionStorage;
   if (!store.getItem('token')) store.setItem('token', crypto.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now());
@@ -892,9 +945,9 @@
 
   // ---------- buzz styles (the game master picks one per round) ----------
   const STYLES = {
-    classic: { name: 'Classic', icon: '🔴', how: 'First to buzz wins.' },
-    half: { name: 'Half second', icon: '⏱️', how: 'Hold the button for exactly half a second. Closest wins.' },
-    circle: { name: 'Circle', icon: '⭕', how: 'Draw the most perfect circle. Roundest wins.' },
+    classic: { name: 'Classic', icon: I.buzzer, how: 'First to buzz wins.' },
+    half: { name: 'Half second', icon: I.stopwatch, how: 'Hold the button for exactly half a second. Closest wins.' },
+    circle: { name: 'Circle', icon: I.circle, how: 'Draw the most perfect circle. Roundest wins.' },
   };
   const chosenStyle = { 1: 'half', 2: 'circle', 3: 'classic' }; // the game master's picks before each round starts
 
@@ -917,10 +970,10 @@
 
   // ---------- scoring modes (the game master picks in the lobby) ----------
   const SCORINGS = {
-    after: { name: 'Value after', icon: '🎯', how: 'When an answer is right, everyone else spends a chip. The answerer earns the average.' },
-    before: { name: 'Value before', icon: '🏷️', how: 'Before the buzzer opens, every player spends a chip. The question is worth the average.' },
-    flat: { name: 'Same value', icon: '🟰', how: 'Every question is worth the same. No chips; 10 questions a round.' },
-    climb: { name: 'Climbing', icon: '📈', how: 'Question 1 is worth 1 point, question 2 is worth 2, and so on. No chips; 10 questions a round.' },
+    after: { name: 'Value after', icon: I.target, how: 'When an answer is right, everyone else spends a chip. The answerer earns the average.' },
+    before: { name: 'Value before', icon: I.tag, how: 'Before the buzzer opens, every player spends a chip. The question is worth the average.' },
+    flat: { name: 'Same value', icon: I.equals, how: 'Every question is worth the same. No chips; 10 questions a round.' },
+    climb: { name: 'Climbing', icon: I.climb, how: 'Question 1 is worth 1 point, question 2 is worth 2, and so on. No chips; 10 questions a round.' },
   };
   let chosenScoring = 'after';
   let chosenFlatValue = 5;
@@ -1048,7 +1101,7 @@
     const items = rv.entries.map((e) => {
       const win = e.name === rv.winnerName;
       const result = rv.style === 'half' ? `${secs(e.ms)} · ${e.off} ms off` : `${e.score}%`;
-      const mark = win ? '🏆' : e.counts ? '✓' : '✗';
+      const mark = win ? I.trophy : e.counts ? '✓' : '✗';
       return `<li class="${win ? 'win' : ''} ${e.counts ? '' : 'out'}">${rv.style === 'half' ? avatar(e.name) : circleSvg({ points: e.points }, 64)}
         <span class="who">${esc(e.name)}</span><span class="result">${result} ${mark}</span></li>`;
     });
@@ -1204,11 +1257,11 @@
 
   let fourMode = sessionStorage.getItem('fourMode') || 'compete';
   const FOUR_TOGETHER_HOW = `Everyone is on one team. Fill the whole board <b>without</b> making four in a row of any color.
-        A line that forms still clears (and the discs above fall), but it costs the team a ❤️. Fill the board to win;
-        lose all ${'❤️'.repeat(3)} and everyone loses. Talk it over!`;
+        A line that forms still clears (and the discs above fall), but it costs the team a ${I.heart}. Fill the board to win;
+        lose all ${I.heart.repeat(3)} and everyone loses. Talk it over!`;
 
   function fourLobbyControls(count) {
-    if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     const cols = 7 + 2 * (count - 2), rows = 6 + (count - 2);
     setTimeout(() => app.querySelectorAll('[data-four-mode]').forEach((b) => (b.onclick = () => {
       fourMode = b.dataset.fourMode;
@@ -1218,17 +1271,17 @@
     const together = fourMode === 'together';
     return `<div class="card"><label>Mode</label>
         <div class="styles">
-          <button type="button" class="style-opt ${together ? '' : 'on'}" data-four-mode="compete"><span class="style-icon">🎯</span><b>Compete</b><small>Make lines to score points.</small></button>
-          <button type="button" class="style-opt ${together ? 'on' : ''}" data-four-mode="together"><span class="style-icon">🤝</span><b>Together</b><small>One team: fill the board without making a line.</small></button>
+          <button type="button" class="style-opt ${together ? '' : 'on'}" data-four-mode="compete"><span class="style-icon">${I.target}</span><b>Compete</b><small>Make lines to score points.</small></button>
+          <button type="button" class="style-opt ${together ? 'on' : ''}" data-four-mode="together"><span class="style-icon">${I.together}</span><b>Together</b><small>One team: fill the board without making a line.</small></button>
         </div></div>
-      <div class="card"><label>${together ? '🤝 Together' : '🎯 Compete'}</label>
+      <div class="card"><label>${together ? `${I.together} Together` : `${I.target} Compete`}</label>
         <p class="sub" style="text-align:left">${together ? FOUR_TOGETHER_HOW : `Connect Four, except everyone can drop <b>any</b> color, and there are as many colors as players.
         Pick a color, pick a column, and the disc drops. When <b>four or more of one color</b> line up (across, up and down,
         or diagonally), the line flashes and clears like Tetris, the discs above fall, and whoever dropped the disc scores
         <b>the line's length</b> (4 points for four, 5 for five…), no matter who placed the rest. If the falling discs make new lines, those clear
         and score for the same player. When the board fills up, the highest score wins.`} The board grows with more players.</p></div>
       <button id="start" ${count < 2 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 10 ? 'Either Four is for up to 10 players.' : `${count} players, ${count} colors, a ${cols}×${rows} board.`}</p>`;
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 10 ? 'either four is for up to 10 players.' : `${count} players, ${count} colors, a ${cols}×${rows} board.`}</p>`;
   }
 
   const FOUR_FLASH_MS = 900; // three flashes
@@ -1287,7 +1340,7 @@
       const W = C * S + 2 * pad, half = popup.chain ? 95 : 40; // keep the label on the board
       const mx = Math.min(W - half, Math.max(half, popup.cleared.reduce((a, [c]) => a + cx(c), 0) / popup.cleared.length));
       const my = popup.cleared.reduce((a, [, r]) => a + cy(r), 0) / popup.cleared.length;
-      out += `<text class="four-pop" x="${mx}" y="${my}">${f.mode === 'together' ? (popup.chain ? 'chain!' : '−1 ❤️') : `+${popup.points}${popup.chain ? ' chain!' : ''}`}</text>`;
+      out += `<text class="four-pop" x="${mx}" y="${my}">${f.mode === 'together' ? (popup.chain ? 'chain!' : '−1') : `+${popup.points}${popup.chain ? ' chain!' : ''}`}</text>${f.mode === 'together' && !popup.chain ? `<use class="four-pop" href="#i-heart" x="${mx + 34}" y="${my - 34}" width="38" height="38"/>` : ''}`;
     }
     if (clickable) {
       const col = fourPreview ?? fourHover;
@@ -1340,7 +1393,7 @@
 
   const fourTogether = () => state?.game === 'four' && state.four?.mode === 'together';
   /** Together mode: the team's hearts and how full the board is. */
-  const fourHearts = (f) => '❤️'.repeat(Math.max(0, f.hearts)) + '🤍'.repeat(Math.max(0, f.maxHearts - f.hearts));
+  const fourHearts = (f) => I.heart.repeat(Math.max(0, f.hearts)) + I.heartless.repeat(Math.max(0, f.maxHearts - f.hearts));
   const fourTeamBar = () => {
     const f = state.four;
     if (f.mode !== 'together') return '';
@@ -1353,7 +1406,7 @@
     const lm = state.four.lastMove;
     if (!lm) return '';
     if (state.four.mode === 'together') {
-      const oops = lm.chain ? ` That made a line: −1 ❤️${lm.chain > 1 ? ` (and a ${lm.chain}-clear chain)` : ''}.` : '';
+      const oops = lm.chain ? ` That made a line: −1 ${I.heart}${lm.chain > 1 ? ` (and a ${lm.chain}-clear chain)` : ''}.` : '';
       return `${esc(lm.name)} dropped ${lm.color} in column ${lm.col + 1}.${oops}`;
     }
     const scored = lm.points ? ` +${lm.points}${lm.chain > 1 ? ` (a ${lm.chain}-clear chain!)` : ''}` : '';
@@ -1368,7 +1421,7 @@
       ? `<p class="big">Your turn!</p><p class="sub">${f.mode === 'together' ? "Pick a color, then a column. Don't make four in a row of any color!" : 'Pick a color, then a column. Lines of 4+ of one color clear and score their length.'}</p>`
       : `<p class="big">${esc(f.turnName)}'s turn</p><p class="sub">${fourLast() || 'Watch the board…'}</p>`;
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${f.mode === 'together' ? '🤝' : '🎯'} Either Four · ${f.cols.length}×${f.rows}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${f.mode === 'together' ? I.together : I.target} either four · ${f.cols.length}×${f.rows}</span></span></div>
       ${fourTeamBar()}
       <section class="stage four-stage">
         ${status}
@@ -1417,8 +1470,8 @@
   function sureLobbyControls(count) {
     const n = Math.max(count, 3);
     const demo = Array.from({ length: Math.min(n, 10) }, (_, i) => sureChip(i + 1, '#e63946')).join('');
-    if (!state.me.isGM) return `<div class="card sure-rules"><div class="sure-title">Half Right</div><p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
-    return `<div class="card sure-rules"><div class="sure-title">Half Right</div><p class="sure-tag">How sure are you, really?</p>
+    if (!state.me.isGM) return `<div class="card sure-rules"><div class="sure-title">half right</div><p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    return `<div class="card sure-rules"><div class="sure-title">half right</div><p class="sure-tag">How sure are you, really?</p>
         <ol><li><b>Write a stumper.</b> Everyone writes a hard trivia question, with its answer, that you think about <b>half</b> the table can answer.
           <small>Who was the Beatles' original drummer? Which man has won the most Grand Slam singles titles?</small></li>
           <li><b>Bet your confidence.</b> You get ${count >= 3 ? count : 'N'} chips, numbered 1 to ${count >= 3 ? count : 'N'} (one per player). For each question, answer it and bet one chip: high = sure, low = not so sure. Each chip can only be bet once.</li>
@@ -1429,7 +1482,7 @@
         <div class="sure-rack demo">${demo}</div>
         <p>After every question has been asked, the highest total wins.</p></div>
       <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — deal!</button>
-      <p class="sub">${count < 3 ? `Half Right needs at least 3 players: ${plural(3 - count, 'more')} to go.` : count > 10 ? "Half Right is for up to 10 players." : `${count} players · ${count} questions · chips 1–${count}.`}</p>`;
+      <p class="sub">${count < 3 ? `half right needs at least 3 players: ${plural(3 - count, 'more')} to go.` : count > 10 ? "half right is for up to 10 players." : `${count} players · ${count} questions · chips 1–${count}.`}</p>`;
   }
 
   /** My chips: the ones left to bet (tappable while answering), plus what I've kept and lost. */
@@ -1488,7 +1541,7 @@
     if (state.phase === 'sure-write') {
       if (sureWriting?.code !== state.code) sureWriting = { code: state.code, q: sm.myQuestion?.q ?? '', a: sm.myQuestion?.a ?? '' };
       const left = state.players.filter((p) => p.connected && !sm.wroteQ[p.name]).map((p) => esc(p.name));
-      stage = `<div class="sure-title">Half Right</div>
+      stage = `<div class="sure-title">half right</div>
         <p class="sub">Write a hard trivia question that you think <b>half</b> the table can answer. If exactly half get it, you score ${sm.n} points; if everyone or no one does, you lose ${sm.n}. You'll check the answers.</p>
         ${sm.doubt ? `<div class="card sure-doubt"><label>Are you sure?</label><p>You wrote <b>${esc(sm.myQuestion?.a)}</b>, but the answer might be <b>${esc(sm.doubt)}</b>. A wrong answer can be challenged, and that costs you ${sm.n}. (The AI that checked can be wrong too.)</p>
           <button type="button" id="sure-keep">Keep my answer</button><button type="button" class="secondary" id="sure-fix">Let me change it</button></div>` : ''}
@@ -1527,7 +1580,7 @@
         ${sureRack()}`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Half Right${['sure-answer', 'sure-judge', 'sure-reveal'].includes(state.phase) ? ` · ${sm.no}/${sm.of}` : ''}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">half right${['sure-answer', 'sure-judge', 'sure-reveal'].includes(state.phase) ? ` · ${sm.no}/${sm.of}` : ''}</span></span></div>
       <section class="stage sure-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -1562,7 +1615,7 @@
     const sm = state.sure;
     if (state.phase === 'sure-write') {
       const left = state.players.filter((p) => p.connected && !sm.wroteQ[p.name]).map((p) => esc(p.name));
-      return `<div class="sure-title big">Half Right</div><p class="screen-say">Everyone, write a hard trivia question on your phone. ${left.length ? `Waiting on ${left.join(', ')}.` : ''}</p>`;
+      return `<div class="sure-title big">half right</div><p class="screen-say">Everyone, write a hard trivia question on your phone. ${left.length ? `Waiting on ${left.join(', ')}.` : ''}</p>`;
     }
     if (state.phase === 'sure-answer') return `${sureQ(sm)}<p class="screen-say">Answer and bet a chip! ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}</p>`;
     if (state.phase === 'sure-judge') return `${sureQ(sm)}<p class="screen-say">${esc(sm.authorName)} is checking the answers…</p>`;
@@ -1580,7 +1633,7 @@
   function sureOverHtml(big = false) {
     const top = Math.max(...state.players.map((p) => p.score));
     const winners = state.players.filter((p) => p.score === top).map((p) => esc(p.name));
-    return `<div class="sure-title ${big ? 'big' : ''}">Half Right</div>
+    return `<div class="sure-title ${big ? 'big' : ''}">half right</div>
       <p class="${big ? 'screen-big' : 'big'}">${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}!</p>
       <p class="sub">${plural(top, 'point')}${winners.length > 1 ? ' each' : ''}.</p>
       <div class="card"><label>Chips kept, plus points as a writer</label>${sureStandings()}</div>
@@ -1589,7 +1642,7 @@
 
   function renderSureOver() {
     app.innerHTML = `${sureOverHtml()}
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -1605,23 +1658,23 @@
   let plumePickRound = 0;
 
   function plumeLobbyControls(count) {
-    if (!state.me.isGM) return `<div class="card plume-rules">${PLUME_GHOST}<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    if (!state.me.isGM) return `<div class="card plume-rules">${PLUME_GHOST}<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
     const target = 2 * count;
     return `<div class="card plume-rules"><div class="plume-title"><span>nom de plume</span><small>Who's behind the words?</small></div>${PLUME_GHOST}
-        <h3>How to win</h3><p>Be the first to collect <b>2n paperclips</b> 📎, where <i>n</i> is the number of players${count >= 3 ? ` (with ${count} of you: <b>${target}</b>)` : ''}.</p>
+        <h3>How to win</h3><p>Be the first to collect <b>2n paperclips</b> ${I.clip}, where <i>n</i> is the number of players${count >= 3 ? ` (with ${count} of you: <b>${target}</b>)` : ''}.</p>
         <h3>Gameplay</h3>
         <ol><li><b>Prompts.</b> Everyone invents a prompt, like <i>“${esc(PLUME_EXAMPLES[0])}”</i> or <i>“${esc(PLUME_EXAMPLES[3])}”</i>. They're the deck.</li>
           <li><b>Selection.</b> The dealer is offered up to five prompts and picks one.</li>
           <li><b>Writing.</b> Everyone, dealer included, secretly writes a response. Lies and jokes are fine: deception is part of the game.</li>
           <li><b>Reading.</b> The responses appear, shuffled and anonymous.</li>
-          <li><b>Guessing.</b> Starting left of the dealer, match responses to authors. Right: 📎 and guess again. Wrong: your turn ends. Once you've been identified, you can't guess for the rest of the round.</li></ol>
+          <li><b>Guessing.</b> Starting left of the dealer, match responses to authors. Right: ${I.clip} and guess again. Wrong: your turn ends. Once you've been identified, you can't guess for the rest of the round.</li></ol>
         <h3>Strategy</h3><p>Recognize everyone else's style while disguising your own.</p></div>
       <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 3 ? `nom de plume needs at least 3 players: ${plural(3 - count, 'more')} to go. Best with 6–10.` : count > 10 ? 'nom de plume is for up to 10 players.' : `${count} players · first to ${target} paperclips wins.`}</p>`;
   }
 
   const plumeCard = (text, extra = '') => `<div class="plume-card ${extra}"><p>${esc(text)}</p></div>`;
-  const clips = (n) => `${n} 📎`;
+  const clips = (n) => `${n} ${I.clip}`;
 
   /** The anonymous responses. While guessing, the guesser taps one, then a name. */
   function plumeResponses({ pick = false, reveal = false } = {}) {
@@ -1646,7 +1699,7 @@
     if (!log.length) return '';
     const text = (id) => state.plume.cards.find((c) => c.id === id)?.text ?? '';
     return `<div class="card plume-log"><label>Guesses</label><ul>${log.slice().reverse().map((g) =>
-      `<li class="${g.right ? 'right' : 'wrong'}">${g.right ? '📎' : '✗'} <b>${esc(g.guesser)}</b> guessed ${esc(g.by)} wrote “${esc(text(g.id).slice(0, 50))}${text(g.id).length > 50 ? '…' : ''}”${g.right ? '' : ' (no)'}</li>`).join('')}</ul></div>`;
+      `<li class="${g.right ? 'right' : 'wrong'}">${g.right ? I.clip : '✗'} <b>${esc(g.guesser)}</b> guessed ${esc(g.by)} wrote “${esc(text(g.id).slice(0, 50))}${text(g.id).length > 50 ? '…' : ''}”${g.right ? '' : ' (no)'}</li>`).join('')}</ul></div>`;
   }
 
   /** What this round earned, for the reveal. */
@@ -1654,7 +1707,7 @@
     const got = {};
     for (const g of state.plume.log) if (g.right) got[g.guesser] = (got[g.guesser] ?? 0) + 1;
     const list = Object.entries(got).sort((a, b) => b[1] - a[1]);
-    return list.length ? list.map(([n, k]) => `${esc(n)} +${k} 📎`).join(' · ') : 'Nobody found anyone this round.';
+    return list.length ? list.map(([n, k]) => `${esc(n)} +${k} ${I.clip}`).join(' · ') : 'Nobody found anyone this round.';
   }
 
   function renderPlume() {
@@ -1696,7 +1749,7 @@
         ${pl.isDealer || me.isGM ? '<button id="plume-next">Next round ➜</button>' : `<p class="sub">${d} deals the next round when you're ready.</p>`}`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">nom de plume${pl.roundNo ? ` · round ${pl.roundNo}` : ''}</span></span><span title="First to ${pl.target} paperclips wins">🏁 ${clips(pl.target)}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">nom de plume${pl.roundNo ? ` · round ${pl.roundNo}` : ''}</span></span><span title="First to ${pl.target} paperclips wins">${I.finish} ${clips(pl.target)}</span></div>
       <section class="stage plume-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -1751,7 +1804,7 @@
   function renderPlumeOver() {
     app.innerHTML = `${plumeOverHtml()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -1765,24 +1818,24 @@
   let simRoll = { id: 0, start: 0, seen: null };
 
   function simLobbyControls(count) {
-    if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     setTimeout(() => app.querySelectorAll('[data-sim-deck]').forEach((b) => (b.onclick = () => { simDeck = b.dataset.simDeck; sessionStorage.setItem('simDeck', simDeck); render(); })));
-    const decks = { personality: ['🪞', 'Personality', 'I act on whims. I hide my feelings easily. (159 cards)'],
-      values: ['⚖️', 'Values & opinions', 'Society, morals, politics and old sayings. (169 cards)'],
-      both: ['🃏', 'Everything', 'Both decks shuffled together. (317 cards)'] };
-    return `<div class="card"><label>🤜🤛 Simpatico · by Alexander and Rowan Landfair</label>
+    const decks = { personality: [I.mirror, 'Personality', 'I act on whims. I hide my feelings easily. (159 cards)'],
+      values: [I.scales, 'Values & opinions', 'Society, morals, politics and old sayings. (169 cards)'],
+      both: [I.cards, 'Everything', 'Both decks shuffled together. (317 cards)'] };
+    return `<div class="card"><label>${I.fists} simpatico · by Alexander and Rowan Landfair</label>
         <p class="sub" style="text-align:left"><i>Find out who your real friends are!</i> Everyone starts with 15 tokens in their own color.
         Each turn a wheel picks one of three activities and a statement is drawn, and everyone answers on a scale from <b>strongly disagree</b> to <b>strongly agree</b>:</p>
         <ul class="sim-how">
-          <li><b>🪞 Match up</b>: everyone answers for themselves. Everyone who matches exchanges tokens.</li>
-          <li><b>🗣️ Reputation</b>: everyone answers <i>about the dealer</i>. The dealer predicts what each player said and exchanges with each one they get right.</li>
-          <li><b>👟 Other's shoes</b>: the dealer answers for themselves, everyone else predicts it, and the dealer exchanges with each one who gets it.</li></ul>
+          <li><b>${I.mirror} match up</b>: everyone answers for themselves. Everyone who matches exchanges tokens.</li>
+          <li><b>${I.speech} reputation</b>: everyone answers <i>about the dealer</i>. The dealer predicts what each player said and exchanges with each one they get right.</li>
+          <li><b>${I.shoe} other's shoes</b>: the dealer answers for themselves, everyone else predicts it, and the dealer exchanges with each one who gets it.</li></ul>
         <p class="sub" style="text-align:left">In an exchange, you each give the other one of your tokens. The game ends when someone runs out, and
         <b>the two players who've exchanged the most</b> win together.</p></div>
       <div class="card"><label>Question cards</label><div class="styles">${Object.entries(decks).map(([k, [icon, name, how]]) =>
         `<button type="button" class="style-opt ${simDeck === k ? 'on' : ''}" data-sim-deck="${k}"><span class="style-icon">${icon}</span><b>${name}</b><small>${how}</small></button>`).join('')}</div></div>
       <button id="start" ${count < 4 || count > 6 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 4 ? `Simpatico is for 4–6 players: ${plural(4 - count, 'more player')} to go.` : count > 6 ? 'Simpatico is for up to 6 players.' : `${count} players, 15 tokens each.`}</p>`;
+      <p class="sub">${count < 4 ? `simpatico is for 4–6 players: ${plural(4 - count, 'more player')} to go.` : count > 6 ? 'simpatico is for up to 6 players.' : `${count} players, 15 tokens each.`}</p>`;
   }
 
   const simDot = (name) => `<span class="sim-dot" style="--c:${state.sim.colors[name] ?? '#999'}"></span>`;
@@ -1808,7 +1861,7 @@
     const landed = spin.landed;
     return `<div class="sim-wheel ${landed ? 'landed' : ''}">${SIM_ORDER.map((k) => {
       const a = simAct(k);
-      return `<div class="sim-slot ${spin.at === k ? 'on' : ''}"><span>${a.icon}</span><b>${a.name}</b>${landed && spin.at === k ? `<small>${a.kind}</small>` : ''}</div>`;
+      return `<div class="sim-slot ${spin.at === k ? 'on' : ''}"><span>${I[a.icon]}</span><b>${a.name}</b>${landed && spin.at === k ? `<small>${a.kind}</small>` : ''}</div>`;
     }).join('')}</div>`;
   }
   /** Notice a new roll before drawing, so the first frame already shows the die tumbling. */
@@ -1833,7 +1886,7 @@
     }
   }
 
-  const simCard = (text) => `<div class="sim-card"><p>${esc(text)}</p><span class="sim-brand">Simpatico</span></div>`;
+  const simCard = (text) => `<div class="sim-card"><p>${esc(text)}</p><span class="sim-brand">simpatico</span></div>`;
 
   /** What this player is asked to do right now, in words. */
   function simTask() {
@@ -1859,13 +1912,13 @@
       const pred = L.activity === 'reputation' && n in L.predictions ? L.predictions[n] : null;
       const hit = L.exchanges.some((p) => p.includes(n));
       return `<li>${simDot(n)}<b>${esc(n)}</b>${n === L.dealerName ? ' <small>(dealer)</small>' : ''}
-        <span class="sim-said">${esc(simAns(v))}${pred !== null ? `<small>${L.dealerName === n ? '' : `${esc(L.dealerName)} guessed: ${esc(simAns(pred))} ${pred === v ? '✅' : '❌'}`}</small>` : ''}</span>
-        ${hit ? '<span class="sim-hit">🤝</span>' : ''}</li>`;
+        <span class="sim-said">${esc(simAns(v))}${pred !== null ? `<small>${L.dealerName === n ? '' : `${esc(L.dealerName)} guessed: ${esc(simAns(pred))} ${pred === v ? I.check : I.cross}`}</small>` : ''}</span>
+        ${hit ? `<span class="sim-hit">${I.together}</span>` : ''}</li>`;
     }).join('');
     const ex = L.exchanges.length
-      ? L.exchanges.map(([x, y]) => `<span class="sim-pair">${simDot(x)}${esc(x)} 🤝 ${simDot(y)}${esc(y)}</span>`).join('')
+      ? L.exchanges.map(([x, y]) => `<span class="sim-pair">${simDot(x)}${esc(x)} ${I.together} ${simDot(y)}${esc(y)}</span>`).join('')
       : '<small>Nobody was in sync this time.</small>';
-    return `<div class="card sim-reveal"><label>${a.icon} ${a.name} · ${esc(L.dealerName)} dealt</label>${simCard(L.card)}
+    return `<div class="card sim-reveal"><label>${I[a.icon]} ${a.name} · ${esc(L.dealerName)} dealt</label>${simCard(L.card)}
       <ul class="sim-answers">${rows}</ul><div class="sim-exchanges">${ex}</div></div>`;
   }
 
@@ -1874,7 +1927,7 @@
     const f = state.sim.friends;
     const top = f[0]?.n;
     return `<div class="card"><label>${title}</label>${f.length ? `<ul class="sim-friends">${f.map((x) =>
-      `<li class="${x.n === top ? 'top' : ''}">${simDot(x.a)}${esc(x.a)} <span>&amp;</span> ${simDot(x.b)}${esc(x.b)}<b>${'🪙'.repeat(Math.min(x.n, 8))}${x.n > 8 ? '…' : ''} ${x.n}</b></li>`).join('')}</ul>`
+      `<li class="${x.n === top ? 'top' : ''}">${simDot(x.a)}${esc(x.a)} <span>&amp;</span> ${simDot(x.b)}${esc(x.b)}<b>${I.coin.repeat(Math.min(x.n, 8))}${x.n > 8 ? '…' : ''} ${x.n}</b></li>`).join('')}</ul>`
       : '<p class="sub">No exchanges yet.</p>'}</div>`;
   }
 
@@ -1888,8 +1941,8 @@
       stage = state.me.isGM
         ? `<p class="big">Who's the most unusual player?</p><p class="sub">They deal first; then the deal goes around in join order.</p>
            <div class="sim-pick">${state.players.filter((p) => p.connected).map((p) => `<button class="secondary" data-first="${esc(p.name)}">${simDot(p.name)}${esc(p.name)}</button>`).join('')}</div>
-           <button data-first="">🎲 Leave it to chance</button>`
-        : `<p class="big">Who's the most unusual player?</p><p class="sub">👑 ${esc(state.host?.name ?? 'The host')} is deciding who deals first…</p>`;
+           <button data-first="">${I.die} Leave it to chance</button>`
+        : `<p class="big">Who's the most unusual player?</p><p class="sub">${I.crown} ${esc(state.host?.name ?? 'The host')} is deciding who deals first…</p>`;
     } else if (state.phase === 'answer') {
       stage = `${simWheelHtml()}${rolling ? '' : `${simCard(sm.card)}
         ${sm.mustAnswer ? `<p class="sub">${simTask()}</p>${simScale(sm.myAnswer)}` : `<p class="sub">${simTask()}</p>`}
@@ -1911,7 +1964,7 @@
       stage = `${simReveal()}${canNext ? '<button id="sim-next">Next turn ➜</button>' : `<p class="sub">Talk it over! ${d} starts the next turn when you're ready.</p>`}`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🤜🤛 Simpatico${sm.activity ? ` · ${esc(sm.dealerName)} deals` : ''}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.fists} simpatico${sm.activity ? ` · ${esc(sm.dealerName)} deals` : ''}</span></span></div>
       <section class="stage sim-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       ${simFriends()}
@@ -1936,7 +1989,7 @@
       const a = simAct(sm.activity);
       const how = { match: 'Everyone answers for themselves.', reputation: `Everyone answers about ${d}.`, shoes: `${d} answers for themselves; everyone else predicts it.` }[sm.activity];
       const rolling = sm.activity && simSpinning();
-      main = rolling ? simWheelHtml() : `${simWheelHtml()}${simCard(sm.card)}<p class="screen-say">${state.phase === 'predict' ? `${d} is predicting what everyone said about them…` : `${a.icon} ${how} ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}`}</p>`;
+      main = rolling ? simWheelHtml() : `${simWheelHtml()}${simCard(sm.card)}<p class="screen-say">${state.phase === 'predict' ? `${d} is predicting what everyone said about them…` : `${I[a.icon]} ${how} ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}`}</p>`;
     } else if (state.phase === 'reveal') main = simReveal();
     return `${main}${simFriends()}`;
   }
@@ -1950,15 +2003,15 @@
     hall.unshift(...state.sim.best.map((b) => ({ key, names: `${b.a} & ${b.b}`, n: b.n, date: new Date().toLocaleDateString() })));
     localStorage.setItem('simHall', JSON.stringify(hall.slice(0, 30)));
   }
-  const simHallCard = () => `<div class="card"><label>🏆 Hall of Fame (this device)</label><ul class="sim-hall">${simHall().slice(0, 10).map((h) =>
+  const simHallCard = () => `<div class="card"><label>${I.trophy} Hall of Fame (this device)</label><ul class="sim-hall">${simHall().slice(0, 10).map((h) =>
     `<li><b>${esc(h.names)}</b><span>${h.n} · ${esc(h.date)}</span></li>`).join('')}</ul></div>`;
 
   function simOverHtml(big = false) {
     const sm = state.sim;
     simRecordHall();
     const best = sm.best ?? [];
-    const head = best.length ? best.map((b) => `${esc(b.a)} 🤜🤛 ${esc(b.b)}`).join('<br>') : 'Nobody exchanged!';
-    return `<p class="${big ? 'screen-big' : 'big'}">${best.length > 1 ? 'Simpatico, all of you!' : 'Simpatico!'}</p>
+    const head = best.length ? best.map((b) => `${esc(b.a)} ${I.fists} ${esc(b.b)}`).join('<br>') : 'Nobody exchanged!';
+    return `<p class="${big ? 'screen-big' : 'big'}">${best.length > 1 ? 'simpatico, all of you!' : 'simpatico!'}</p>
       <p class="${big ? 'screen-say' : 'big'} sim-winners">${head}</p>
       <p class="sub">${best.length ? `${best.length > 1 ? 'Each pair' : 'They'} exchanged ${plural(best[0].n, 'time')}. ` : ''}${sm.outName.map(esc).join(' and ')} ran out of tokens, so the game is over.</p>
       ${simReveal()}${simFriends({ title: 'Every friendship' })}${simHallCard()}`;
@@ -1967,23 +2020,23 @@
   function renderSimOver() {
     app.innerHTML = `${simOverHtml()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
   }
 
     // ---------- Prisoner's Dilemma ----------
-  const DIL = { C: { icon: '🤝', name: 'Cooperate', past: 'cooperated' }, D: { icon: '🗡️', name: 'Defect', past: 'defected' } };
+  const DIL = { C: { icon: I.together, name: 'Cooperate', past: 'cooperated' }, D: { icon: I.dagger, name: 'Defect', past: 'defected' } };
 
   function dilLobbyControls(count) {
-    if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
-    return `<div class="card"><label>⛓️ Prisoner's Dilemma</label>
+    if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    return `<div class="card"><label>${I.chain} prisoner's dilemma</label>
         <p class="sub" style="text-align:left">Each round, you and the other player secretly choose to <b>cooperate</b> or <b>defect</b>.
         Both cooperate: 3 points each. Both defect: 1 each. If one defects and the other cooperates, the defector gets 5 and the cooperator 0.
         The game lasts somewhere between 5 and 11 rounds, and nobody knows how many until it's over.</p></div>
       <button id="start" ${count !== 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 2 ? "Prisoner's Dilemma is for exactly 2 players." : 'Ready when you are.'}</p>`;
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 2 ? "prisoner's dilemma is for exactly 2 players." : 'Ready when you are.'}</p>`;
   }
 
   const dilMatrix = (you = 'You', them = 'Them') => `<div class="card dil-matrix-card"><label>Points (${esc(you)} / ${esc(them)})</label>
@@ -2034,7 +2087,7 @@
         <p class="sub">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">⛓️ Round ${d.round}</span></span><span>Rounds: ?</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.chain} Round ${d.round}</span></span><span>Rounds: ?</span></div>
       <section class="stage dil-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       ${dilHistory()}${dilMatrix('You', other)}
@@ -2219,7 +2272,7 @@
     // A little ant marks one corner of the board, so everyone can tell which way it's turned.
     const [mx, my] = antView(0, 0);
     const mark = pt(mx + 0.5, my + 0.5, 0);
-    out += `<text class="ant-mark" x="${mark[0]}" y="${mark[1] + 6}">🐜</text>`;
+    out += `<use class="ant-mark" href="#i-ant" x="${mark[0] - 11}" y="${mark[1] - 11}" width="22" height="22"/>`;
     // Board space to this device's turned view, for any point (not just whole squares).
     const viewPt = (x, y) => [[x, y], [4 - y, x], [4 - x, 4 - y], [y, 4 - x]][antTurns];
     const cubes = [];
@@ -2283,7 +2336,7 @@
         out += `<polygon class="ant-spot" data-x="${bx}" data-y="${by}" points="${poly([pt(x, y, l), pt(x + 1, y, l), pt(x + 1, y + 1, l), pt(x, y + 1, l)])}"/>`;
       }
     }
-    return `<svg class="ant-board" viewBox="${-2 * W - 6} ${-3 * C - 8} ${4 * W + 12} ${4 * H + 3 * C + 16}" role="img" aria-label="The Anthill board">${out}</svg>`;
+    return `<svg class="ant-board" viewBox="${-2 * W - 6} ${-3 * C - 8} ${4 * W + 12} ${4 * H + 3 * C + 16}" role="img" aria-label="The anthill board">${out}</svg>`;
   }
 
   const antBlock = (color, extra = '') => `<span class="ant-chip ${color}" style="--c:${ANT_COLORS[color].fill}" ${extra}></span>`;
@@ -2309,37 +2362,37 @@
   const antTeamBar = () => {
     if (!antTeam()) return '';
     const a = state.ant, pct = Math.min(100, Math.round((100 * a.pot) / a.target));
-    return `<div class="ant-team"><div class="ant-team-head"><span>🤝 Team: <b>${a.pot}</b> of ${a.target} points</span><span>${plural(a.bag, 'block')} in the bag</span></div>
+    return `<div class="ant-team"><div class="ant-team-head"><span>${I.together} Team: <b>${a.pot}</b> of ${a.target} points</span><span>${plural(a.bag, 'block')} in the bag</span></div>
       <div class="ant-meter"><span style="width:${pct}%"></span></div></div>`;
   };
 
   let antMode = sessionStorage.getItem('antMode') || 'compete';
   let antLevel = sessionStorage.getItem('antLevel') || 'normal';
-  const ANT_LEVELS = { easy: ['🌱', 'Easy', 35], normal: ['🐜', 'Normal', 45], hard: ['🔥', 'Hard', 55] };
+  const ANT_LEVELS = { easy: [I.sprout, 'Easy', 35], normal: [I.ant, 'Normal', 45], hard: [I.flame, 'Hard', 55] };
   const antTeam = () => state?.game === 'anthill' && state.ant?.mode === 'team';
 
   function antLobbyControls(count) {
-    if (!state.me.isGM) return `<p class="sub">Waiting for 👑 ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     setTimeout(() => {
       app.querySelectorAll('[data-ant-mode]').forEach((b) => (b.onclick = () => { antMode = b.dataset.antMode; sessionStorage.setItem('antMode', antMode); render(); }));
       app.querySelectorAll('[data-ant-level]').forEach((b) => (b.onclick = () => { antLevel = b.dataset.antLevel; sessionStorage.setItem('antLevel', antLevel); render(); }));
     });
     const team = antMode === 'team';
     return `<div class="card"><label>Mode</label><div class="styles">
-          <button type="button" class="style-opt ${team ? '' : 'on'}" data-ant-mode="compete"><span class="style-icon">🏆</span><b>Compete</b><small>Score the most points.</small></button>
-          <button type="button" class="style-opt ${team ? 'on' : ''}" data-ant-mode="team"><span class="style-icon">🤝</span><b>Team</b><small>Everyone's points go in one pot. Reach the target before the blocks run out.</small></button>
+          <button type="button" class="style-opt ${team ? '' : 'on'}" data-ant-mode="compete"><span class="style-icon">${I.trophy}</span><b>Compete</b><small>Score the most points.</small></button>
+          <button type="button" class="style-opt ${team ? 'on' : ''}" data-ant-mode="team"><span class="style-icon">${I.together}</span><b>Team</b><small>Everyone's points go in one pot. Reach the target before the blocks run out.</small></button>
         </div>
         ${team ? `<label style="margin-top:12px">Target</label><div class="styles">${Object.entries(ANT_LEVELS).map(([k, [icon, name, pts]]) =>
           `<button type="button" class="style-opt ${antLevel === k ? 'on' : ''}" data-ant-level="${k}"><span class="style-icon">${icon}</span><b>${name}: ${pts} points</b><small>${{ easy: 'A comfortable start.', normal: 'Takes some planning.', hard: 'Every block has to count.' }[k]}</small></button>`).join('')}</div>` : ''}
       </div>
-      <div class="card"><label>🐜 Anthill · a building game by Rowan Wojczuk Landfair</label>
+      <div class="card"><label>${I.ant} anthill · a building game by Rowan Wojczuk Landfair</label>
         <p class="sub" style="text-align:left">Take turns placing a block from your hand on the 4×4 board: on top of a stack (up to 3 high) or next to one, never diagonally.
         Then draw a new block. Make groups of <b>4 or more</b> connected blocks of one color (up and down counts) to score them:
         wood 1, grey 3, brown 5, black 7, +1 for each block past four. Green is wild, and ${team
           ? `<b>three connected greens lose the game</b> for the team. Work together (talking is allowed!) to reach <b>${ANT_LEVELS[antLevel][2]} points</b> before the blocks run out.`
           : '<b>three connected greens win instantly</b>.'}</p></div>
       <button id="start" ${count < 2 || count > 4 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'You need at least 2 players.' : count > 4 ? 'Anthill is for 2–4 players.' : `${count} players, ${count === 2 ? '7' : '4'} blocks each. A random player goes first.`}</p>`;
+      <p class="sub">${count < 2 ? 'You need at least 2 players.' : count > 4 ? 'anthill is for 2–4 players.' : `${count} players, ${count === 2 ? '7' : '4'} blocks each. A random player goes first.`}</p>`;
   }
 
   function renderAnthill() {
@@ -2360,7 +2413,7 @@
     }
     const outline = state.phase === 'choose' ? a.choose.options.flatMap((o) => o.cells) : [];
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">🐜 Anthill · ${plural(a.bag, 'block')} in the bag</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.ant} anthill · ${plural(a.bag, 'block')} in the bag</span></span></div>
       <section class="stage ant-stage">
         ${antTeamBar()}${antEventsBanner()}${status}
         <div class="ant-board-wrap ${a.myTurn ? 'my-turn' : ''}">${antBoardSvg({ clickable: a.myTurn && hand.length > 0, outline, ghost: hand[antSlot] })}</div>
@@ -2415,8 +2468,8 @@
 
   // ---------- Library / Dictionary ----------
   function libLobbyControls(count) {
-    if (!state.me.isGM) return `<p class="sub">Waiting for the first game master 👑 to start…</p>`;
-    return `<div class="card"><label>📚 Library / Dictionary</label>
+    if (!state.me.isGM) return `<p class="sub">Waiting for the first game master ${I.crown} to start…</p>`;
+    return `<div class="card"><label>${I.books} library / dictionary</label>
         <p class="sub" style="text-align:left">Each round, the game master gives a prompt and its real answer. Everyone else writes a convincing fake.
         Then everyone guesses which answer is real: <b>+2</b> for finding it, <b>+1</b> for each player your fake fools,
         and <b>+3</b> to the game master if nobody finds it. The game master role moves on each round, one round per player.</p></div>
@@ -2427,12 +2480,12 @@
   function mostLiked() {
     const top = Math.max(0, ...state.players.map((p) => p.likes || 0));
     if (!top) return '';
-    return `❤️ Most liked: ${state.players.filter((p) => p.likes === top).map((p) => esc(p.name)).join(' & ')} (${top}).`;
+    return `${I.heart} Most liked: ${state.players.filter((p) => p.likes === top).map((p) => esc(p.name)).join(' & ')} (${top}).`;
   }
 
   const promptCard = () => (state.lib.prompt ? `<div class="card prompt-card"><label>The prompt</label><p class="prompt">${esc(state.lib.prompt)}</p></div>` : '');
 
-  /** The answers, numbered. Players can pick one (to guess, or to ❤️); after the reveal, who wrote what. */
+  /** The answers, numbered. Players can pick one (to guess, or to like); after the reveal, who wrote what. */
   function answerList({ pick = null, reveal = false, showKey = false } = {}) {
     const lib = state.lib;
     return `<ol class="answers">${lib.entries.map((e) => {
@@ -2441,12 +2494,12 @@
       let by = '';
       if (reveal) {
         const who = e.votes.length ? ` · ${e.isKey ? 'found by' : 'fooled'} ${e.votes.map(esc).join(', ')}` : '';
-        by = `<p class="by">${e.isKey ? `✅ The real answer, from ${esc(e.author)}` : `Fake by ${esc(e.author)}`}${who}</p>`;
+        by = `<p class="by">${e.isKey ? `${I.check} The real answer, from ${esc(e.author)}` : `Fake by ${esc(e.author)}`}${who}</p>`;
       } else if (e.mine) by = '<p class="by">Yours</p>';
-      else if (key) by = '<p class="by">✅ The real one (only you can see this)</p>';
+      else if (key) by = `<p class="by">${I.check} The real one (only you can see this)</p>`;
       const button = pick && !e.mine
-        ? `<button class="pick ${chosen ? 'on' : ''}" data-${pick}="${e.id}">${pick === 'guess' ? (chosen ? '✓ Picked' : 'Pick') : `❤️${e.likes ? ` ${e.likes}` : ''}`}</button>`
-        : reveal && e.likes ? `<span class="likes">❤️ ${e.likes}</span>` : '';
+        ? `<button class="pick ${chosen ? 'on' : ''}" data-${pick}="${e.id}">${pick === 'guess' ? (chosen ? '✓ Picked' : 'Pick') : `${I.heart}${e.likes ? ` ${e.likes}` : ''}`}</button>`
+        : reveal && e.likes ? `<span class="likes">${I.heart} ${e.likes}</span>` : '';
       return `<li class="answer ${key ? 'key' : ''} ${chosen ? 'chosen' : ''} ${e.mine ? 'mine' : ''}">
         <span class="num">${e.n}</span><div class="answer-body"><p>${esc(e.text)}</p>${by}</div>${button}</li>`;
     }).join('')}</ol>`;
@@ -2456,7 +2509,7 @@
     const r = state.lib.results;
     if (!r) return '';
     const gains = Object.entries(r.gained).map(([name, n]) => `${esc(name)} +${n}`).join(' · ');
-    const head = r.stumped ? `Nobody found it! 👑 ${esc(r.gmName)} +3` : 'The real answer is revealed';
+    const head = r.stumped ? `Nobody found it! ${I.crown} ${esc(r.gmName)} +3` : 'The real answer is revealed';
     return `<div class="banner ${r.stumped ? 'warn' : 'good'}">${head}<small>${gains || 'No points this round'}${r.wroteReal.length ? ` · ${r.wroteReal.map(esc).join(', ')} wrote the real answer!` : ''}</small></div>`;
   }
 
@@ -2474,7 +2527,7 @@
              <label for="lib-answer">The real answer (secret)</label>
              <textarea id="lib-answer" maxlength="300" rows="3" placeholder="e.g. A frivolous, flighty person" required></textarea>
              <button type="submit">Send the prompt</button></form>`
-        : `<p class="big">👑 ${gm} is choosing a prompt…</p><p class="sub">Get ready to write a convincing fake answer.</p>`;
+        : `<p class="big">${I.crown} ${gm} is choosing a prompt…</p><p class="sub">Get ready to write a convincing fake answer.</p>`;
     } else if (phase === 'writing') {
       if (me.isGM) {
         stage = `${promptCard()}<div class="card"><label>Your real answer (secret)</label><p>${esc(lib.key)}</p></div>
@@ -2505,12 +2558,12 @@
           ${lib.myGuess ? `<p class="sub">You can change your pick until everyone's in. Waiting on ${plural(left('guessed'), 'player')}…</p>` : ''}`;
       }
     } else if (phase === 'reveal') {
-      stage = `${promptCard()}${libResultsBanner()}${answerList({ reveal: true, pick: 'fav' })}<p class="sub">Tap ❤️ on your favorite.</p>
+      stage = `${promptCard()}${libResultsBanner()}${answerList({ reveal: true, pick: 'fav' })}<p class="sub">Tap ${I.heart} on your favorite.</p>
         ${me.isGM ? `<button id="lib-continue">${lib.roundNo >= lib.rounds ? 'Final results' : 'Next round'}</button>` : ''}`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">📚 Round ${lib.roundNo} of ${lib.rounds}</span></span>
-        <span>${me.isGM ? '👑 You ask this round' : `👑 ${gm} asks`}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.books} Round ${lib.roundNo} of ${lib.rounds}</span></span>
+        <span>${me.isGM ? `${I.crown} You ask this round` : `${I.crown} ${gm} asks`}</span></div>
       <section class="stage lib-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -2533,11 +2586,11 @@
     const s = state;
     const lib = s.lib;
     const gm = esc(s.host?.name ?? '');
-    const prompt = lib.prompt ? `<div class="card prompt-card big-prompt"><label>Round ${lib.roundNo} of ${lib.rounds} · 👑 ${gm} asks</label><p class="prompt">${esc(lib.prompt)}</p></div>` : '';
+    const prompt = lib.prompt ? `<div class="card prompt-card big-prompt"><label>Round ${lib.roundNo} of ${lib.rounds} · ${I.crown} ${gm} asks</label><p class="prompt">${esc(lib.prompt)}</p></div>` : '';
     const left = (flag) => s.players.filter((p) => p.connected && !p.isGM && !p[flag]).length;
     switch (s.phase) {
       case 'prompt':
-        return `<p class="screen-big">Round ${lib.roundNo}</p><p class="screen-say">👑 <b>${gm}</b> is choosing a prompt…</p>`;
+        return `<p class="screen-big">Round ${lib.roundNo}</p><p class="screen-say">${I.crown} <b>${gm}</b> is choosing a prompt…</p>`;
       case 'writing':
         return `${prompt}<p class="screen-say">Write a fake answer that sounds real. Waiting on <b>${left('wrote')}</b>…</p>`;
       case 'showing': {
@@ -2550,7 +2603,7 @@
       case 'guessing':
         return `${prompt}${answerList()}<p class="screen-say">Which one is real? Vote on your phone. Waiting on <b>${left('guessed')}</b>…</p>`;
       case 'reveal':
-        return `${prompt}${libResultsBanner()}${answerList({ reveal: true })}<p class="screen-say">❤️ your favorite on your phone.</p>`;
+        return `${prompt}${libResultsBanner()}${answerList({ reveal: true })}<p class="screen-say">${I.heart} your favorite on your phone.</p>`;
       default:
         return '';
     }
@@ -2632,8 +2685,8 @@
               <p class="room-code">${s.code}</p>
             </div>
           </div>
-          <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is the game master and starts the game when everyone's in.` : 'The first player to join becomes the game master 👑.'}</p>
-          <div class="tiles">${s.host && s.game === 'trivia' ? `<div class="tile gm">${avatar(s.host.name, true)}<span>👑 ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
+          <p class="screen-say">${s.host ? `${I.crown} <b>${esc(s.host.name)}</b> is the game master and starts the game when everyone's in.` : `The first player to join becomes the game master ${I.crown}.`}</p>
+          <div class="tiles">${s.host && s.game === 'trivia' ? `<div class="tile gm">${avatar(s.host.name, true)}<span>${I.crown} ${esc(s.host.name)}</span></div>` : ''}${tiles}</div>`;
       }
       case 'pricing': {
         const left = s.players.filter((p) => p.connected && !p.spent && p.chipsLeft).length;
@@ -2650,7 +2703,7 @@
           return `${resultBanner()}<p class="screen-big">Get ready…</p>${worthLine()}`;
         }
         return `${resultBanner()}${badSportBanners()}<p class="screen-big">Listen…</p>
-          <p class="screen-say">${s.host ? `👑 <b>${esc(s.host.name)}</b> is reading the question.` : ''} ${st.icon} ${st.name}: ${st.how}</p>`;
+          <p class="screen-say">${s.host ? `${I.crown} <b>${esc(s.host.name)}</b> is reading the question.` : ''} ${st.icon} ${st.name}: ${st.how}</p>`;
       case 'armed': {
         const players = s.players.filter((p) => p.connected);
         const call = { classic: 'BUZZ!', half: 'HOLD!', circle: 'DRAW!' }[s.style];
@@ -2669,22 +2722,22 @@
           <p class="screen-say">Everyone else is spending a chip. Waiting on ${plural(left('spent'), 'player')}…</p>`;
       case 'roundover':
         return `${resultBanner()}<p class="screen-big">Round ${s.round} of ${s.rounds} is over!</p>
-          <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. 👑 ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
+          <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. ${I.crown} ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
         if (s.game === 'simpatico') return simOverHtml(true);
         if (s.game === 'plume') return plumeOverHtml(true);
         if (s.game === 'sure') return sureOverHtml(true);
-        if (s.game === 'four' && s.four.mode === 'together') return `<p class="screen-big">${s.four.result === 'won' ? '🤝 You filled the board!' : '💔 Out of hearts!'}</p>${fourOverBoard()}`;
-        if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `🎯 ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
+        if (s.game === 'four' && s.four.mode === 'together') return `<p class="screen-big">${s.four.result === 'won' ? `${I.together} You filled the board!` : `${I.heartbreak} Out of hearts!`}</p>${fourOverBoard()}`;
+        if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `${I.trophy} ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
           <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
         if (s.game === 'anthill' && s.ant.mode === 'team') return `<p class="screen-big">${antTeamHeadline()}</p><p class="screen-say">${antTeamSummary()}</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div>${antScoredCard()}`;
-        if (s.ant?.instant) return `<p class="screen-big">🐜 ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
+        if (s.ant?.instant) return `<p class="screen-big">${I.ant} ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div><div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
         const order = [1, 0, 2].filter((i) => top[i]);
-        return `<p class="screen-big">🏆 ${esc(top[0]?.name ?? '')} wins!</p>
+        return `<p class="screen-big">${I.trophy} ${esc(top[0]?.name ?? '')} wins!</p>
           <div class="podium-row">${order.map((i) => `<div class="step step-${i + 1}">${avatar(top[i].name, true)}
             <span class="step-name">${esc(top[i].name)}</span><span class="step-score">${fmt(top[i].score)}</span><div class="block">${i + 1}</div></div>`).join('')}</div>
           <div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
@@ -2699,14 +2752,14 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'sure' ? { icon: '🌗', name: "Half Right" } : state.game === 'plume' ? { icon: '🪶', name: 'nom de plume' } : state.game === 'simpatico' ? { icon: '🤜', name: 'Simpatico' } : state.game === 'four' ? { icon: '🎯', name: 'Either Four' } : state.game === 'dilemma' ? { icon: '⛓️', name: "Prisoner's Dilemma" } : state.game === 'library' ? { icon: '📚', name: 'Library' } : state.game === 'anthill' ? { icon: '🐜', name: 'Anthill' } : STYLES[state.style];
+    const st = state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'either four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `Half Right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} either four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
-        <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
+        <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? `${I.sound} Sound on` : `${I.mute} Turn on sound`}</button>
           <button class="link" id="stop-screen">Stop</button></div>
       </div>
       <div class="screen-body ${board ? '' : 'solo'}"><section class="screen-stage">${screenStage()}</section>${board}</div>`;
@@ -2739,11 +2792,12 @@
     document.body.classList.toggle('ewp', ewp);
     // nom de plume has its own look, from the printed rules: gray and white, typewriter type, blue headings.
     const game = state ? state.game : homeView();
+    document.body.classList.toggle('landing', game === 'landing');
     document.body.classList.toggle('plume', !ewp && game === 'plume');
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
-    document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : !state && game === 'landing' ? '#ededed' : '#3ec9b6';
-    document.title = ewp ? 'Xandyland · NYU Expository Writing Program' : 'Xandyland';
+    document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : game === 'landing' ? '#ededed' : '#3ec9b6';
+    document.title = ewp ? 'xandyland · NYU Expository Writing Program' : 'xandyland';
   }
   function toast(text) {
     const el = document.getElementById('toast');
@@ -2847,7 +2901,6 @@
     if (displayCode && state && !state.me) { renderDisplay(); return animateScores(); }
     document.body.classList.remove('screen');
     if (!state) return renderHome();
-    document.body.classList.remove('landing');
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
     (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure }[state.game] ?? renderGame))();
     animateScores();
@@ -2855,21 +2908,21 @@
 
   // ---------- the games ----------
   const GAMES = {
-    trivia: { name: 'Buzzer', icon: '🔔', players: '3+ players', color: 'var(--tomato)',
+    trivia: { name: 'buzzer', icon: I.buzzer, players: '3+ players', color: 'var(--tomato)',
       how: 'A buzzer for trivia or any game: buzz in by being first, holding for half a second, or drawing a circle.' },
-    library: { name: 'Library', icon: '📚', players: '3+ players', color: 'var(--sky)',
-      how: 'Library / Dictionary: write fake answers to a prompt, then find the real one.' },
-    anthill: { name: 'Anthill', icon: '🐜', players: '2–4 players', color: 'var(--mint)',
+    library: { name: 'library', icon: I.books, players: '3+ players', color: 'var(--sky)',
+      how: 'library / dictionary: write fake answers to a prompt, then find the real one.' },
+    anthill: { name: 'anthill', icon: I.ant, players: '2–4 players', color: 'var(--mint)',
       how: 'A building game by Rowan Wojczuk Landfair. Stack blocks; groups of four score.' },
-    dilemma: { name: "Prisoner's Dilemma", icon: '⛓️', players: '2 players', color: 'var(--sunny)',
+    dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2 players', color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
-    four: { name: 'Either Four', icon: '🎯', players: '2–10 players', color: 'var(--tomato)',
+    four: { name: 'either four', icon: I.four, players: '2–10 players', color: 'var(--tomato)',
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
-    simpatico: { name: 'Simpatico', icon: '🤜', players: '4–6 players', color: 'var(--grape)',
+    simpatico: { name: 'simpatico', icon: I.fists, players: '4–6 players', color: 'var(--grape)',
       how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },
-    sure: { name: "Half Right", icon: '🌗', players: '3–10 players', color: '#c0392b',
+    sure: { name: "half right", icon: I.half, players: '3–10 players', color: '#c0392b',
       how: 'Write a stumper, then bet numbered confidence chips on your answers. Right: keep the chip. Wrong: lose it.' },
-    plume: { name: 'nom de plume', icon: '🪶', players: '3–10 players', color: '#666',
+    plume: { name: 'nom de plume', icon: I.feather, players: '3–10 players', color: '#666',
       how: "By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. Who's behind the words? Write anonymous answers, then unmask each other." },
   };
 
@@ -2915,10 +2968,9 @@
   const trailWatcher = new ResizeObserver(([entry]) => { if (entry.target.isConnected) drawTrail(entry.target); });
 
   function renderLanding() {
-    document.body.classList.add('landing');
     app.innerHTML = `
       <header class="landing-head">
-        <h1>Xandyland</h1>
+        <h1>xandyland</h1>
         <p class="sub">${currentTheme() === 'ewp' ? 'Games for the classroom. Students play on their phones.' : 'Games to play together, each on your own phone.'}</p>
       </header>
       <form class="card join-bar" id="quick-join">
@@ -2932,7 +2984,7 @@
       <nav class="trail" aria-label="Games"><svg aria-hidden="true"></svg>${Object.entries(GAMES).filter(([, g]) => !g.soon).map(([key, g]) =>
         `<a class="stop" href="#${({ trivia: 'buzzer', sure: 'halfright' })[key] ?? key}"><span class="stop-icon" aria-hidden="true">${g.icon}</span>
           <span class="stop-text"><b>${g.name}</b><small>${g.how}</small><i>${g.players}</i></span></a>`).join('')}</nav>
-      <p class="sub small-note">Hosting a room? Pick a game, then choose <b>📺 Host on a big screen</b> on a laptop or TV.</p>`;
+      <p class="sub small-note">Hosting a room? Pick a game, then choose <b>${I.tv} Host on a big screen</b> on a laptop or TV.</p>`;
     trailWatcher.disconnect();
     trailWatcher.observe(document.querySelector('.trail'));
     document.getElementById('quick-join').onsubmit = (e) => {
@@ -2953,7 +3005,6 @@
   function renderHome() {
     const view = homeView();
     if (view === 'landing') return renderLanding();
-    document.body.classList.remove('landing');
     const joining = view === 'join';
     if (!joining) chosenGame = view;
     const g = GAMES[chosenGame];
@@ -2962,7 +3013,7 @@
     app.innerHTML = `
       <a class="back" href="#">← All games</a>
       <header class="setup-head" style="--tile:${joining ? 'var(--sunny)' : g.color}">
-        <span class="tile-icon">${joining ? '🎟️' : g.icon}</span>
+        <span class="tile-icon">${joining ? I.ticket : g.icon}</span>
         <div><h2>${joining ? 'Join a game' : g.name}</h2><p class="sub">${joining ? 'Enter the code from the host’s screen.' : g.how}</p></div>
       </header>
       <form class="card" id="join-form">
@@ -2979,7 +3030,7 @@
       </form>
       <p class="error">${esc(homeError)}</p>
       ${joining ? '' : `<div class="card screen-offer">
-        <button type="button" class="secondary" id="screen-btn">📺 Host ${g.name} on a big screen</button>
+        <button type="button" class="secondary" id="screen-btn">${I.tv} Host ${g.name} on a big screen</button>
         <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and what's happening. Players join on their phones, and the first one in is the game master.</p>
       </div>`}`;
     document.getElementById('screen-btn')?.addEventListener('click', () => {
@@ -3040,17 +3091,17 @@
         if (state.game === 'dilemma' && state.phase === 'choosing') tag = state.dil.picked[p.name] ? '<span class="tag done">locked in</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'library') {
           const libDone = state.phase === 'writing' ? p.wrote : state.phase === 'guessing' ? p.guessed : null;
-          tag = p.isGM && ['prompt', 'writing', 'guessing'].includes(state.phase) ? '<span class="tag">👑 asking</span>'
+          tag = p.isGM && ['prompt', 'writing', 'guessing'].includes(state.phase) ? `<span class="tag">${I.crown} asking</span>`
             : libDone === null ? '' : `<span class="tag ${libDone ? 'done' : ''}">${libDone ? 'done' : 'thinking…'}</span>`;
         }
       }
-      if (p.badVotes >= state.badSport.warnAt && !tag) tag = '<span class="tag warn">⚠️ bad sport</span>';
+      if (p.badVotes >= state.badSport.warnAt && !tag) tag = `<span class="tag warn">${I.warn} bad sport</span>`;
       if (!p.connected) tag = '<span class="tag">away</span>';
-      if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make 👑</button>`;
+      if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'].includes(state.game) || state.phase === 'lobby') ? '👑 ' : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? '<span class="chips">📎</span>' : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">🪙 ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">🧱 ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">❤️ ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">${I.coin} ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -3059,14 +3110,14 @@
     const h = state.host;
     if (!h) return '';
     return `<ul class="players"><li class="${state.me.isGM ? 'me' : ''} ${h.connected ? '' : 'off'}">${avatar(h.name)}
-      <span class="name">👑 ${esc(h.name)}${state.me.isGM ? ' (you)' : ''}</span><span class="tag">game master</span></li></ul>`;
+      <span class="name">${I.crown} ${esc(h.name)}${state.me.isGM ? ' (you)' : ''}</span><span class="tag">game master</span></li></ul>`;
   }
 
   function renderLobby() {
     const count = state.players.filter((p) => p.connected).length;
     const shareUrl = `${location.origin}${location.pathname}?code=${state.code}${state.theme === 'ewp' ? '&theme=ewp' : ''}`;
     app.innerHTML = `
-      <div class="topbar"><span>Game code</span><button class="link" id="leave">Leave</button></div>
+      <div class="topbar"><span>game code</span><button class="link" id="leave">Leave</button></div>
       <p class="room-code">${state.code}</p>
       <p class="sub">Friends join at <b>${esc(location.host)}</b> with this code.</p>
       <div class="card">
@@ -3076,8 +3127,8 @@
       </div>
       ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-           <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : "You're the game master 👑: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early."}</p>`
-        : `<p class="sub">Waiting for the game master 👑 to start…</p>`}
+           <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : `You're the game master ${I.crown}: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early.`}</p>`
+        : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
     document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : fourMode, level: antLevel, deck: simDeck }));
@@ -3087,7 +3138,7 @@
     }));
     document.getElementById('share').onclick = async (e) => {
       try {
-        if (navigator.share) await navigator.share({ title: 'Join my Xandyland game', url: shareUrl });
+        if (navigator.share) await navigator.share({ title: 'Join my xandyland game', url: shareUrl });
         else { await navigator.clipboard.writeText(shareUrl); e.target.textContent = 'Link copied!'; }
       } catch { /* share sheet dismissed */ }
     };
@@ -3118,10 +3169,10 @@
     return (state.notes || []).map((n) => {
       const mine = n.name === state.me?.name;
       if (n.kind === 'warning') {
-        return `<div class="banner warn">⚠️ ${mine ? 'Bad sport warning for you!' : `Bad sport warning: ${esc(n.name)}`}
+        return `<div class="banner warn">${I.warn} ${mine ? 'Bad sport warning for you!' : `Bad sport warning: ${esc(n.name)}`}
           <small>${mine ? 'You' : 'They'}'ve voted Wrong ${state.badSport.warnAt} times when most people said Correct. ${n.left} more and ${mine ? 'you lose' : 'they lose'} half ${mine ? 'your' : 'their'} points.</small></div>`;
       }
-      return `<div class="banner bad">🚩 ${mine ? 'You were' : `${esc(n.name)} was`} a bad sport ${state.badSport.penaltyAt} times
+      return `<div class="banner bad">${I.flag} ${mine ? 'You were' : `${esc(n.name)} was`} a bad sport ${state.badSport.penaltyAt} times
         <small>${mine ? 'You lose' : 'They lose'} half ${mine ? 'your' : 'their'} points (−${fmt(n.lost)}). The count starts over.</small></div>`;
     }).join('');
   }
@@ -3147,7 +3198,7 @@
         ? `${resultBanner()}<button class="buzzer primed flash wordy" id="price">SET<br>VALUE<small>for this question</small></button>
            <p class="sub">Read the question out loud, then tap. Every player spends a chip, and the question is worth the average.</p>`
         : `${resultBanner()}<button class="buzzer off" disabled>Listen…</button>
-           <p class="sub">👑 ${esc(gm?.name ?? 'The game master')} is reading the question. Then you'll pick what it's worth.</p>`;
+           <p class="sub">${I.crown} ${esc(gm?.name ?? 'The game master')} is reading the question. Then you'll pick what it's worth.</p>`;
     } else if (phase === 'ready' && state.scoring === 'before') {
       const gm = state.host;
       const sameQuestion = ['wrong', 'miss'].includes(state.lastResult?.kind);
@@ -3155,7 +3206,7 @@
         ? `${resultBanner()}<button class="buzzer primed flash" id="next">OPEN<small>the buzzer</small></button>${worthLine()}
            <p class="sub">${sameQuestion ? 'Nobody got it yet. Reopen for the same question, or ' : 'Tap when everyone is ready. Or '}<button class="link" id="price">start a new question</button>.</p>`
         : `${resultBanner()}<button class="buzzer off" disabled>Get ready…</button>${worthLine()}
-           <p class="sub">The buzzer opens when 👑 ${esc(gm?.name ?? 'the game master')} taps.</p>`;
+           <p class="sub">The buzzer opens when ${I.crown} ${esc(gm?.name ?? 'the game master')} taps.</p>`;
     } else if (phase === 'pricing') {
       const waiting = state.players.filter((p) => p.connected && !p.spent && p.chipsLeft).length;
       if (me.isGM) {
@@ -3176,7 +3227,7 @@
           : `${resultBanner()}<button class="buzzer primed flash" id="next">OPEN<small>the buzzer</small></button>
              <p class="sub">${questionLine(state.questionNo + 1, state.nextValue)}.<br>Tap <b>the instant you finish reading the question</b>.</p>`)
         : `${resultBanner()}<button class="buzzer off" disabled>Listen…</button>
-           <p class="sub">${pending ? `Same question, ${worthLine().replace(/<\/?p[^>]*>/g, '').toLowerCase()}` : questionLine(state.questionNo + 1, state.nextValue)}.<br>The buzzer opens the moment 👑 ${esc(gm?.name ?? 'the game master')} finishes the question.</p>`;
+           <p class="sub">${pending ? `Same question, ${worthLine().replace(/<\/?p[^>]*>/g, '').toLowerCase()}` : questionLine(state.questionNo + 1, state.nextValue)}.<br>The buzzer opens the moment ${I.crown} ${esc(gm?.name ?? 'the game master')} finishes the question.</p>`;
     } else if (phase === 'ready') {
       const gm = state.host;
       const sameQuestion = ['wrong', 'miss'].includes(state.lastResult?.kind);
@@ -3184,7 +3235,7 @@
         ? `${resultBanner()}<button class="buzzer primed flash" id="next">OPEN<small>the buzzer</small></button>
            <p class="sub">${sameQuestion ? 'Nobody got it yet. Reopen for the same question, or read a new one. ' : ''}Tap <b>the instant you finish reading the question</b>.</p>`
         : `${resultBanner()}<button class="buzzer off" disabled>Listen…</button>
-           <p class="sub">The buzzer opens the moment 👑 ${esc(gm?.name ?? 'the game master')} finishes the question.</p>`;
+           <p class="sub">The buzzer opens the moment ${I.crown} ${esc(gm?.name ?? 'the game master')} finishes the question.</p>`;
     } else if (phase === 'armed' && me.isGM) {
       const players = state.players.filter((p) => p.connected);
       const what = { classic: 'waiting to buzz', half: 'done', circle: 'circles in' }[state.style];
@@ -3226,7 +3277,7 @@
       if (me.isBuzzer) {
         stage = `${winHeadline(who, true)}<p class="sub">Give your answer out loud. The others are judging it.</p>${tapResults()}`;
       } else if (me.myVote === undefined) {
-        stage = `${winHeadline(who)}<p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>⚠️ You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
+        stage = `${winHeadline(who)}<p class="sub">Was their answer right?${myStrikes() >= state.badSport.warnAt ? ` <br>${I.warn} You have ${myStrikes()} of ${state.badSport.penaltyAt} bad-sport strikes.` : ''}</p>
           <div class="row"><button class="yes" data-vote="1">Correct</button><button class="no" data-vote="0">Wrong</button></div>${tapResults()}`;
       } else {
         stage = `${winHeadline(who)}<p class="sub">You voted <b>${me.myVote ? 'correct' : 'wrong'}</b>. Waiting on ${plural(waiting, 'more vote')}…</p>${tapResults()}`;
@@ -3254,7 +3305,7 @@
     if (['voting', 'tiebreak', 'spending'].includes(phase)) stage = avatar(state.buzzerName, true) + stage;
 
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? '👑 Game master' : noChips() ? `Question ${Math.max(1, state.questionNo)} of ${state.questionsPerRound}` : plural(me.chips.length, 'chip') + ' left'}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">Round ${state.round} · ${STYLES[state.style].name}</span></span><span>${me.isGM ? `${I.crown} Game master` : noChips() ? `Question ${Math.max(1, state.questionNo)} of ${state.questionsPerRound}` : plural(me.chips.length, 'chip') + ' left'}</span></div>
       <section class="stage">${badSportBanners()}${stage}${['armed', 'reveal', 'voting', 'tiebreak'].includes(phase) ? worthLine() : ''}${voidButton()}</section>
       ${playerList({ showProgress: true })}
       <button class="link" id="leave">Leave game</button>`;
@@ -3283,19 +3334,19 @@
   function renderRoundOver() {
     const next = state.round + 1;
     app.innerHTML = `
-      <p class="podium">🏁</p>
+      <p class="podium">${I.finish}</p>
       <p class="big">Round ${state.round} of ${state.rounds} is over!</p>
       ${badSportBanners()}${resultBanner()}
       <div class="card">${playerList()}</div>
       <p class="sub">Round ${next}: ${noChips() ? `${state.questionsPerRound} more questions` : 'everyone gets a fresh set of chips'}, and scores carry over.</p>
-      ${state.me.isGM ? `${stylePicker(next)}<button id="next-round">Start round ${next}</button>` : `<p class="sub">The game master 👑 is picking how to buzz in for round ${next}…</p>`}
+      ${state.me.isGM ? `${stylePicker(next)}<button id="next-round">Start round ${next}</button>` : `<p class="sub">The game master ${I.crown} is picking how to buzz in for round ${next}…</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('next-round')?.addEventListener('click', () => socket.emit('nextRound', { style: chosenStyle[next] }));
     wireStylePicker();
     document.getElementById('leave').onclick = leave;
   }
 
-  const antTeamHeadline = () => ({ won: '🤝 Target reached!', greens: '💚 Three greens!', lost: '😓 Out of blocks!' })[state.ant.result];
+  const antTeamHeadline = () => ({ won: `${I.together} Target reached!`, greens: `${I.block} Three greens!`, lost: `${I.block} Out of blocks!` })[state.ant.result];
   const antTeamSummary = () => {
     const a = state.ant;
     if (a.result === 'won') return `The team scored <b>${a.pot}</b> of ${a.target} points${a.bag ? ` with ${plural(a.bag, 'block')} still in the bag` : ''}. Everyone wins!`;
@@ -3305,13 +3356,13 @@
   function renderAntTeamOver() {
     setTimeout(antAnimate);
     app.innerHTML = `
-      <p class="podium">${state.ant.result === 'won' ? '🤝' : '🐜'}</p>
+      <p class="podium">${state.ant.result === 'won' ? I.together : I.ant}</p>
       <p class="big">${antTeamHeadline()}</p>
       <p class="sub">${antTeamSummary()}</p>
       <div class="ant-board-wrap" style="max-width:420px;margin:0 auto;width:100%">${antBoardSvg()}</div>
       ${antScoredCard()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -3328,16 +3379,16 @@
     const top = instant ? state.players.find((p) => p.name === state.ant.winner) : ranked[0];
     const tied = instant ? [top] : ranked.filter((p) => p.score === top.score);
     app.innerHTML = `
-      ${tied.length > 1 ? '<p class="podium">🏆</p>' : avatar(top.name, true)}
+      ${tied.length > 1 ? `<p class="podium">${I.trophy}</p>` : avatar(top.name, true)}
       <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
       ${state.game === 'four' ? fourOverBoard() : ''}
       ${state.game === 'dilemma' ? `<p class="sub">The game lasted <b>${state.dil.rounds} rounds</b>.</p>${dilHistory()}` : ''}
-      <p class="sub">${['dilemma', 'four'].includes(state.game) ? '' : state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! 🐜` : 'Every block has been played, so the game is over.')
+      <p class="sub">${['dilemma', 'four'].includes(state.game) ? '' : state.game === 'anthill' ? (instant ? `${esc(top.name)} connected three green blocks: an automatic win! ${I.ant}` : 'Every block has been played, so the game is over.')
         : state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
       ${state.game === 'anthill' ? antScoredCard() : ''}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -3346,11 +3397,11 @@
   function renderFourTogetherOver() {
     const won = state.four.result === 'won';
     app.innerHTML = `
-      <p class="podium">${won ? '🤝' : '💔'}</p>
+      <p class="podium">${won ? I.together : I.heartbreak}</p>
       <p class="big">${won ? 'Everyone wins!' : 'Out of hearts!'}</p>
       ${fourOverBoard()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : '<p class="sub">The game master 👑 can start a new game.</p>'}
+      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
