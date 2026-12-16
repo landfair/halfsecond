@@ -12,6 +12,7 @@ const Anthill = require('./anthill');
 const Simpatico = require('./simpatico');
 const Sure = require('./sure');
 const SureAI = require('./sure-ai');
+const PlumeBot = require('./plume-bot');
 const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
@@ -131,6 +132,8 @@ function cleanAvatar(avatar) {
 }
 
 const find = (room, token) => room.players.find((p) => p.token === token);
+/** The people here: connected players who aren't the nom de plume bot. */
+const peopleHere = (room) => room.players.filter((p) => p.connected && !p.bot);
 const nameOf = (room, token) => find(room, token)?.name ?? 'Someone';
 
 /** Everyone who judges the current answer: connected players other than the one who buzzed. */
@@ -961,6 +964,7 @@ function simView(room, token) {
 // of the dealer, players match answers to authors. A right match earns a paperclip and another guess; a wrong one
 // passes the turn on. Once your answer is identified, you can't guess for the rest of the round.
 // First to 2n paperclips (n = number of players) wins.
+// With two or more people in the lobby, the game master can add a bot (Claude, see plume-bot.js) as one more player.
 const PLUME_PROMPT_MAX = 120;
 const PLUME_ANSWER_MAX = 200;
 const PLUME_OFFER = 5;
@@ -982,6 +986,7 @@ function plumeStart(room) {
     guesser: null,
     wrong: [], // this round's wrong matches: { id, by } (the "by" that was guessed)
     log: [], // this round's guesses: { guesser, id, by, right }
+    history: [], // finished rounds: { prompt, answers: { token: text } }, so the bot knows what everyone has seen
     roundNo: 0,
     winner: null,
   };
@@ -1039,7 +1044,11 @@ function plumeCheckRoundEnd(room) {
   const pl = room.plume;
   if (room.phase !== 'plume-guess') return;
   const guessers = pl.order.filter((t) => plumeCanGuess(room, t));
-  if (plumeOpen(room).length <= 1 || !guessers.length) { room.phase = 'plume-reveal'; return; }
+  if (plumeOpen(room).length <= 1 || !guessers.length) {
+    room.phase = 'plume-reveal';
+    (pl.history ??= []).push({ prompt: pl.prompt, answers: pl.answers });
+    return;
+  }
   if (!guessers.includes(pl.guesser)) plumeNextGuesser(room);
 }
 
@@ -1047,6 +1056,102 @@ function plumeNextGuesser(room) {
   const pl = room.plume;
   const from = Math.max(0, pl.order.indexOf(pl.guesser));
   pl.guesser = plumeNextFrom(room, from, (t) => plumeCanGuess(room, t));
+}
+
+// ----- what players (and the bot) can do -----
+function plumeWritePrompt(room, token, text) {
+  room.plume.written[token] = text;
+  plumeCheckPrompts(room);
+}
+
+function plumePick(room, i) {
+  const pl = room.plume;
+  pl.prompt = pl.pile.splice(pl.offer[i], 1)[0].text;
+  pl.offer = [];
+  pl.answers = {};
+  pl.roundNo += 1;
+  room.phase = 'plume-write';
+}
+
+function plumeAnswer(room, token, text) {
+  room.plume.answers[token] = text;
+  plumeCheckAnswers(room);
+}
+
+/** Match an answer (by id) to a player. False if that match isn't allowed. */
+function plumeGuess(room, player, id, who) {
+  const pl = room.plume;
+  const card = pl.cards.find((c) => c.id === id);
+  if (!card || card.by === player.token || who === player.token) return false; // not your own, either way
+  if (pl.identified.includes(card.by) || pl.identified.includes(who) || !(who in pl.answers)) return false;
+  if (pl.wrong.some((w) => w.id === id && w.by === who)) return false; // already ruled out
+  const right = card.by === who;
+  pl.log.push({ guesser: player.token, id, by: who, right });
+  if (right) {
+    pl.identified.push(who);
+    player.score += 1; // a paperclip, and another guess
+    if (player.score >= pl.target) { pl.winner = player.token; room.phase = 'over'; return true; }
+  } else {
+    pl.wrong.push({ id, by: who });
+    plumeNextGuesser(room);
+  }
+  plumeCheckRoundEnd(room);
+  return true;
+}
+
+// ----- the bot -----
+const PLUME_BOT_MS = Number(process.env.PLUME_BOT_MS ?? 5000); // it never moves faster than this, so people can follow
+const PLUME_BOT_NAME = 'ghostwriter';
+const PLUME_BOT_AVATAR = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#fff" d="M0 0h48v48H0z"/><path d="M24 6C14 6 11 14 11 23c0 8-1 12-4 17 4 2 6-1 9-1s4 3 8 3 5-3 8-3 5 3 9 1c-3-5-4-9-4-17 0-9-3-17-13-17z" fill="#ececec" stroke="#2b2b2b" stroke-width="2.500" stroke-linejoin="round"/><path d="M14 28h20M13 34h22" stroke="#9a9a9a" stroke-width="1.500"/><circle cx="19.500" cy="20" r="2.500" fill="#2b2b2b"/><circle cx="28.500" cy="20" r="2.500" fill="#2b2b2b"/></svg>').toString('base64')}`;
+const plumeBotDoing = new WeakMap(); // game → the job under way, so each is done once. Not saved: after a restart it starts over.
+
+/** What the bot has to do right now, if anything. */
+function plumeBotJob(room) {
+  const pl = room.plume;
+  const bot = pl && room.players.find((p) => p.bot);
+  if (!bot) return null;
+  const todo = { 'plume-prompts': !(bot.token in pl.written), 'plume-pick': plumeDealer(room) === bot.token,
+    'plume-write': !(bot.token in pl.answers), 'plume-guess': pl.guesser === bot.token }[room.phase];
+  return todo ? { bot, key: `${room.phase} ${pl.roundNo} ${pl.log.length}` } : null;
+}
+
+/** Called after every change: if it's the bot's move, think it over and make it. */
+async function plumeBotPlay(room) {
+  const job = plumeBotJob(room);
+  const pl = room.plume;
+  if (!job || plumeBotDoing.get(pl) === job.key) return;
+  plumeBotDoing.set(pl, job.key);
+  const { bot } = job;
+  const label = (t) => `Player ${pl.order.indexOf(t) + 1}`;
+  const others = (answers) => Object.entries(answers).filter(([t]) => t !== bot.token);
+  const past = (pl.history ?? []).slice(-8);
+
+  let move = null;
+  if (room.phase === 'plume-prompts') {
+    move = PlumeBot.invent().then((text) => () => plumeWritePrompt(room, bot.token, text));
+  } else if (room.phase === 'plume-pick') {
+    const i = Math.floor(Math.random() * pl.offer.length);
+    move = () => plumePick(room, i);
+  } else if (room.phase === 'plume-write') {
+    move = PlumeBot.respond(pl.prompt, past.map((h) => ({ prompt: h.prompt, responses: others(h.answers).map(([, text]) => text) })))
+      .then((text) => () => plumeAnswer(room, bot.token, text));
+  } else {
+    const open = plumeOpen(room).filter((c) => c.by !== bot.token);
+    const suspects = open.map((c) => c.by).sort((a, b) => pl.order.indexOf(a) - pl.order.indexOf(b)); // not in the cards' order
+    const options = open.flatMap((c) => suspects.filter((t) => !pl.wrong.some((w) => w.id === c.id && w.by === t)).map((t) => ({ id: c.id, player: label(t), token: t })));
+    move = PlumeBot.guess({
+      prompt: pl.prompt,
+      responses: open.map((c) => ({ id: c.id, text: pl.answers[c.by] })),
+      past: past.map((h) => ({ prompt: h.prompt, responses: others(h.answers).map(([t, text]) => ({ player: label(t), text })) })),
+      ruledOut: pl.wrong.map((w) => ({ id: w.id, player: label(w.by) })),
+      options,
+    }).then((choice) => () => plumeGuess(room, bot, choice.id, choice.token));
+  }
+  const [act] = await Promise.all([move, new Promise((done) => setTimeout(done, PLUME_BOT_MS))]);
+  // Make the move only if the game is still where it was.
+  if (rooms.get(room.code) !== room || room.plume !== pl || plumeBotJob(room)?.key !== job.key) return;
+  act();
+  broadcast(room);
 }
 
 function plumeView(room, token) {
@@ -1097,7 +1202,7 @@ function plumeView(room, token) {
 // After every question has been asked, the highest total wins.
 // If the writer's own answer was wrong, the question can be cancelled at the reveal: the writer admits it, or
 // everyone else agrees to a challenge. Every chip bet on it goes back, and the writer loses N.
-// With an API key on the server, Claude helps: it warns a writer whose answer looks wrong, and pre-marks answers
+// With an API key on the server, Claude helps (through ai.js): it warns a writer whose answer looks wrong, and pre-marks answers
 // the spelling match can't settle (see sure-ai.js).
 const SURE_CHALLENGE_MS = Number(process.env.SURE_CHALLENGE_MS ?? 60000); // an unanswered challenge lapses after this
 const SURE_COLORS = ['#e63946', '#2a9df4', '#f4a261', '#2a9d8f', '#9b5de5', '#f15bb5', '#fee440', '#00bbf9', '#8d6e63', '#adb5bd'];
@@ -1326,7 +1431,7 @@ function viewFor(room, token) {
     sim: simView(room, token),
     plume: plumeView(room, token),
     sure: sureView(room, token),
-    sureAi: SureAI.enabled,
+    ai: SureAI.enabled, // Half Right's checks and the nom de plume bot
     me: me && {
       name: me.name,
       isGM: room.gm === token,
@@ -1352,6 +1457,7 @@ function viewFor(room, token) {
       handCount: room.ant ? room.ant.hands[p.token]?.length ?? 0 : null,
       isTurn: !!room.ant && room.phase === 'turn' && antCurrent(room) === p.token,
       connected: p.connected,
+      bot: !!p.bot,
       isGM: room.gm === p.token,
       isMe: !!token && p.token === token,
       isBuzzer: room.buzzer === p.token,
@@ -1391,6 +1497,7 @@ function broadcast(room) {
     const view = viewFor(room, null);
     for (const id of room.displays) io.to(id).emit('state', view);
   }
+  if (room.game === 'plume') plumeBotPlay(room);
 }
 
 // ---------- saving games (see store.js) ----------
@@ -1438,7 +1545,7 @@ function restoreRoom(code) {
       // Games saved before challenges existed don't have these.
       if (room.sure) room.sure = { doubts: {}, touched: {}, challenge: null, challenged: {}, ...room.sure };
       // Everyone is away until they reconnect (a reload rejoins them automatically).
-      for (const p of room.players) Object.assign(p, { connected: false, socketId: null, avatar: saved.avatars[p.token] ?? null });
+      for (const p of room.players) Object.assign(p, { connected: !!p.bot, socketId: null, avatar: saved.avatars[p.token] ?? null });
       resumeTimers(room);
       scheduleCleanup(room);
       console.log(`Restored game ${code} (${room.game}, ${room.phase}).`);
@@ -1457,7 +1564,7 @@ const avatarsOf = (room) => Object.fromEntries(room.players.map((p) => [p.name, 
 function scheduleCleanup(room) {
   clearTimeout(room.cleanupTimer);
   room.cleanupTimer = setTimeout(() => {
-    if (room.displays.size || room.players.some((p) => p.connected)) return;
+    if (room.displays.size || peopleHere(room).length) return;
     clearTimeout(room.timer);
     clearTimeout(room.saveTimer);
     rooms.delete(room.code);
@@ -1521,7 +1628,7 @@ io.on('connection', (socket) => {
   socket.on('makeGM', ({ name } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
-    const next = room.players.find((p) => p.name === name && p.connected && p.token !== room.gm);
+    const next = room.players.find((p) => p.name === name && p.connected && !p.bot && p.token !== room.gm);
     if (!next) return;
     room.gm = next.token;
     broadcast(room);
@@ -1610,7 +1717,7 @@ io.on('connection', (socket) => {
     }
     if (room.game === 'plume') {
       const here = room.players.filter((p) => p.connected);
-      if (here.length < 3 || here.length > 10) return;
+      if (here.length < 3 || here.length > 10 || peopleHere(room).length < 2) return;
       room.players = here;
       for (const p of room.players) p.score = 0;
       plumeStart(room);
@@ -1956,13 +2063,26 @@ io.on('connection', (socket) => {
     return room && room.game === 'plume' && room.plume && room.phase === phase ? { room, player } : {};
   };
 
+  // In the lobby, the game master can add the bot once two people are in, or take it out.
+  socket.on('plume-bot', ({ add } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'plume' || room.phase !== 'lobby' || room.gm !== player.token) return;
+    if (!add) room.players = room.players.filter((p) => !p.bot);
+    else {
+      if (!SureAI.enabled || room.players.some((p) => p.bot) || peopleHere(room).length < 2 || room.players.length >= 10) return;
+      const taken = room.players.some((p) => p.name.toLowerCase() === PLUME_BOT_NAME);
+      room.players.push({ ...newPlayer(`bot-${crypto.randomUUID()}`, taken ? 'the real bot' : PLUME_BOT_NAME, null, PLUME_BOT_AVATAR), bot: true });
+      io.to(room.code).emit('avatars', avatarsOf(room));
+    }
+    broadcast(room);
+  });
+
   // Invent a prompt (it can be changed until everyone's in).
   socket.on('plume-prompt', ({ text } = {}) => {
     const { room, player } = plumeCtx('plume-prompts');
     text = cleanText(text, PLUME_PROMPT_MAX);
     if (!room || !text) return;
-    room.plume.written[player.token] = text;
-    plumeCheckPrompts(room);
+    plumeWritePrompt(room, player.token, text);
     broadcast(room);
   });
 
@@ -1970,12 +2090,7 @@ io.on('connection', (socket) => {
   socket.on('plume-pick', ({ i } = {}) => {
     const { room, player } = plumeCtx('plume-pick');
     if (!room || plumeDealer(room) !== player.token || !Number.isInteger(i) || !(i in room.plume.offer)) return;
-    const pl = room.plume;
-    pl.prompt = pl.pile.splice(pl.offer[i], 1)[0].text;
-    pl.offer = [];
-    pl.answers = {};
-    pl.roundNo += 1;
-    room.phase = 'plume-write';
+    plumePick(room, i);
     broadcast(room);
   });
 
@@ -1984,8 +2099,7 @@ io.on('connection', (socket) => {
     const { room, player } = plumeCtx('plume-write');
     text = cleanText(text, PLUME_ANSWER_MAX);
     if (!room || !text) return;
-    room.plume.answers[player.token] = text;
-    plumeCheckAnswers(room);
+    plumeAnswer(room, player.token, text);
     broadcast(room);
   });
 
@@ -1993,24 +2107,8 @@ io.on('connection', (socket) => {
   socket.on('plume-guess', ({ id, name } = {}) => {
     const { room, player } = plumeCtx('plume-guess');
     if (!room || room.plume.guesser !== player.token) return;
-    const pl = room.plume;
-    const card = pl.cards.find((c) => c.id === id);
     const who = room.players.find((p) => p.name === name);
-    if (!card || !who || card.by === player.token || who.token === player.token) return; // not your own, either way
-    if (pl.identified.includes(card.by) || pl.identified.includes(who.token) || !(who.token in pl.answers)) return;
-    if (pl.wrong.some((w) => w.id === id && w.by === who.token)) return; // already ruled out
-    const right = card.by === who.token;
-    pl.log.push({ guesser: player.token, id, by: who.token, right });
-    if (right) {
-      pl.identified.push(who.token);
-      player.score += 1; // a paperclip, and another guess
-      if (player.score >= pl.target) { pl.winner = player.token; room.phase = 'over'; return broadcast(room); }
-    } else {
-      pl.wrong.push({ id, by: who.token });
-      plumeNextGuesser(room);
-    }
-    plumeCheckRoundEnd(room);
-    broadcast(room);
+    if (who && plumeGuess(room, player, id, who.token)) broadcast(room);
   });
 
   // After the reveal, the dealer (or the host) deals the next round: the next player clockwise deals.
@@ -2165,7 +2263,7 @@ io.on('connection', (socket) => {
     if (socket.data.display) {
       const screenRoom = rooms.get(socket.data.display);
       screenRoom?.displays.delete(socket.id);
-      if (screenRoom && !screenRoom.displays.size && !screenRoom.players.some((p) => p.connected)) scheduleCleanup(screenRoom);
+      if (screenRoom && !screenRoom.displays.size && !peopleHere(screenRoom).length) scheduleCleanup(screenRoom);
       return;
     }
     const { room, player } = ctx();
@@ -2180,7 +2278,7 @@ io.on('connection', (socket) => {
 
 /** Keep the game moving when someone drops: pass the GM role on and stop waiting on them. */
 function afterDeparture(room) {
-  const connected = room.players.filter((p) => p.connected);
+  const connected = peopleHere(room);
   if (!connected.length) {
     if (!room.displays.size) scheduleCleanup(room);
     broadcast(room); // the big screen still shows who's here

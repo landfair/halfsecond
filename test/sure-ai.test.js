@@ -58,7 +58,7 @@ function player(name) {
   const { code } = await P[0].call('create', { name: 'Ada', game: 'sure' });
   for (const p of P.slice(1)) assert.ok((await p.call('join', { code, name: p.name })).ok);
   await P[0].until((s) => s.players.length === 4);
-  assert.equal(P[0].state.sureAi, true, 'the lobby knows AI checking is on');
+  assert.equal(P[0].state.ai, true, 'the lobby knows AI checking is on');
   P[0].s.emit('start', {});
   await all((s) => s.phase === 'sure-write');
 
@@ -160,7 +160,7 @@ function player(name) {
     author.s.emit('sure-next');
     await all((s) => s.phase === (qn === 4 ? 'over' : 'sure-answer'));
   }
-  assert.ok(errors.includes('AI check failed') && !errors.includes('no idea'), 'failures are logged, without what players typed');
+  assert.ok(errors.includes('AI call failed') && !errors.includes('no idea'), 'failures are logged, without what players typed');
   console.log('Half Right AI checks and challenges work.');
   finish(0);
 })().catch((e) => { console.error(e); finish(1); });

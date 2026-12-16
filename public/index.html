@@ -869,6 +869,7 @@
 <symbol id="i-ticket" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M5 12h38v8a4 4 0 0 0 0 8v8H5v-8a4 4 0 0 0 0-8z"/><path d="M31 16v3M31 23v3M31 30v3"/></symbol>
 <symbol id="i-warn" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M24 6l20 35H4z"/><path d="M24 18v11M24 35v.1"/></symbol>
 <symbol id="i-block" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#3a9d5d" d="M24 5l17 9v20l-17 9-17-9V14z"/><path d="M7 14l17 9 17-9M24 23v20"/></symbol>
+<symbol id="i-ghost" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#fff" d="M24 5C13 5 10 14 10 23c0 8-1 13-4 18 4 2 6-1 9-1s5 3 9 3 6-3 9-3 5 3 9 1c-3-5-4-10-4-18 0-9-3-18-14-18z"/><circle cx="19" cy="20" r="2.600" fill="currentColor" stroke="none"/><circle cx="29" cy="20" r="2.600" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-flag" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#d8315b" d="M11 7h28l-7 9 7 9H11z"/><path d="M11 5v39"/></symbol>
 </defs></svg>
 <header class="ewp-bar">
@@ -1478,7 +1479,7 @@
           <li><b>Keep or lose it.</b> The question's author checks the answers. Right: you keep the chip and score its number. Wrong: it's gone.</li>
           <li><b>Hit the sweet spot.</b> If exactly half the players who answered get your question right, you score ${count >= 3 ? count : 'N'} points (with an odd number answering, either count nearest half counts). But if <b>everyone</b> gets it, or <b>nobody</b> does, you lose ${count >= 3 ? count : 'N'}.</li>
           <li><b>Wrong answer key?</b> If the author's own answer was wrong, they can admit it, or everyone else can challenge it together. Then all the chips bet on it come back and the author loses ${count >= 3 ? count : 'N'}.</li></ol>
-        ${state.sureAi ? `<p class="sure-ai-note">Claude, an AI, helps check the questions and answers, so what you type is sent to Anthropic (without your names).</p>` : ''}
+        ${state.ai ? `<p class="sure-ai-note">Claude, an AI, helps check the questions and answers, so what you type is sent to Anthropic (without your names).</p>` : ''}
         <div class="sure-rack demo">${demo}</div>
         <p>After every question has been asked, the highest total wins.</p></div>
       <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — deal!</button>
@@ -1657,10 +1658,22 @@
   let plumePickCard = null; // the answer the guesser has tapped, waiting for a name
   let plumePickRound = 0;
 
+  /** The bot: a tap to add it once two people are here, and a note for everyone once it is. */
+  function plumeBotCard() {
+    const bot = state.players.find((p) => p.bot);
+    const people = state.players.filter((p) => p.connected && !p.bot).length;
+    if (!state.ai || (!bot && (!state.me.isGM || state.players.length >= 10))) return '';
+    return `<div class="card"><label>${I.ghost} ${bot ? `${esc(bot.name)} is a bot` : 'add a bot?'}</label>
+      <p class="sub">${bot ? 'It writes, deals and guesses like everyone else. Can you tell which words are its own?' : 'It plays as one more person: writing responses, dealing and guessing.'}
+        It's Claude, an AI, so ${bot ? 'this game\'s' : 'the game\'s'} prompts and responses are sent to Anthropic (without your names).</p>
+      ${!state.me.isGM ? '' : `<button type="button" class="secondary" id="plume-bot" ${!bot && people < 2 ? 'disabled' : ''}>${bot ? 'Remove the bot' : people < 2 ? 'Add a bot (once 2 people are here)' : 'Add a bot'}</button>`}</div>`;
+  }
+
   function plumeLobbyControls(count) {
-    if (!state.me.isGM) return `<div class="card plume-rules">${PLUME_GHOST}<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    const lonely = state.players.some((p) => p.bot) && state.players.filter((p) => p.connected && !p.bot).length < 2;
+    if (!state.me.isGM) return `${plumeBotCard()}<div class="card plume-rules">${PLUME_GHOST}<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
     const target = 2 * count;
-    return `<div class="card plume-rules"><div class="plume-title"><span>nom de plume</span><small>Who's behind the words?</small></div>${PLUME_GHOST}
+    return `${plumeBotCard()}<div class="card plume-rules"><div class="plume-title"><span>nom de plume</span><small>Who's behind the words?</small></div>${PLUME_GHOST}
         <h3>How to win</h3><p>Be the first to collect <b>2n paperclips</b> ${I.clip}, where <i>n</i> is the number of players${count >= 3 ? ` (with ${count} of you: <b>${target}</b>)` : ''}.</p>
         <h3>Gameplay</h3>
         <ol><li><b>Prompts.</b> Everyone invents a prompt, like <i>“${esc(PLUME_EXAMPLES[0])}”</i> or <i>“${esc(PLUME_EXAMPLES[3])}”</i>. They're the deck.</li>
@@ -1669,8 +1682,8 @@
           <li><b>Reading.</b> The responses appear, shuffled and anonymous.</li>
           <li><b>Guessing.</b> Starting left of the dealer, match responses to authors. Right: ${I.clip} and guess again. Wrong: your turn ends. Once you've been identified, you can't guess for the rest of the round.</li></ol>
         <h3>Strategy</h3><p>Recognize everyone else's style while disguising your own.</p></div>
-      <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 3 ? `nom de plume needs at least 3 players: ${plural(3 - count, 'more')} to go. Best with 6–10.` : count > 10 ? 'nom de plume is for up to 10 players.' : `${count} players · first to ${target} paperclips wins.`}</p>`;
+      <button id="start" ${count < 3 || count > 10 || lonely ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${lonely ? 'With a bot, you need at least 2 people.' : count < 3 ? `nom de plume needs at least 3 players: ${plural(3 - count, 'more')} to go. Best with 6–10.` : count > 10 ? 'nom de plume is for up to 10 players.' : `${count} players · first to ${target} paperclips wins.`}</p>`;
   }
 
   const plumeCard = (text, extra = '') => `<div class="plume-card ${extra}"><p>${esc(text)}</p></div>`;
@@ -1746,7 +1759,7 @@
     } else if (state.phase === 'plume-reveal') {
       stage = `${plumeCard(pl.prompt)}<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>
         ${plumeResponses({ reveal: true })}
-        ${pl.isDealer || me.isGM ? '<button id="plume-next">Next round ➜</button>' : `<p class="sub">${d} deals the next round when you're ready.</p>`}`;
+        ${pl.isDealer || me.isGM ? '<button id="plume-next">Next round ➜</button>' : `<p class="sub">${state.players.find((p) => p.name === pl.dealerName)?.bot ? `${I.crown} ${esc(state.host?.name ?? 'The game master')}` : d} deals the next round when you're ready.</p>`}`;
     }
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">nom de plume${pl.roundNo ? ` · round ${pl.roundNo}` : ''}</span></span><span title="First to ${pl.target} paperclips wins">${I.finish} ${clips(pl.target)}</span></div>
@@ -3097,9 +3110,10 @@
       }
       if (p.badVotes >= state.badSport.warnAt && !tag) tag = `<span class="tag warn">${I.warn} bad sport</span>`;
       if (!p.connected) tag = '<span class="tag">away</span>';
-      if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
+      if (p.bot && state.phase === 'lobby') tag = '<span class="tag">bot</span>';
+      else if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : p.bot && state.phase !== 'lobby' ? ' (bot)' : ''}</span>
         ${tag}
         ${state.phase === 'lobby' ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">${I.coin} ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
@@ -3136,6 +3150,7 @@
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
     }));
+    document.getElementById('plume-bot')?.addEventListener('click', () => socket.emit('plume-bot', { add: !state.players.some((p) => p.bot) }));
     document.getElementById('share').onclick = async (e) => {
       try {
         if (navigator.share) await navigator.share({ title: 'Join my xandyland game', url: shareUrl });
