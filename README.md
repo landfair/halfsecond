@@ -121,6 +121,8 @@ Without a big screen, a game can still be started from a phone with *Start a new
 
 ## EWP mode (hidden)
 
+Each game looks like its own piece of print: Buzzer is a letterpress fight poster, Library a green cloth book with catalog cards, Anthill a naturalist's field guide, Prisoner's Dilemma a police height chart, Either Four a 1970s toy box, and Simpatico its printed booklet. In `public/index.html`, `body.print` holds what they share and `body.<game>` sets each one's paper, inks and type.
+
 Type the Konami code (↑ ↑ ↓ ↓ ← → ← → B A) to switch to a plain, professional look for class: NYU Expository Writing Program branding, NYU purple, Montserrat and simple white cards. On a phone, swipe up, up, down, down, left, right, left, right anywhere outside the buzzer or drawing pad, then tap twice. Do it again to switch back.
 
 - On the **big screen** or the **game master's phone**, the switch applies to the whole game, and every player's phone follows. The QR code and invite link then carry `&theme=ewp`, so students land on the EWP version.

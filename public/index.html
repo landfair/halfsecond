@@ -7,7 +7,7 @@
 <title>xandyland</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@0,500;0,700;1,400&family=Alfa+Slab+One&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&family=Alegreya:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600;700&family=Jost:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
   /* A party-game look: bright paper colors, chunky rounded type, thick ink outlines and
      hard "sticker" shadows, so everything feels drawn and pressable. */
@@ -367,8 +367,8 @@
   .stop-icon { display: flex; align-items: center; justify-content: center; }
 
   body.landing:not(.ewp) {
-    --ink: #2b2b2b; --ink-soft: #5c5c5c; --paper: #fff;
-    background: #ededed; font-family: "Zilla Slab", Georgia, serif;
+    --ink: #2b2b2b; --ink-soft: #5c5c5c; --paper: #fff; --page: #ededed;
+    background: var(--page); font-family: "Zilla Slab", Georgia, serif;
   }
   body.landing:not(.ewp) h1 { color: var(--ink); font-size: clamp(60px, 13vw, 128px); letter-spacing: -.035em; line-height: .95; margin: 14px 0 0; transform: none; text-shadow: none; -webkit-text-stroke: 0; }
   body.landing:not(.ewp) h1 span { color: inherit; }
@@ -820,6 +820,154 @@
   body.ewp .sim-slot.on { background: var(--nyu-light); }
   body.ewp .sim-pair { background: var(--nyu-light); border: 1px solid var(--nyu); }
   body.ewp .sim-ans.on { box-shadow: 0 0 0 5px var(--nyu-light); outline-color: var(--nyu); }
+  /* ---------- printed looks: each game is its own piece of print ----------
+     body.print holds what they share (flat ink, no sticker outlines); each game then sets its paper, inks and type.
+     --on is text set straight on the page, --display the title face. Half Right and nom de plume have their own above. */
+  body.print {
+    --ink: #2b2b2b; --ink-soft: #5c5c5c; --page: #ededed; --paper: #fff; --on: var(--ink); --on-soft: var(--ink-soft);
+    --accent: #2b2b2b; --btn: var(--ink); --btn-ink: #fff; --display: "Zilla Slab", Georgia, serif; --display-weight: 700;
+    --tomato: #c8452f; --sunny: #f3dfa8; --mint: #cfe0c3; --sky: #d5e3ea; --grape: var(--accent);
+    --tomato-soft: #f5dcd4; --sunny-soft: #f8efd6; --mint-soft: #e6efdf; --grape-soft: #f3f0e8;
+    --stroke: 2px solid var(--ink); --pop: none; --radius: 4px;
+    background: var(--page); font: 500 17px/1.45 "Zilla Slab", Georgia, serif;
+  }
+  body.print .big, body.print .screen-big, body.print .room-code, body.print .screen-logo, body.print .screen-logo span, body.print .podium {
+    color: var(--on); font-family: var(--display); font-weight: var(--display-weight); -webkit-text-stroke: 0; text-shadow: none; transform: none; }
+  body.print .big .who { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  body.print .sub, body.print .screen-say, body.print .topbar, body.print .link, body.print .back, body.print .worth, body.print .ant-legend, body.print .ant-legend span, body.print .ant-rotate, body.print .screen-info { color: var(--on-soft); }
+  body.print .sub b, body.print .screen-say b, body.print .topbar b, body.print .screen-info b, body.print .worth b { color: var(--on); }
+  body.print .card .big { color: var(--ink); }
+  body.print .card .sub { color: var(--ink-soft); }
+  body.print .card .sub b { color: var(--ink); }
+  body.print .error { color: var(--tomato); background: var(--paper); border-radius: var(--radius); text-shadow: none; }
+  body.print .error:empty { background: none; }
+  body.print label { color: var(--accent); font-family: var(--display); font-weight: var(--display-weight); font-size: 16px; letter-spacing: 0; }
+  body.print .setup-head { background: none; border: 0; border-bottom: 2px solid var(--on); border-radius: 0; padding: 4px 0 14px; color: var(--on); }
+  body.print .setup-head h2 { font-family: var(--display); font-weight: var(--display-weight); font-size: 40px; line-height: 1.05; }
+  body.print .setup-head .tile-icon { display: grid; place-items: center; width: 76px; height: 76px; flex: none; font-size: 42px; background: #fff; color: #2b2b2b; border: 2px solid var(--on); border-radius: 50%; }
+  body.print button { font-family: inherit; font-weight: 700; background: var(--btn); color: var(--btn-ink); border: 2px solid var(--ink); border-radius: var(--radius); }
+  body.print button:active:not(:disabled) { transform: translateY(1px); box-shadow: none; }
+  body.print button:focus-visible, body.print input:focus, body.print textarea:focus { outline: none; box-shadow: 0 0 0 4px var(--focus, var(--sunny)); }
+  body.print button.secondary, body.print .style-opt, body.print .ant-pick, body.print .tag.handoff { background: var(--paper); color: var(--ink); }
+  body.print .style-opt.on, body.print .ant-pick.on { background: var(--sunny); box-shadow: inset 0 0 0 2px var(--ink); }
+  body.print .link { background: none; border: 0; font-weight: 500; }
+  body.print input, body.print textarea, body.print .pad, body.print .qr, body.print .banner, body.print .taps, body.print .math li, body.print .answer { border-radius: var(--radius); }
+  body.print .players li { border: 0; border-bottom: 1px solid var(--line, #bbb); border-radius: 0; background: var(--paper); }
+  body.print .players { gap: 0; border: var(--stroke); border-radius: var(--radius); overflow: hidden; background: var(--paper); }
+  body.print .players li:last-child { border-bottom: 0; }
+  body.print .card .players { border-width: 1px; }
+  body.print .final-board .players { gap: 0 16px; border: 0; }
+  body.print .players li.me { background: var(--grape-soft); box-shadow: inset 5px 0 0 var(--accent); }
+  body.print .players li.buzzed { background: var(--sunny); box-shadow: none; }
+  body.print .tag { background: none; border-width: 1.5px; border-radius: var(--radius); }
+  body.print .tag.done { background: var(--mint); }
+  body.print .tag.warn { background: var(--sunny); }
+  body.print .round-tag { background: var(--paper); color: var(--accent); border-radius: var(--radius); border-width: 1.5px; }
+  body.print .av { border-width: 1.5px; border-radius: var(--radius); }
+  body.print .av.big { border-width: 2px; border-radius: var(--radius); box-shadow: none; transform: none; }
+  body.print .yes { background: #3f7d4f; color: #fff; text-shadow: none; }
+  body.print .no { background: #b23a2a; color: #fff; text-shadow: none; }
+  body.print .chip { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5.5px var(--ink); border-radius: 50%; }
+  body.print .chip.used { background: none; box-shadow: none; opacity: .4; }
+  body.print .math li.win { transform: none; }
+  body.print .ink { border-radius: 50%; }
+  body.print .ink.on { box-shadow: inset 0 0 0 3px #fff, 0 0 0 3px var(--on); }
+  body.print .step .block { font-family: var(--display); color: var(--btn-ink); background: var(--btn); box-shadow: none; border-radius: 0; }
+  body.print .step-name, body.print .step-score { color: var(--on); }
+  body.print .sim-slot, body.print .sim-card { border-width: 2px; border-radius: var(--radius); box-shadow: none; }
+  body.print.screen .round-tag { font-size: 20px; }
+  body.print .dil-history small, body.print .ant-group small, body.print .players li.up .score, body.print .players li.up .delta { color: #1b6b40; }
+  body.print .sim-slot small { color: #4a4a4a; }
+
+  /* Buzzer: a letterpress fight poster. Black and red wood type on newsprint. */
+  body.trivia {
+    --ink: #1d1916; --ink-soft: #5e554b; --page: #efe5cf; --paper: #faf5e8; --accent: #c22a1e; --btn: #c22a1e; --sunny: #f2cf7a; --line: #cfc3a8;
+    --grape-soft: #f3e6cd; --display: "Alfa Slab One", "Zilla Slab", serif; --display-weight: 400; --stroke: 3px solid var(--ink); --radius: 0px;
+  }
+  body.trivia main::before { content: ""; flex: none; height: 16px; border-block: 6px solid var(--ink); background: linear-gradient(var(--accent), var(--accent)) center / 100% 2px no-repeat; }
+  body.trivia .room-code, body.trivia .screen-big { color: var(--accent); }
+  body.trivia .card { outline: 1px solid var(--ink); outline-offset: -8px; padding: 22px 20px; }
+  body.trivia label { color: var(--ink); }
+  body.trivia .setup-head { border-bottom: 6px solid var(--ink); }
+  body.trivia .buzzer { font-family: var(--display); font-weight: 400; background: radial-gradient(circle, #d8352a 0 62%, #a91f15 62.5% 66%, #d8352a 66.5%); border: 5px solid var(--ink); border-radius: 50%; box-shadow: 0 10px 0 var(--ink); color: #fdf4df; -webkit-text-stroke: 0; text-shadow: none; }
+  body.trivia .buzzer:active:not(:disabled) { transform: translateY(8px); box-shadow: 0 2px 0 var(--ink); }
+  body.trivia .buzzer.primed { background: radial-gradient(circle, #f2bd3d 0 62%, #c98f15 62.5% 66%, #f2bd3d 66.5%); color: var(--ink); }
+  body.trivia .buzzer.off { background: none; color: var(--ink-soft); border: 3px dashed var(--ink-soft); box-shadow: none; }
+
+  /* Library: green book cloth, gold stamping, and ruled cards from the catalog drawer. */
+  body.library {
+    --ink: #2c2620; --ink-soft: #6a5f50; --page: #2f4639; --paper: #f7edd3; --on: #e8cf94; --on-soft: #dcd6c0; --accent: #a5322b; --btn: #a5322b; --line: #d8c8a0;
+    --sunny: #efd58f; --sky: #f7edd3; --grape-soft: #f0e2bd; --radius: 3px; --display: "Libre Baskerville", Georgia, serif; --display-weight: 400; --stroke: 1.5px solid var(--ink);
+    font-family: "Libre Baskerville", Georgia, serif; font-size: 15px; font-weight: 400;
+  }
+  body.library .room-code, body.library .screen-big, body.library .setup-head h2, body.library .screen-logo { font-style: italic; }
+  body.library .card, body.library .answer { border: 0; box-shadow: 0 1px 0 #cdbb8d, 0 3px 6px rgba(0, 0, 0, .3);
+    background: linear-gradient(90deg, transparent 34px, #d98f86 34px 35.500px, transparent 35.500px), repeating-linear-gradient(transparent 0 27px, #c4d3d6 27px 28px) 0 12px, var(--paper); }
+  body.library .card { padding: 18px 18px 18px 48px; }
+  body.library .answer { padding-left: 44px; position: relative; }
+  body.library .screen-board, body.library .final-board { padding: 14px 16px; background: var(--paper); }
+  body.library .answer.key { background-color: #e4ecd0; } body.library .answer.chosen { background-color: #f6dc97; box-shadow: 0 0 0 3px var(--accent); }
+  body.library .answer .num, body.library .answer-flash .num { background: none; border: 0; color: var(--accent); font-family: "Courier Prime", monospace; }
+  body.library .answer .num { position: absolute; left: 2px; top: 8px; width: 30px; }
+  body.library .answer-body p:first-child, body.library .prompt-card .prompt, body.library .answer-flash p, body.library input, body.library textarea { font-family: "Courier Prime", "Courier New", monospace; }
+  body.library .prompt-card .prompt { font-weight: 700; }
+  body.library .card .players, body.library .card .style-opt { background: var(--paper); }
+  body.library .round-tag { color: var(--accent); }
+
+  /* Anthill: a plate from a naturalist's field guide. Brown ink on foxed paper, thin double rules. */
+  body.anthill {
+    --ink: #3b2a1c; --ink-soft: #654f39; --page: #e6dabb; --paper: #f6eed8; --accent: #8a4b22; --btn: #4d5b33; --btn-ink: #f8f2de; --line: #d3c29b;
+    --sunny: #e9cb86; --grape-soft: #eee2c0; --radius: 2px; --stroke: 1.5px solid var(--ink); --display: "IM Fell English", Georgia, serif; --display-weight: 400;
+    font-family: "Alegreya", Georgia, serif; font-size: 18px; font-weight: 400;
+    background: radial-gradient(ellipse at 12% 8%, rgba(160, 110, 50, .16), transparent 32%), radial-gradient(ellipse at 92% 64%, rgba(160, 110, 50, .14), transparent 30%), var(--page);
+  }
+  body.anthill .big, body.anthill .screen-big, body.anthill .setup-head h2, body.anthill .screen-logo, body.anthill label { font-style: italic; }
+  body.anthill label { font-size: 20px; }
+  body.anthill .card, body.anthill .ant-board-wrap { border: 5px double var(--ink); }
+  body.anthill .ant-board-wrap { background: #cbb88c; }
+  body.anthill .ant-board-wrap.my-turn { box-shadow: 0 0 0 4px #c98a2c; }
+  body.anthill .ant-floor { fill: #f6eed8; stroke: #a8946a; }
+  body.anthill .ant-group, body.anthill .ant-meter { border-width: 1.5px; background: var(--paper); border-radius: 3px; }
+
+  /* Prisoner's Dilemma: the height chart on a police-station wall, with black letterboards. */
+  body.dilemma {
+    --ink: #16181a; --ink-soft: #565c60; --page: #dde1e0; --paper: #fbfbf9; --accent: #16181a; --btn: #16181a; --line: #c9cdcc; --sunny: #f3d54e; --grape-soft: #eceeed; --radius: 0px;
+    --display: "Oswald", "Arial Narrow", sans-serif; --display-weight: 600; font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: 16px;
+    background: repeating-linear-gradient(transparent 0 94px, #8f9799 94px 96px), repeating-linear-gradient(transparent 0 23px, #c5cbcb 23px 24px), var(--page);
+  }
+  body.dilemma .big, body.dilemma .room-code, body.dilemma .setup-head, body.dilemma .screen-big { background: var(--ink); color: #fff; padding: 12px 16px; border: 0; }
+  body.dilemma .setup-head .sub { color: #d5d9d9; }
+  body.dilemma .stage > .sub, body.dilemma main > .sub, body.dilemma .screen-say { background: var(--page); align-self: center; padding: 2px 10px; }
+  body.dilemma .card .big { background: none; color: var(--ink); padding: 0; }
+  body.dilemma .dil-card.C { background: #e3eee0; } body.dilemma .dil-card.D { background: #f5dcd6; }
+  body.dilemma .dil-choices button { font-family: var(--display); font-weight: 600; font-size: 28px; }
+  body.dilemma .topbar, body.dilemma .link { color: var(--ink); } body.dilemma .link { background: var(--page); align-self: center; }
+
+  /* Either Four: the box of a 1970s toy. Geometric type, round corners, four stripes. */
+  body.four {
+    --ink: #23304a; --ink-soft: #5a6377; --page: #f7efdc; --paper: #fffaf0; --accent: #2f6fdc; --btn: #e8503a; --line: #e6dcc3; --sunny: #ffd65c; --grape-soft: #e9effa; --radius: 20px;
+    --display: "Jost", "Futura", "Century Gothic", sans-serif; --display-weight: 800; --stroke: 2.5px solid var(--ink); font-family: "Jost", "Futura", "Century Gothic", sans-serif;
+  }
+  body.four main { padding-top: 60px; position: relative; }
+  body.four::before { content: ""; position: absolute; inset: 0 0 auto; height: 40px; background: linear-gradient(#e8503a 0 10px, #ffc531 10px 20px, #2fa96a 20px 30px, #2f6fdc 30px); }
+  body.four button { border-radius: 99px; } body.four .style-opt { border-radius: var(--radius); }
+  body.four .tag, body.four .round-tag { border-radius: 99px; }
+  body.four .room-code { color: #e8503a; } body.four .screen-big, body.four .setup-head h2 { color: var(--accent); }
+  body.four .four-pick { background: var(--c); border-radius: 50%; border: 2.5px solid var(--ink); } body.four .four-pick.on { box-shadow: 0 0 0 4px var(--page), 0 0 0 8px var(--ink); }
+
+  /* Simpatico: the cover of the printed booklet. Grey slab title, black engraving, a burst of rays. */
+  body.simpatico {
+    --ink: #1b1b1b; --ink-soft: #6b6b6b; --page: #ededed; --paper: #fff; --on: #636363; --on-soft: #666; --accent: #636363; --btn: #1b1b1b; --line: #ddd; --sunny: #f6dfa6; --grape-soft: #f3f3f3; --radius: 2px;
+    --stroke: 1.5px solid var(--ink); --display-weight: 500;
+  }
+  body.simpatico main { position: relative; z-index: 0; }
+  body.simpatico main::before { content: ""; position: absolute; z-index: -1; inset: -20px 0 auto; height: 440px; pointer-events: none; opacity: .13;
+    background: repeating-conic-gradient(from -1deg at 50% 46%, #1b1b1b 0 1.500deg, transparent 1.500deg 8deg);
+    -webkit-mask: radial-gradient(circle at 50% 46%, transparent 128px, #000 132px 190px, transparent 214px); mask: radial-gradient(circle at 50% 46%, transparent 128px, #000 132px 190px, transparent 214px); }
+  body.simpatico .sim-card p { font-family: "Zilla Slab", Georgia, serif; } body.simpatico .sim-brand { color: var(--ink-soft); font-style: italic; }
+  body.simpatico .sim-ans { color: var(--ink); } body.simpatico .sim-ans.s0 { background: #e9a99a; } body.simpatico .sim-ans.s1 { background: #f3cabf; } body.simpatico .sim-ans.s2 { background: #fae7e1; }
+  body.simpatico .sim-ans.s3 { background: #e5f0e1; } body.simpatico .sim-ans.s4 { background: #c7e0be; } body.simpatico .sim-ans.s5 { background: #9fcb92; }
+  body.simpatico .sim-pair { border-radius: 2px; border-width: 1.5px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -1441,7 +1589,7 @@
   function screenFour() {
     const f = state.four;
     setTimeout(fourAnimate);
-    return `<p class="screen-say"><b>${esc(f.turnName)}</b>'s turn · ${fourLast()}</p>
+    return `<p class="screen-say"><b>${esc(f.turnName)}</b>'s turn${fourLast() ? ` · ${fourLast()}` : ''}</p>
       <div class="four-wrap">${fourBoardSvg()}</div>
       ${fourTeamBar()}
       <p class="screen-say">Colors: ${f.colors.map((c) => `<span style="color:${FOUR_FILL[c]};-webkit-text-stroke:1px #2a1f3d">⬤</span>`).join(' ')} · ${f.mode === 'together' ? 'fill the board together without making four in a row' : 'lines of 4+ clear and score their length'}</p>`;
@@ -2798,7 +2946,11 @@
     document.body.classList.toggle('plume', !ewp && game === 'plume');
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
-    document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : game === 'landing' ? '#ededed' : '#3ec9b6';
+    // The other games (and the join page) share a printed look, each with its own paper, inks and type.
+    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico'];
+    for (const g of printed) document.body.classList.toggle(g, !ewp && game === g);
+    document.body.classList.toggle('print', !ewp && (game === 'join' || printed.includes(game)));
+    document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : getComputedStyle(document.body).getPropertyValue('--page').trim();
     document.title = ewp ? 'xandyland · NYU Expository Writing Program' : 'xandyland';
   }
   function toast(text) {
