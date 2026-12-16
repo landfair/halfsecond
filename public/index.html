@@ -879,6 +879,14 @@
   body.print .dil-history small, body.print .ant-group small, body.print .players li.up .score, body.print .players li.up .delta { color: #1b6b40; }
   body.print .sim-slot small { color: #4a4a4a; }
 
+  /* play with anyone */
+  .or-friends { margin: 4px 0 -4px; text-align: center; font-weight: 700; color: var(--on, inherit); text-transform: lowercase; }
+  .open-clock { margin: -6px 0 0; text-align: center; font-size: 15px; color: var(--on-soft, inherit); font-variant-numeric: tabular-nums; }
+  .open-clock.mine { color: var(--on, inherit); font-weight: 700; }
+  body.dilemma .or-friends, body.dilemma .open-clock { background: var(--page); align-self: center; padding: 2px 10px; }
+  .waiting-now { color: #1b6b40; font-style: normal; font-weight: 700; }
+  .waiting-now:empty { display: none; }
+
   /* Buzzer: a letterpress fight poster. Black and red wood type on newsprint. */
   body.trivia {
     --ink: #1d1916; --ink-soft: #5e554b; --page: #efe5cf; --paper: #faf5e8; --accent: #c22a1e; --btn: #c22a1e; --sunny: #f2cf7a; --line: #cfc3a8;

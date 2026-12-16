@@ -38,6 +38,7 @@
   let circleDrawing = false; // a round-2 stroke is in progress: hold off re-rendering so it isn't wiped
   let myCircle = null; // the stroke you sent, to show while others finish
   socket.on('state', (s) => {
+    openDeadline = s.open?.msLeft == null ? null : performance.now() + s.open.msLeft;
     if (s.phase !== 'armed') { holdStart = null; myCircle = null; }
     if (s.me) {
       // Phones buzz in your hand at the big moments. (The big screen has no seat, so no vibration.)
@@ -352,8 +353,67 @@
     });
   }
 
+  // ---------- play with anyone ----------
+  // Visitors are matched into a waiting room that starts by itself (see server.js).
+  let waiting = {}; // game -> how many people are in its waiting room now
+  socket.on('waiting', (counts) => { waiting = counts; showWaiting(); });
+  const waitingText = (game) => (waiting[game] ? `${waiting[game] === 1 ? '1 person' : `${waiting[game]} people`} waiting now` : '');
+  function showWaiting() {
+    document.querySelectorAll('[data-waiting]').forEach((el) => { el.textContent = waitingText(el.dataset.waiting); });
+  }
+  function findGame(game) {
+    socket.emit('find-game', { game, token }, (res) => {
+      if (res.ok) { store.setItem('code', res.code); homeError = ''; } else { homeError = res.error; render(); }
+    });
+  }
+  socket.on('timed-out', () => {
+    store.removeItem('code');
+    const game = state?.game;
+    state = null;
+    homeError = "You ran out of time, so you lost your seat. You can find another game.";
+    if (game) location.hash = game;
+    render();
+  });
+  const againControls = () => (state.open ? `<button data-find="${state.game}">Find another game</button>`
+    : state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`);
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-find]'); if (b) findGame(b.dataset.find); });
+
+  // Countdowns tick on their own between updates.
+  let openDeadline = null;
+  const openSeconds = () => Math.max(0, Math.ceil((openDeadline - performance.now()) / 1000));
+  setInterval(() => document.querySelectorAll('[data-countdown]').forEach((el) => { if (openDeadline) el.textContent = openSeconds(); }), 250);
+
+  function renderWaitingRoom() {
+    const here = state.players.filter((p) => p.connected);
+    const spots = state.open.seats - here.length;
+    app.innerHTML = `
+      <div class="topbar"><span>${GAMES[state.game].name}</span><button class="link" id="leave">Leave</button></div>
+      <p class="big">${openDeadline ? `Starting in <span data-countdown>${openSeconds()}</span>` : 'Waiting for others…'}</p>
+      <p class="sub">${openDeadline ? `Or as soon as ${plural(spots, 'more player')} ${spots === 1 ? 'joins' : 'join'}.` : `Keep this page open. The game starts by itself when ${state.game === 'simpatico' ? plural(spots, 'more person').replace('persons', 'people') : 'someone'} ${spots > 1 && state.game === 'simpatico' ? 'join' : 'joins'}.`}</p>
+      <div class="card"><label>${here.length} of ${state.open.seats} players</label>
+        ${playerList()}
+        <p class="sub">Everyone plays under an animal name. You're <b>${esc(state.me.name)}</b>.</p></div>`;
+    document.getElementById('leave').onclick = leave;
+  }
+
+  /** Whose move the game is waiting for, and how long they have. */
+  function openClock() {
+    const { waitingOn } = state.open;
+    if (!waitingOn.length || !openDeadline) return;
+    const mine = waitingOn.includes(state.me.name);
+    document.querySelector('.topbar')?.insertAdjacentHTML('afterend', `<p class="open-clock ${mine ? 'mine' : ''}">${mine ? 'Your move' : `Waiting for ${waitingOn.map(esc).join(' and ')}`}: <b data-countdown>${openSeconds()}</b> s</p>`);
+  }
+
+  function renderDeserted() {
+    app.innerHTML = `<p class="big">Everyone else left</p>
+      <p class="sub">The game ended early. Here's where it stood.</p>
+      <div class="card">${playerList()}</div>${againControls()}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+  }
+
   function leave() {
-    if (!confirm('Leave this game?')) return;
+    if (!(state?.open && ['lobby', 'over'].includes(state.phase)) && !confirm('Leave this game?')) return;
     socket.emit('leave');
     store.removeItem('code');
     state = null;
@@ -759,7 +819,7 @@
 
   function renderSureOver() {
     app.innerHTML = `${sureOverHtml()}
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
+      ${againControls()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -926,7 +986,7 @@
   function renderPlumeOver() {
     app.innerHTML = `${plumeOverHtml()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
+      ${againControls()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -1084,7 +1144,7 @@
       }
     } else if (state.phase === 'reveal') {
       const canNext = sm.isDealer || state.me.isGM;
-      stage = `${simReveal()}${canNext ? '<button id="sim-next">Next turn ➜</button>' : `<p class="sub">Talk it over! ${d} starts the next turn when you're ready.</p>`}`;
+      stage = `${simReveal()}${canNext ? '<button id="sim-next">Next turn ➜</button>' : state.open ? `<p class="sub">Next turn in <b data-countdown>${openSeconds()}</b> seconds.</p>` : `<p class="sub">Talk it over! ${d} starts the next turn when you're ready.</p>`}`;
     }
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.fists} simpatico${sm.activity ? ` · ${esc(sm.dealerName)} deals` : ''}</span></span></div>
@@ -1120,6 +1180,7 @@
   // A Hall of Fame on each device, like the one in the back of the rulebook.
   const simHall = () => JSON.parse(localStorage.getItem('simHall') || '[]');
   function simRecordHall() {
+    if (state.open) return; // made-up names don't belong in the Hall of Fame
     const key = `${state.code}-${state.sim.last?.turn}`;
     const hall = simHall();
     if (!state.sim.best?.length || hall.some((h) => h.key === key)) return;
@@ -1143,7 +1204,7 @@
   function renderSimOver() {
     app.innerHTML = `${simOverHtml()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
+      ${againControls()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -1924,7 +1985,7 @@
     for (const g of printed) document.body.classList.toggle(g, !ewp && game === g);
     document.body.classList.toggle('print', !ewp && (game === 'join' || printed.includes(game)));
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : getComputedStyle(document.body).getPropertyValue('--page').trim();
-    document.title = ewp ? 'xandyland · NYU Expository Writing Program' : 'xandyland';
+    document.title = state?.open && state.phase === 'lobby' ? 'waiting… · xandyland' : state?.open && state.open.waitingOn.includes(state.me?.name) ? 'your move! · xandyland' : ewp ? 'xandyland · NYU Expository Writing Program' : 'xandyland';
   }
   function toast(text) {
     const el = document.getElementById('toast');
@@ -2028,8 +2089,11 @@
     if (displayCode && state && !state.me) { renderDisplay(); return animateScores(); }
     document.body.classList.remove('screen');
     if (!state) return renderHome();
+    if (state.open && state.phase === 'lobby') return renderWaitingRoom();
+    if (state.open?.deserted) return renderDeserted();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
     (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure }[state.game] ?? renderGame))();
+    if (state.open) openClock();
     animateScores();
   }
 
@@ -2039,13 +2103,13 @@
       how: 'A buzzer for trivia or any game: buzz in by being first, holding for half a second, or drawing a circle.' },
     library: { name: 'library', icon: I.books, players: '3+ players', color: 'var(--sky)',
       how: 'library / dictionary: write fake answers to a prompt, then find the real one.' },
-    anthill: { name: 'anthill', icon: I.ant, players: '2–4 players', color: 'var(--mint)',
+    anthill: { name: 'anthill', icon: I.ant, players: '2–4 players', open: 4, color: 'var(--mint)',
       how: 'A building game by Rowan Wojczuk Landfair. Stack blocks; groups of four score.' },
-    dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2 players', color: 'var(--sunny)',
+    dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2 players', open: 2, color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
-    four: { name: 'any four', icon: I.four, players: '2–10 players', color: 'var(--tomato)',
+    four: { name: 'any four', icon: I.four, players: '2–10 players', open: 4, color: 'var(--tomato)',
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
-    simpatico: { name: 'simpatico', icon: I.fists, players: '4–6 players', color: 'var(--grape)',
+    simpatico: { name: 'simpatico', icon: I.fists, players: '4–6 players', open: 4, color: 'var(--grape)',
       how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },
     sure: { name: "half right", icon: I.half, players: '3–10 players', color: '#c0392b',
       how: 'Write a stumper, then bet numbered confidence chips on your answers. Right: keep the chip. Wrong: lose it.' },
@@ -2110,7 +2174,7 @@
       <h2 class="tiles-title">Start a game</h2>
       <nav class="trail" aria-label="Games"><svg aria-hidden="true"></svg>${Object.entries(GAMES).filter(([, g]) => !g.soon).map(([key, g]) =>
         `<a class="stop" href="#${({ trivia: 'buzzer', sure: 'halfright' })[key] ?? key}"><span class="stop-icon" aria-hidden="true">${g.icon}</span>
-          <span class="stop-text"><b>${g.name}</b><small>${g.how}</small><i>${g.players}</i></span></a>`).join('')}</nav>
+          <span class="stop-text"><b>${g.name}</b><small>${g.how}</small><i>${g.players}${g.open ? ', friends or anyone online' : ''}</i>${g.open ? `<em class="waiting-now" data-waiting="${key}">${waitingText(key)}</em>` : ''}</span></a>`).join('')}</nav>
       <p class="sub small-note">Hosting a room? Pick a game, then choose <b>${I.tv} Host on a big screen</b> on a laptop or TV.</p>`;
     trailWatcher.disconnect();
     trailWatcher.observe(document.querySelector('.trail'));
@@ -2143,6 +2207,11 @@
         <span class="tile-icon">${joining ? I.ticket : g.icon}</span>
         <div><h2>${joining ? 'Join a game' : g.name}</h2><p class="sub">${joining ? 'Enter the code from the host’s screen.' : g.how}</p></div>
       </header>
+      ${joining || !g.open ? '' : `<div class="card find-card"><label>Play with anyone</label>
+        <button type="button" data-find="${chosenGame}">Find players online</button>
+        <p class="sub">${g.open === 2 ? 'The game starts when one other person joins.' : `The game starts when ${g.open} people have joined${chosenGame === 'simpatico' ? '' : ', or 20 seconds after the second'}.`}
+        No name or drawing needed. <b class="waiting-now" data-waiting="${chosenGame}">${waitingText(chosenGame)}</b></p></div>
+      <p class="or-friends">Or play with friends</p>`}
       <form class="card" id="join-form">
         <label for="name-input">Your name</label>
         <input id="name-input" maxlength="16" autocomplete="nickname" value="${esc(name)}" placeholder="Name" required>
@@ -2491,7 +2560,7 @@
       <div class="ant-board-wrap" style="max-width:420px;margin:0 auto;width:100%">${antBoardSvg()}</div>
       ${antScoredCard()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
+      ${againControls()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -2517,7 +2586,7 @@
         : state.game === 'library' ? "That's every round. " + mostLiked() : 'Someone spent their last chip in the final round, so the game is over.'}</p>
       ${state.game === 'anthill' ? antScoredCard() : ''}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
+      ${againControls()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -2530,7 +2599,7 @@
       <p class="big">${won ? 'Everyone wins!' : 'Out of hearts!'}</p>
       ${fourOverBoard()}
       <div class="card">${playerList()}</div>
-      ${state.me.isGM ? '<button id="again">Play again with these players</button>' : `<p class="sub">The game master ${I.crown} can start a new game.</p>`}
+      ${againControls()}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;

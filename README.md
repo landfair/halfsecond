@@ -119,6 +119,14 @@ During the game, the big screen shows the leaderboard (rows slide as scores chan
 
 Without a big screen, a game can still be started from a phone with *Start a new game*, as before.
 
+## Playing with anyone
+
+Any Four, Anthill, Prisoner's Dilemma and Simpatico can be played with other visitors: *Find players online* puts you in a waiting room. It starts by itself when it's full (2 for Prisoner's Dilemma, 4 for the others). Any Four and Anthill also start 20 seconds after a second player arrives. There's no game master. These games need no typing, and strangers see only animal names, never typed names or drawings. Each move has a 60-second limit; someone who runs out loses their seat, and the game ends if only one player is left. Simpatico uses the personality deck and moves to the next turn by itself.
+
+## Security
+
+Everything a visitor sends is checked on the server, and text is escaped on the page. A content security policy (the same in `server.js` and `firebase.json`) lets only our own script files run, so keep scripts out of `index.html`. New games, wrong codes and messages are rate-limited. `test/security.test.js` covers all of this.
+
 ## EWP mode (hidden)
 
 Each game looks like its own piece of print: Buzzer is a letterpress fight poster, Library a green cloth book with catalog cards, Anthill a naturalist's field guide, Prisoner's Dilemma a police height chart, Any Four a 1970s toy box, and Simpatico its printed booklet. In `public/index.html` (the page and its styles; the code is in `public/app.js`), `body.print` holds what they share and `body.<game>` sets each one's paper, inks and type.

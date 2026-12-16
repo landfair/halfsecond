@@ -141,6 +141,8 @@ function createRoom(code = newCode()) {
     plume: null, // nom de plume state for the current game
     sure: null, // Half Right state for the current game
     lib: null, // Library state for the current game
+    open: null, // a game between visitors who don't know each other; see "play with anyone"
+    openTimer: null,
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
     //   after:  once an answer is judged correct, everyone else spends a chip; the answerer earns the average
@@ -1460,6 +1462,7 @@ function viewFor(room, token) {
     sim: simView(room, token),
     plume: plumeView(room, token),
     sure: sureView(room, token),
+    open: openView(room),
     ai: SureAI.enabled, // Half Right's checks and the nom de plume bot
     me: me && {
       name: me.name,
@@ -1517,7 +1520,116 @@ function viewFor(room, token) {
   };
 }
 
+// ---------- play with anyone ----------
+// Visitors who don't know each other can be matched in the games that need no typing. Nobody is game
+// master: a waiting room starts by itself when it's full, or soon after a second player arrives. Strangers
+// see only made-up animal names, never typed names or drawings. Each move has a time limit, so nobody is
+// stuck with someone who wandered off.
+const OPEN_SEATS = { dilemma: 2, anthill: 4, four: 4, simpatico: 4 }; // a full waiting room
+const OPEN_MIN = { dilemma: 2, anthill: 2, four: 2, simpatico: 4 }; // enough to start the countdown
+const OPEN_WAIT_MS = Number(process.env.OPEN_WAIT_MS ?? 20000); // from the second player's arrival, for more to come
+const OPEN_MOVE_MS = Number(process.env.OPEN_MOVE_MS ?? 60000);
+const OPEN_REVEAL_MS = Number(process.env.OPEN_REVEAL_MS ?? 20000); // Simpatico: time to look over a turn's answers
+const OPEN_LOBBY_GRACE_MS = 5000; // a dropped connection keeps its place in the waiting room this long
+const ANIMALS = ['Otter', 'Badger', 'Heron', 'Fox', 'Lynx', 'Magpie', 'Newt', 'Puffin', 'Tortoise', 'Walrus', 'Camel', 'Dolphin', 'Gecko', 'Ibis', 'Koala', 'Raven'];
+
+/** Who the game is waiting for right now (seat tokens). */
+function openWaitingOn(room) {
+  if (room.game === 'four' && room.phase === 'turn') return [room.four.turn];
+  if (room.game === 'anthill' && room.phase === 'turn') return [antCurrent(room)];
+  if (room.game === 'anthill' && room.phase === 'choose') return [room.ant.choose.chooser];
+  if (room.game === 'dilemma' && room.phase === 'choosing') return room.players.map((p) => p.token).filter((t) => !(t in room.dil.picks));
+  if (room.game === 'simpatico' && room.phase === 'answer') return simAnswerers(room).map((p) => p.token).filter((t) => !(t in room.sim.answers));
+  if (room.game === 'simpatico' && room.phase === 'predict') return [simDealer(room)];
+  return [];
+}
+
+function openStart(room) {
+  room.players = peopleHere(room);
+  for (const p of room.players) p.score = 0;
+  if (room.game === 'four') fourStart(room, 'compete');
+  if (room.game === 'anthill') antStart(room, 'compete');
+  if (room.game === 'dilemma') dilStart(room);
+  if (room.game === 'simpatico') { // nobody knows who's most unusual, so chance picks the first dealer
+    simStart(room, 'personality');
+    room.sim.dealer = Math.floor(Math.random() * room.players.length);
+    simBeginTurn(room);
+  }
+}
+
+/** Runs before every update goes out: starts the game or the move clock when it's time. */
+function openTick(room) {
+  const { open } = room;
+  if (room.phase === 'lobby') {
+    const here = peopleHere(room).length;
+    if (here >= OPEN_SEATS[room.game]) openStart(room);
+    else if (here < OPEN_MIN[room.game]) { clearTimeout(room.openTimer); room.openTimer = null; open.deadline = null; } else if (!room.openTimer) {
+      open.deadline = Date.now() + OPEN_WAIT_MS;
+      room.openTimer = setTimeout(() => {
+        room.openTimer = null;
+        if (room.phase === 'lobby' && peopleHere(room).length >= OPEN_MIN[room.game]) openStart(room);
+        broadcast(room);
+      }, OPEN_WAIT_MS);
+    }
+  }
+  if (room.phase !== 'lobby') {
+    // A new clock for each move. Where everyone moves at once, they share one clock.
+    const waiting = openWaitingOn(room);
+    const looking = room.game === 'simpatico' && room.phase === 'reveal';
+    const ms = looking ? OPEN_REVEAL_MS : OPEN_MOVE_MS;
+    const move = waiting.length || looking
+      ? [room.phase, room.dil?.round, room.sim?.rollId, room.four?.moveId, room.ant?.moveId, room.four || room.ant ? waiting[0] : ''].join() : null;
+    if (move !== open.move || (move && !room.openTimer)) {
+      clearTimeout(room.openTimer);
+      room.openTimer = null;
+      open.move = move;
+      open.deadline = move ? Date.now() + ms : null;
+      if (move) room.openTimer = setTimeout(() => openTimeUp(room), ms);
+    }
+  }
+  shareWaiting();
+}
+
+/** Whoever the game was waiting for gives up their seat, and the others play on. */
+function openTimeUp(room) {
+  room.openTimer = null;
+  if (room.phase === 'reveal') { simNextDealer(room); return broadcast(room); }
+  for (const token of openWaitingOn(room)) {
+    const p = find(room, token);
+    const s = io.sockets.sockets.get(p.socketId);
+    if (s) { s.emit('timed-out'); s.leave(room.code); s.data.code = null; }
+    clearTimeout(p.dropTimer);
+    p.connected = false;
+  }
+  afterDeparture(room);
+}
+
+/** How many people are in each game's waiting room, so the home page can say so. */
+const waitingCounts = () => {
+  const counts = Object.fromEntries(Object.keys(OPEN_SEATS).map((g) => [g, 0]));
+  for (const r of rooms.values()) if (r.open && r.phase === 'lobby') counts[r.game] += peopleHere(r).length;
+  return counts;
+};
+let sharedWaiting = '';
+function shareWaiting() {
+  const counts = waitingCounts();
+  if (JSON.stringify(counts) === sharedWaiting) return;
+  sharedWaiting = JSON.stringify(counts);
+  io.emit('waiting', counts);
+}
+
+function openView(room) {
+  const { open } = room;
+  return open && {
+    seats: OPEN_SEATS[room.game],
+    msLeft: open.deadline ? Math.max(0, open.deadline - Date.now()) : null,
+    waitingOn: room.phase === 'lobby' ? [] : openWaitingOn(room).map((t) => nameOf(room, t)),
+    deserted: !!open.deserted, // everyone else left before the end
+  };
+}
+
 function broadcast(room) {
+  if (room.open) openTick(room);
   scheduleSave(room);
   for (const p of room.players) {
     if (p.connected && p.socketId) io.to(p.socketId).emit('state', viewFor(room, p.token));
@@ -1535,7 +1647,7 @@ const SAVE_DELAY_MS = 300;
 
 /** The game without what can't (or needn't) be saved: timers, live connections, and drawings. */
 function saveable(room) {
-  const { timer, cleanupTimer, saveTimer, settleTimer, savedAvatars, displays, ...rest } = room;
+  const { timer, cleanupTimer, saveTimer, settleTimer, openTimer, savedAvatars, displays, ...rest } = room;
   return { ...rest, players: room.players.map(({ dropTimer, socketId, avatar, ...p }) => p) };
 }
 
@@ -1568,7 +1680,7 @@ function restoreRoom(code) {
     restoring.set(code, store.load(code).then((saved) => {
       if (!saved || rooms.has(code)) return rooms.get(code) ?? null;
       const room = Object.assign(createRoom(code), saved.room, {
-        displays: new Set(), timer: null, cleanupTimer: null, saveTimer: null, settleTimer: null,
+        displays: new Set(), timer: null, cleanupTimer: null, saveTimer: null, settleTimer: null, openTimer: null,
         savedAvatars: new Set(Object.keys(saved.avatars)),
       });
       // Games saved before challenges existed don't have these.
@@ -1597,6 +1709,7 @@ function scheduleCleanup(room) {
     clearTimeout(room.timer);
     clearTimeout(room.saveTimer);
     clearTimeout(room.settleTimer);
+    clearTimeout(room.openTimer);
     rooms.delete(room.code);
     store.remove(room.code).catch(() => {});
   }, EMPTY_ROOM_TTL_MS);
@@ -1607,6 +1720,7 @@ function scheduleCleanup(room) {
 io.on('connection', (socket) => {
   const address = addressOf(socket);
   socketsFrom.set(address, (socketsFrom.get(address) ?? 0) + 1);
+  socket.emit('waiting', waitingCounts());
   let allowance = 100; // messages this connection may send at once; refills at 40 a second
   let refilled = Date.now();
 
@@ -1706,7 +1820,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(socket.data.display) ?? ctx().room;
     if (!room) return;
     const isScreen = room.displays.has(socket.id);
-    if (!isScreen && room.gm !== ctx().player?.token) return;
+    if (room.open || (!isScreen && room.gm !== ctx().player?.token)) return;
     room.theme = theme;
     broadcast(room);
   });
@@ -1720,6 +1834,20 @@ io.on('connection', (socket) => {
     room.gm = next.token;
     room.gmAway = null;
     broadcast(room);
+  });
+
+  // Play with anyone: take a seat in a waiting room for this game, or open one and wait.
+  on('find-game', ({ game, token } = {}, ack) => {
+    if (!Object.hasOwn(OPEN_SEATS, game)) return ack?.({ ok: false, error: "That game can't be played with visitors yet." });
+    if (!validToken(token)) return ack?.({ ok: false, error: 'Missing player token.' });
+    vacate();
+    const room = [...rooms.values()].find((r) => r.open && r.game === game && r.phase === 'lobby' && r.players.length < OPEN_SEATS[game] && !find(r, token))
+      ?? (mayOpen(ack) ? Object.assign(newRoom(game), { open: { deadline: null, move: null, deserted: false } }) : null);
+    if (!room) return;
+    const free = ANIMALS.filter((a) => !room.players.some((p) => p.name === a));
+    const player = newPlayer(token, free[Math.floor(Math.random() * free.length)], socket.id, null);
+    room.players.push(player);
+    enter(room, player, ack);
   });
 
   on('create', ({ name, token, avatar, game } = {}, ack) => {
@@ -1751,7 +1879,7 @@ io.on('connection', (socket) => {
       }
       existing.socketId = socket.id;
       existing.connected = true;
-      existing.avatar = cleanAvatar(avatar) ?? existing.avatar;
+      if (!room.open) existing.avatar = cleanAvatar(avatar) ?? existing.avatar; // strangers never see drawings
       clearTimeout(existing.dropTimer);
       if (room.gmAway === token) Object.assign(room, { gm: token, gmAway: null });
       // After a restart everyone comes back one by one. Give them all a moment before carrying on without anyone.
@@ -1765,6 +1893,7 @@ io.on('connection', (socket) => {
       return enter(room, existing, ack);
     }
 
+    if (room.open) return ack?.({ ok: false, error: 'That game is over or has moved on. Find another one.' });
     if (!name) return ack?.({ ok: false, error: 'Enter your name.' });
     if (!cleanAvatar(avatar)) return ack?.({ ok: false, error: 'Draw your profile picture first.' }); // required, Drawful-style
     if (room.phase !== 'lobby') return ack?.({ ok: false, error: 'That game has already started.' });
@@ -2358,6 +2487,15 @@ io.on('connection', (socket) => {
     const { room, player } = ctx();
     if (!room) return;
     clearTimeout(player.dropTimer);
+    if (room.open && room.phase === 'lobby') {
+      // Never start a game with someone who isn't there.
+      player.connected = false;
+      player.dropTimer = setTimeout(() => {
+        if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== player);
+        afterDeparture(room);
+      }, OPEN_LOBBY_GRACE_MS);
+      return broadcast(room);
+    }
     player.dropTimer = setTimeout(() => {
       player.connected = false;
       afterDeparture(room);
@@ -2373,8 +2511,15 @@ function afterDeparture(room) {
     broadcast(room); // the big screen still shows who's here
     return;
   }
+  if (room.open && room.phase === 'lobby') return broadcast(room);
+  if (room.open && connected.length < 2 && room.phase !== 'over') {
+    clearTimeout(room.timer);
+    room.open.deserted = true;
+    room.phase = 'over';
+    return broadcast(room);
+  }
   // If the game master is gone, someone stands in until they're back.
-  if (!connected.some((p) => p.token === room.gm)) {
+  if (!room.open && !connected.some((p) => p.token === room.gm)) {
     room.gmAway ??= room.gm;
     room.gm = connected[0].token;
   }
