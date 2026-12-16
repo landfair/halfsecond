@@ -10,12 +10,12 @@ The landing page is a board-game trail with a stop for each game and a box for j
 
 - **Buzzer:** an all-purpose buzzer, for trivia or any other game, described below. (Its id in the code and links is still `trivia`; `#buzzer` works too.)
 - **Library / Dictionary:** see below.
-- **Anthill:** a building game by Rowan Wojczuk Landfair, for 2–4 players. See below.
+- **Anthill:** a building game by Rowan, for 2–4 players. See below.
 - **Prisoner's Dilemma:** 2 players. See below.
-- **Simpatico:** 4–6 players. By Alexander and Rowan Landfair. See below.
+- **Simpatico:** 4–6 players. By Alexander and Rowan. See below.
 - **Any Four:** 2–10 players. Connect Four meets Tetris. See below.
 - **Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
-- **nom de plume:** 3–10 players (best with 6–10). By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. See below.
+- **nom de plume:** 3–10 players (best with 6–10). By Aaron, Alexander & Rowan. See below.
 
 ## Prisoner's Dilemma
 
@@ -30,7 +30,7 @@ The game lasts between 5 and 11 rounds. The number is picked at random when the 
 
 ## Anthill
 
-A building game by Rowan Wojczuk Landfair, played live on 2–4 phones (and optionally a big screen).
+A building game by Rowan, played live on 2–4 phones (and optionally a big screen).
 
 - **Setup:** the bag holds 60 blocks: 16 wood, 14 grey, 12 brown, 10 black and 8 green (wild). With 2 players everyone draws 7; with 3–4, 4 each. Each player sees only their own blocks. A random player goes first, then turns go in join order.
 - **Your turn:** pick a block from your hand, then point at the 3D board: a see-through preview shows exactly where it would land. Click to place it (on a touchscreen, tap once to preview and again to place). A block goes on top of a stack (at most 3 high) or on an empty square next to one, never diagonally. The first block can go anywhere. Then you draw from the bag.
@@ -71,7 +71,7 @@ The game ends after every question has been asked, and the highest total wins. (
 
 ## nom de plume
 
-*Who's behind the words?* A game by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair for 3–10 players (the printed game is for 6–10). The first player to collect **2n paperclips** wins, where *n* is the number of players.
+*Who's behind the words?* A game by Aaron, Alexander & Rowan for 3–10 players (the printed game is for 6–10). The first player to collect **2n paperclips** wins, where *n* is the number of players.
 
 1. **Prompts:** the printed game has a deck of cards; here, everyone starts by inventing a prompt instead, for example "Worst pickup line ever", "Something you don't want to hear your partner say", "I'm not a conspiracy theorist, but…" or "Like Ma used to say…". The prompts are shuffled into a deck nobody can see. When the deck runs out, everyone invents another.
 2. **Selection:** each round draws one prompt from the deck at random, and whoever wrote it is the dealer. Everyone wrote one, so everyone deals once before the deck runs out.
@@ -85,7 +85,7 @@ The game has its own look, taken from the printed rules: gray and white, typewri
 
 ## Simpatico
 
-A game by Alexander and Rowan Landfair for 4–6 players: *find out who your real friends are!* Everyone starts with 15 tokens in their own color. The host picks the most unusual player to deal first (or leaves it to chance), and the deal then goes around in join order.
+A game by Alexander and Rowan for 4–6 players: *find out who your real friends are!* Everyone starts with 15 tokens in their own color. The host picks the most unusual player to deal first (or leaves it to chance), and the deal then goes around in join order.
 
 Each turn a wheel on screen cycles through the three activities and lands on one at random (the printed game rolls a die), and a statement card is drawn. Nobody has to tap anything to start a turn. Everyone answers with one of six answer cards, from **strongly disagree** to **strongly agree** (there's no middle). What happens depends on the roll:
 
@@ -122,6 +122,10 @@ Without a big screen, a game can still be started from a phone with *Start a new
 ## Playing with anyone
 
 Any Four, Anthill, Prisoner's Dilemma and Simpatico can be played with other visitors: *Find players online* puts you in a waiting room. It starts by itself when it's full (2 for Prisoner's Dilemma, 4 for the others). Any Four and Anthill also start 20 seconds after a second player arrives. There's no game master. These games need no typing, and strangers see only animal names, never typed names or drawings. Each move has a 60-second limit; someone who runs out loses their seat, and the game ends if only one player is left. Simpatico uses the personality deck and moves to the next turn by itself.
+
+## Removing a player
+
+*Remove a player* at the bottom of the screen starts a vote. A quarter of the players (to the nearest whole number), and never fewer than two, is enough: 2 votes with up to 9 players, 3 with 10 to 13. The player isn't told about the vote, and nobody sees who voted. With friends, the game master can also remove someone directly, except in Library once it's going. A removed player's name, drawing and words disappear, and they can't rejoin that game from the same browser. In a two-player game, just leave.
 
 ## Security
 

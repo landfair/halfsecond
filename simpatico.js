@@ -1,4 +1,4 @@
-// Simpatico: a party game by Alexander and Rowan Landfair (4–6 players). "Find out who your real friends are!"
+// Simpatico: a party game by Alexander and Rowan (4–6 players). "Find out who your real friends are!"
 // The rules engine and question deck, kept free of networking so they can be tested on their own.
 //
 // Everyone starts with 15 tokens in their own color. Each turn one of three activities is picked

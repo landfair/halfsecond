@@ -1,6 +1,7 @@
 // Playing with anyone: waiting rooms fill and start by themselves, strangers only see animal names,
 // and nobody gets stuck with someone who left. Run: node test/open.test.js
 const { spawn } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const { io } = require('socket.io-client');
@@ -19,7 +20,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0;
 async function visitor(token = `visitor-${++n}`) {
   const s = io(URL, { forceNew: true, reconnection: false });
-  const p = { s, token, state: null, timedOut: false, waiting: null };
+  const p = { s, token, state: null, timedOut: false, waiting: null, heard: '' };
+  s.onAny((...args) => { p.heard += JSON.stringify(args); });
   s.on('state', (st) => { p.state = st; });
   s.on('waiting', (w) => { p.waiting = w; });
   s.on('timed-out', () => { p.timedOut = true; });
@@ -68,6 +70,14 @@ const seat = async (game) => (await visitor()).find(game);
   b = await seat('dilemma');
   await wait(150);
   assert.equal(b.state.phase, 'lobby', 'no game against someone who left');
+  // Nor do they take up a seat: the next person joins whoever is waiting, not a room of their own.
+  const leaver = await seat('anthill');
+  leaver.s.close();
+  await wait(80);
+  const trio = [];
+  for (let i = 0; i < 4; i++) trio.push(await seat('anthill'));
+  assert.equal(new Set(trio.map((p) => p.code)).size, 1, 'four arrivals meet, whoever left before them');
+  await trio[0].until((s) => s.phase === 'turn' && s.players.length === 4, 'starting without the one who left');
   // A refresh keeps the seat, in the waiting room and in the game.
   b.s.close();
   b = await visitor(b.token);
@@ -120,8 +130,34 @@ const seat = async (game) => (await visitor()).find(game);
   } }, 20);
   await sim[0].until((s) => s.sim?.last?.turn >= 2, 'the next turn starting by itself');
   clearInterval(play);
-  for (let t = 0; t < 200 && !sim.every((p) => p.timedOut); t++) await wait(20);
-  assert.ok(sim.every((p) => p.timedOut), 'everyone who goes quiet is told');
+  // Each one is told their time ran out, except that the last one left is told the others have gone.
+  const told = (p) => p.timedOut || (p.state.phase === 'over' && p.state.open.deserted);
+  for (let t = 0; t < 400 && !sim.every(told); t++) await wait(20);
+  assert.ok(sim.every(told), 'everyone who goes quiet is told');
+
+  // Strangers can't send each other a word: whatever one of them sends, by any message the server takes, never
+  // reaches the other. A game may only be opened to visitors (OPEN_SEATS) if this holds for it.
+  const WORD = 'ZZWORDZZ';
+  const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const events = [...source.matchAll(/^ {2}on\('([\w-]+)'/gm)].map((m) => m[1]).filter((ev) => !['disconnect', 'leave', 'create', 'find-game', 'host-screen', 'watch'].includes(ev));
+  const open = [...source.match(/const OPEN_SEATS = \{([^}]*)\}/)[1].matchAll(/(\w+): (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+  assert.ok(events.length > 30 && open.length >= 4);
+  for (const [game, seats] of open) {
+    const P = [await seat(game)];
+    P[0].s.emit('join', { code: P[0].code, token: P[0].token, name: WORD, device: WORD }); // while still waiting
+    for (let i = 1; i < seats; i++) P.push(await seat(game));
+    assert.equal(new Set(P.map((p) => p.code)).size, 1, `${game}: matched together (${P.map((p) => `${p.code} ${p.state?.players.map((x) => x.name + (x.connected ? '' : ' away'))}`)})`);
+    const others = P.slice(1);
+    await P[1].until((s) => s.phase !== 'lobby', `${game} starting`);
+    {
+      const all = Object.fromEntries(['name', 'text', 'q', 'a', 'prompt', 'answer', 'theme', 'title', 'code', 'choice', 'color', 'style', 'deck', 'activity', 'predictions', 'device'].map((k) => [k, WORD]));
+      for (const ev of events) { P[0].s.emit(ev, { ...all, token: P[0].token, code: P[0].code, avatar: `data:image/png;base64,iVBORw0KGgo${WORD}` }); await wait(15); }
+    }
+    await wait(50);
+    assert.ok(P[0].state.me && others.every((p) => p.heard.length > 100), `${game}: still in the game, and the others are listening`);
+    assert.ok(!others.some((p) => p.heard.includes(WORD)), `${game}: no words between strangers`);
+    P.forEach((p) => p.s.close());
+  }
 
   // Games that need typing aren't offered.
   assert.equal((await watcher.call('find-game', { game: 'library' })).ok, false);

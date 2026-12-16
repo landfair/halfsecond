@@ -143,6 +143,8 @@ function createRoom(code = newCode()) {
     lib: null, // Library state for the current game
     open: null, // a game between visitors who don't know each other; see "play with anyone"
     openTimer: null,
+    bootVotes: {}, // token -> tokens of the players who want them out
+    banned: [], // { token, device } of removed players
     displays: new Set(), // socket ids of big screens (a laptop or TV everyone watches); not players
     // How questions get their point value (the game master picks in the lobby):
     //   after:  once an answer is judged correct, everyone else spends a chip; the answerer earns the average
@@ -159,8 +161,8 @@ function createRoom(code = newCode()) {
   return room;
 }
 
-function newPlayer(token, name, socketId, avatar) {
-  return { token, name, socketId, avatar, connected: true, score: 0, chips: new Set(CHIP_VALUES), badVotes: 0, likes: 0 };
+function newPlayer(token, name, socketId, avatar, device) {
+  return { device: validToken(device) ? device : null, token, name, socketId, avatar, connected: true, score: 0, chips: new Set(CHIP_VALUES), badVotes: 0, likes: 0 };
 }
 
 /** Only accept a PNG data URL, so a drawing can't smuggle anything else into other players' pages. */
@@ -524,7 +526,7 @@ function libView(room, token) {
   };
 }
 
-// ---------- Anthill (a building game by Rowan Wojczuk Landfair) ----------
+// ---------- Anthill (a building game by Rowan) ----------
 // 2–4 players take turns placing a block from their hand on a 4×4 board (stacks up to 3 high),
 // then draw from the bag. Groups of 4+ like colors score and leave the board; see anthill.js.
 const ANT_HAND = { 2: 7, 3: 4, 4: 4 };
@@ -870,6 +872,7 @@ function resetGame(room) {
     p.badVotes = 0;
     p.likes = 0;
   }
+  room.bootVotes = {};
   clearBuzz(room);
   room.lib = null;
   room.ant = null;
@@ -881,7 +884,7 @@ function resetGame(room) {
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
 
-// ---------- Simpatico (4–6 players; by Alexander and Rowan Landfair) ----------
+// ---------- Simpatico (4–6 players; by Alexander and Rowan) ----------
 // Each turn: an activity is picked at random (a wheel spins on screen) and a statement card is drawn; players answer on a scale
 // from strongly disagree to strongly agree; players in sync exchange tokens (see simpatico.js).
 const SIM_COLORS = ['#e4572e', '#f3a712', '#2fa84f', '#2e86ab', '#a23b72', '#6c4ab6'];
@@ -997,7 +1000,7 @@ function simView(room, token) {
 }
 
 
-// ---------- nom de plume (3–10 players; by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair) ----------
+// ---------- nom de plume (3–10 players; by Aaron, Alexander & Rowan) ----------
 // Who's behind the words? Instead of printed cards, everyone first invents a prompt; those prompts are the deck
 // (and when it runs out, everyone invents another). Each round draws one prompt at random, and whoever wrote it
 // is the dealer, so everyone deals once before the deck runs out. Everyone, dealer included, secretly writes an answer; the answers are shown anonymously; then, starting left
@@ -1313,6 +1316,12 @@ function sureAsk(room) {
   room.phase = 'sure-answer';
 }
 
+function sureNext(room) {
+  const su = room.sure;
+  if (su.at + 1 >= su.queue.length) room.phase = 'over';
+  else { su.at += 1; sureAsk(room); }
+}
+
 function sureCheckAnswers(room) {
   const su = room.sure;
   if (room.phase !== 'sure-answer' || !sureAnswerers(room).every((p) => p.token in su.answers)) return;
@@ -1462,6 +1471,7 @@ function viewFor(room, token) {
     sim: simView(room, token),
     plume: plumeView(room, token),
     sure: sureView(room, token),
+    boot: bootView(room, token),
     open: openView(room),
     ai: SureAI.enabled, // Half Right's checks and the nom de plume bot
     me: me && {
@@ -1477,7 +1487,7 @@ function viewFor(room, token) {
     },
     host: room.gm ? { name: nameOf(room, room.gm), connected: !!find(room, room.gm)?.connected } : null,
     // In Buzzer the game master hosts and isn't listed; in Library everyone plays, game master included.
-    players: (room.game === 'trivia' ? contestants(room) : room.players).map((p) => ({
+    players: (room.game === 'trivia' ? contestants(room) : room.players).filter((p) => !p.booted).map((p) => ({
       name: p.name,
       score: p.score,
       chipsLeft: p.chips.size,
@@ -1518,6 +1528,122 @@ function viewFor(room, token) {
     notes: room.notes,
     badSport: { warnAt: BAD_SPORT_WARNING_AT, penaltyAt: BAD_SPORT_PENALTY_AT },
   };
+}
+
+// ---------- removing a player ----------
+// Players can vote someone out: it takes a quarter of the players (to the nearest whole number), and
+// never fewer than two, so it's quick to remove someone abusive but one person can't do it alone. The game master can remove someone directly,
+// except in Library once it's going, where everyone takes a turn as game master. Whoever is being
+// voted on isn't told, and nobody sees who voted. A removed player can't come back, and their name,
+// drawing and words go with them.
+const REMOVED_TEXT = '(removed)';
+const bootVoters = (room, target) => peopleHere(room).filter((p) => p !== target);
+const bootNeeds = (room) => Math.max(2, Math.round(peopleHere(room).length / 4));
+const bootVotesFor = (room, target) => bootVoters(room, target).filter((p) => room.bootVotes[target.token]?.includes(p.token)).length;
+const bootTarget = (room, by, name) => room.players.find((p) => p.name === name && p !== by && !p.bot && !p.booted && (p.connected || room.phase === 'lobby'));
+/** Strangers waiting for a game have nothing to vote about yet, and a class can't vote out whoever is running the buzzer. */
+const canVoteOut = (room, target) => bootVoters(room, target).length >= 2 && target.connected
+  && !(room.open && room.phase === 'lobby') && !(room.game === 'trivia' && room.gm === target.token);
+const canRemove = (room, by) => !room.open && room.gm === by.token
+  && (room.phase === 'lobby' || !['library', 'dilemma'].includes(room.game)); // a two-player game can't go on without one of them
+
+function bootView(room, token) {
+  const me = token && find(room, token);
+  if (!me) return null;
+  return room.players.map((p) => bootTarget(room, me, p.name)).filter(Boolean).map((p) => ({
+    name: p.name,
+    canRemove: canRemove(room, me),
+    canVote: canVoteOut(room, p),
+    votes: bootVotesFor(room, p),
+    need: bootNeeds(room),
+    mine: !!room.bootVotes[p.token]?.includes(token),
+  })).filter((x) => x.canRemove || x.canVote);
+}
+
+/** Someone who wants in: were they removed from this game? A seat is refused by its token, a new seat by its device too. */
+const isBanned = (room, token, device) => room.banned.some((b) => b.token === token || (b.device && b.device === device && !find(room, token)));
+
+/** Swap a removed player's name for a neutral one in results already written down by name. */
+function renameIn(value, from, to) {
+  if (!value || typeof value !== 'object') return;
+  for (const [k, v] of Object.entries(value)) {
+    if (v === from && !['kind', 'style', 'activity', 'color'].includes(k)) value[k] = to;
+    else if (v && typeof v === 'object') {
+      if (['answers', 'predictions', 'gained'].includes(k) && Object.hasOwn(v, from)) { v[to] = v[from]; delete v[from]; }
+      renameIn(v, from, to);
+    }
+  }
+}
+
+/** Take back everything a removed player wrote, and skip a round that was theirs. */
+function removeWords(room, token) {
+  const { lib, plume: pl, sure: su } = room;
+  if (room.phase === 'over' || room.phase === 'lobby') {
+    if (su?.last && sureAuthor(room) === token) Object.assign(su.last, { q: REMOVED_TEXT, a: REMOVED_TEXT });
+  } else if (lib) {
+    if (room.gm === token) {
+      // Their prompt: the next player asks instead.
+      const at = room.players.findIndex((p) => p.token === token);
+      const next = [...room.players.slice(at + 1), ...room.players.slice(0, at)].find((p) => p.connected && !p.bot);
+      if (next) room.gm = next.token;
+      libNewRound(room);
+    } else if (room.phase === 'writing') lib.entries = lib.entries.filter((e) => e.author !== token);
+    else for (const e of lib.entries) if (e.author === token) e.text = REMOVED_TEXT;
+  }
+  if (pl) {
+    delete pl.written[token];
+    pl.pile = pl.pile.filter((x) => x.by !== token);
+    for (const h of pl.history ?? []) if (h.answers !== pl.answers) delete h.answers[token];
+    const playing = ['plume-write', 'plume-guess', 'plume-reveal'].includes(room.phase);
+    if (playing && plumeDealer(room) === token) plumeDeal(room);
+    else if (room.phase === 'plume-write') delete pl.answers[token];
+    else if (token in pl.answers) {
+      pl.answers[token] = REMOVED_TEXT;
+      if (room.phase === 'plume-guess' && !pl.identified.includes(token)) pl.identified.push(token);
+    }
+  }
+  if (su && room.phase !== 'over') {
+    const asking = su.queue.length && sureAuthor(room) === token;
+    su.queue = su.queue.filter((t, i) => t !== token || i <= su.at);
+    if (asking) sureNext(room);
+    else {
+      if (room.phase === 'sure-write') { delete su.questions[token]; delete su.doubts[token]; }
+      if (room.phase === 'sure-answer') delete su.answers[token];
+      else if (su.answers[token]) su.answers[token].text = REMOVED_TEXT;
+    }
+  }
+  const mine = su?.last?.results?.find((r) => r.name === nameOf(room, token));
+  if (mine) mine.text = REMOVED_TEXT;
+}
+
+function bootPlayer(room, player, by) {
+  const wasGM = room.gm === player.token;
+  room.banned.push({ token: player.token, device: player.device });
+  delete room.bootVotes[player.token];
+  clearTimeout(player.dropTimer);
+  const s = io.sockets.sockets.get(player.socketId);
+  if (s && s.data.code === room.code) { s.emit('booted', { by }); s.leave(room.code); s.data.code = null; }
+  player.connected = false;
+  if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== player);
+  else {
+    removeWords(room, player.token);
+    let name = 'Removed player';
+    for (let i = 2; room.players.some((p) => p.name === name); i++) name = `Removed player ${i}`;
+    for (const part of [room.lastResult, room.notes, room.reveal, room.buzzResults, room.sim?.last, room.sure?.last, room.lib?.results, room.ant?.events, room.ant?.lastMove, room.four?.lastMove]) renameIn(part, player.name, name);
+    if (room.ant?.firstName === player.name) room.ant.firstName = name;
+    Object.assign(player, { name, avatar: null, booted: true });
+  }
+  io.to(room.code).emit('avatars', avatarsOf(room));
+  io.to(room.code).emit('player-removed');
+  afterDeparture(room);
+  if (wasGM) room.gmAway = null;
+}
+
+/** Someone with enough votes against them? They go. (Also checked when a voter leaves, since fewer votes are needed then.) */
+function checkBoots(room) {
+  const out = room.players.find((p) => p.connected && !p.booted && canVoteOut(room, p) && bootVotesFor(room, p) >= bootNeeds(room));
+  if (out) bootPlayer(room, out, 'vote');
+  return !!out;
 }
 
 // ---------- play with anyone ----------
@@ -1686,7 +1812,7 @@ function restoreRoom(code) {
       // Games saved before challenges existed don't have these.
       if (room.sure) room.sure = { doubts: {}, touched: {}, challenge: null, challenged: {}, ...room.sure };
       // Everyone is away until they reconnect (a reload rejoins them automatically).
-      for (const p of room.players) Object.assign(p, { connected: !!p.bot, socketId: null, avatar: saved.avatars[p.token] ?? null });
+      for (const p of room.players) Object.assign(p, { connected: !!p.bot, socketId: null, avatar: p.booted ? null : saved.avatars[p.token] ?? null });
       resumeTimers(room);
       scheduleCleanup(room);
       console.log(`Restored game ${code} (${room.game}, ${room.phase}).`);
@@ -1837,20 +1963,20 @@ io.on('connection', (socket) => {
   });
 
   // Play with anyone: take a seat in a waiting room for this game, or open one and wait.
-  on('find-game', ({ game, token } = {}, ack) => {
+  on('find-game', ({ game, token, device } = {}, ack) => {
     if (!Object.hasOwn(OPEN_SEATS, game)) return ack?.({ ok: false, error: "That game can't be played with visitors yet." });
     if (!validToken(token)) return ack?.({ ok: false, error: 'Missing player token.' });
     vacate();
-    const room = [...rooms.values()].find((r) => r.open && r.game === game && r.phase === 'lobby' && r.players.length < OPEN_SEATS[game] && !find(r, token))
+    const room = [...rooms.values()].find((r) => r.open && r.game === game && r.phase === 'lobby' && peopleHere(r).length < OPEN_SEATS[game] && !find(r, token) && !isBanned(r, token, device))
       ?? (mayOpen(ack) ? Object.assign(newRoom(game), { open: { deadline: null, move: null, deserted: false } }) : null);
     if (!room) return;
     const free = ANIMALS.filter((a) => !room.players.some((p) => p.name === a));
-    const player = newPlayer(token, free[Math.floor(Math.random() * free.length)], socket.id, null);
+    const player = newPlayer(token, free[Math.floor(Math.random() * free.length)], socket.id, null, device);
     room.players.push(player);
     enter(room, player, ack);
   });
 
-  on('create', ({ name, token, avatar, game } = {}, ack) => {
+  on('create', ({ name, token, avatar, game, device } = {}, ack) => {
     name = cleanName(name);
     if (!name) return ack?.({ ok: false, error: 'Enter your name.' });
     if (!cleanAvatar(avatar)) return ack?.({ ok: false, error: 'Draw your profile picture first.' }); // required, Drawful-style
@@ -1858,17 +1984,18 @@ io.on('connection', (socket) => {
     if (!mayOpen(ack)) return;
     vacate();
     const room = newRoom(game);
-    const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
+    const player = newPlayer(token, name, socket.id, cleanAvatar(avatar), device);
     room.players.push(player);
     room.gm = token; // first in becomes game master
     enter(room, player, ack);
   });
 
-  on('join', async ({ code, name, token, avatar } = {}, ack) => {
+  on('join', async ({ code, name, token, avatar, device } = {}, ack) => {
     name = cleanName(name);
     if (!validToken(token)) return ack?.({ ok: false, error: 'Missing player token.' });
     const room = await lookUp(code, ack, (c) => `No game with code ${c || '(blank)'}.`);
     if (!room) return;
+    if (isBanned(room, token, device)) return ack?.({ ok: false, error: 'You were removed from that game.' });
     vacate(room);
 
     const existing = find(room, token);
@@ -1907,7 +2034,7 @@ io.on('connection', (socket) => {
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
     }
-    const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
+    const player = newPlayer(token, name, socket.id, cleanAvatar(avatar), device);
     room.players.push(player);
     if (!room.gm || !find(room, room.gm) || room.gmAway === token) Object.assign(room, { gm: token, gmAway: null }); // first phone in (e.g. after a big screen) is game master
     enter(room, player, ack);
@@ -2277,8 +2404,7 @@ io.on('connection', (socket) => {
     if (!room || (sureAuthor(room) !== player.token && room.gm !== player.token)) return;
     const su = room.sure;
     if (sureChallengeOpen(su)) return; // settle the challenge first
-    if (su.at + 1 >= su.queue.length) room.phase = 'over';
-    else { su.at += 1; sureAsk(room); }
+    sureNext(room);
     broadcast(room);
   });
 
@@ -2461,6 +2587,23 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // Vote to remove a player (or take the vote back).
+  on('boot-vote', ({ name, on: wants } = {}) => {
+    const { room, player } = ctx();
+    const target = room && bootTarget(room, player, name);
+    if (!target || !canVoteOut(room, target)) return;
+    const votes = (room.bootVotes[target.token] ?? []).filter((t) => t !== player.token);
+    room.bootVotes[target.token] = wants ? [...votes, player.token] : votes;
+    if (!checkBoots(room)) broadcast(room);
+  });
+
+  // The game master removes a player directly.
+  on('boot', ({ name } = {}) => {
+    const { room, player } = ctx();
+    const target = room && bootTarget(room, player, name);
+    if (target && canRemove(room, player)) bootPlayer(room, target, 'host');
+  });
+
   on('leave', () => leaveRoom());
   function leaveRoom() {
     const { room, player } = ctx();
@@ -2511,6 +2654,7 @@ function afterDeparture(room) {
     broadcast(room); // the big screen still shows who's here
     return;
   }
+  if (checkBoots(room)) return; // which comes back here
   if (room.open && room.phase === 'lobby') return broadcast(room);
   if (room.open && connected.length < 2 && room.phase !== 'over') {
     clearTimeout(room.timer);

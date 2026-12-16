@@ -1,4 +1,4 @@
-// Anthill: a building game by Rowan Wojczuk Landfair (2–4 players).
+// Anthill: a building game by Rowan (2–4 players).
 // The rules engine, kept free of networking so it can be tested on its own.
 //
 // The board is a 4×4 grid of stacks, each up to 3 blocks high. A block at (x, y, z) is the

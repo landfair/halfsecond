@@ -10,12 +10,16 @@
   const store = sessionStorage;
   if (!store.getItem('token')) store.setItem('token', crypto.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now());
   const token = store.getItem('token');
+  // Stays with this browser, so someone removed from a game can't just open a new tab and walk back in.
+  if (!localStorage.getItem('device')) localStorage.setItem('device', crypto.randomUUID?.() ?? String(Math.random()).slice(2) + Date.now());
+  const device = localStorage.getItem('device');
 
   // On Firebase Hosting the page and the game server live on different hosts (see config.js).
   const socket = window.HALFSECOND_SERVER ? io(window.HALFSECOND_SERVER) : io();
   const app = document.getElementById('app');
   let state = null;
   let homeError = '';
+  let homeNews = null; // why you're back on a game's page: { text, hash }, shown at the top of that page
 
   // Auto-rejoin the room this tab was in (after refresh or a dropped connection).
   // A big screen (laptop or TV) shows the game to everyone but doesn't play.
@@ -28,7 +32,7 @@
       return;
     }
     const code = store.getItem('code');
-    if (code) socket.emit('join', { code, token, name: store.getItem('name') }, (res) => {
+    if (code) socket.emit('join', { code, token, device, name: store.getItem('name') }, (res) => {
       if (!res.ok) { store.removeItem('code'); state = null; homeError = res.error; render(); }
     });
   });
@@ -347,11 +351,62 @@
 
   function enterRoom(event, payload) {
     store.setItem('name', payload.name);
-    socket.emit(event, { ...payload, token, avatar: store.getItem('avatar') || undefined }, (res) => {
-      if (res.ok) { store.setItem('code', res.code); store.removeItem('avatar'); store.removeItem('joinCode'); homeError = ''; }
+    socket.emit(event, { ...payload, token, device, avatar: store.getItem('avatar') || undefined }, (res) => {
+      if (res.ok) { store.setItem('code', res.code); store.removeItem('avatar'); store.removeItem('joinCode'); homeError = ''; homeNews = null; }
       else { homeError = res.error; render(); }
     });
   }
+
+  // ---------- removing a player ----------
+  // A quarter of the players (at least two) have to agree, or the game master does it (see server.js). It opens from a quiet
+  // link at the bottom, so nobody taps it by accident.
+  const keptPlayers = new Set(); // "Keep them" hides a vote's card for this player
+  const removeDialog = document.getElementById('remove-dialog');
+  const votesText = (b) => `${b.votes} of ${b.need} votes`;
+
+  function bootControls() {
+    if (!state.boot?.length) { if (removeDialog.open) removeDialog.close(); return; }
+    app.insertAdjacentHTML('beforeend', '<button class="link remove-link" data-remove-open>Remove a player</button>');
+    const called = state.boot.filter((b) => b.canVote && b.votes && !b.mine && !keptPlayers.has(`${state.code} ${b.name}`));
+    if (called.length) {
+      const cards = called.map((b) => `<div class="card vote-card"><p>Remove <b>${esc(b.name)}</b> from the game? ${votesText(b)}.</p>
+        <div class="row"><button type="button" data-boot="${esc(b.name)}">Remove</button><button type="button" class="secondary" data-keep="${esc(b.name)}">Keep them</button></div></div>`).join('');
+      const top = app.querySelector('.topbar');
+      if (top) top.insertAdjacentHTML('afterend', cards); else app.insertAdjacentHTML('afterbegin', cards);
+    }
+    if (removeDialog.open) drawRemoveDialog();
+  }
+
+  function drawRemoveDialog() {
+    const vote = state.boot.some((b) => b.canVote);
+    removeDialog.innerHTML = `<h2>Remove a player</h2>
+      <p>${vote ? `Someone being cruel, vulgar or spoiling the game? ${state.boot[0].canRemove ? 'As game master you can remove them yourself.' : `They go as soon as ${state.boot[0].need} players vote for it. They won't be told about the vote, and nobody sees who voted.`}`
+        : 'As game master you can remove anyone who is spoiling the game.'} A removed player can't come back.</p>
+      <ul>${state.boot.map((b) => `<li>${avatar(b.name)}<span class="name"><b>${esc(b.name)}</b>${b.votes ? `<small>${votesText(b)}</small>` : ''}</span>
+        ${b.canRemove ? `<button type="button" data-remove="${esc(b.name)}">Remove</button>`
+          : `<button type="button" class="${b.mine ? 'secondary' : ''}" data-boot="${esc(b.name)}" ${b.mine ? 'data-undo' : ''}>${b.mine ? 'Undo vote' : 'Vote to remove'}</button>`}</li>`).join('')}</ul>
+      <button type="button" class="secondary" data-remove-close>Close</button>`;
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !state) return;
+    if ('removeOpen' in b.dataset) { drawRemoveDialog(); removeDialog.showModal(); }
+    if ('removeClose' in b.dataset) removeDialog.close();
+    if ('boot' in b.dataset) socket.emit('boot-vote', { name: b.dataset.boot, on: !('undo' in b.dataset) });
+    if ('keep' in b.dataset) { keptPlayers.add(`${state.code} ${b.dataset.keep}`); render(); }
+    if ('remove' in b.dataset && confirm(`Remove ${b.dataset.remove}? They can't come back to this game.`)) socket.emit('boot', { name: b.dataset.remove });
+  });
+  socket.on('player-removed', () => toast('A player was removed.'));
+  socket.on('booted', ({ by }) => {
+    store.removeItem('code');
+    const game = state?.game;
+    state = null;
+    if (removeDialog.open) removeDialog.close();
+    if (game) location.hash = ({ trivia: 'buzzer', sure: 'halfright' })[game] ?? game;
+    homeNews = { text: by === 'host' ? 'The game master removed you from that game.' : 'The other players voted to remove you from that game.', hash: location.hash };
+    render();
+  });
 
   // ---------- play with anyone ----------
   // Visitors are matched into a waiting room that starts by itself (see server.js).
@@ -362,16 +417,16 @@
     document.querySelectorAll('[data-waiting]').forEach((el) => { el.textContent = waitingText(el.dataset.waiting); });
   }
   function findGame(game) {
-    socket.emit('find-game', { game, token }, (res) => {
-      if (res.ok) { store.setItem('code', res.code); homeError = ''; } else { homeError = res.error; render(); }
+    socket.emit('find-game', { game, token, device }, (res) => {
+      if (res.ok) { store.setItem('code', res.code); homeError = ''; homeNews = null; } else { homeError = res.error; render(); }
     });
   }
   socket.on('timed-out', () => {
     store.removeItem('code');
     const game = state?.game;
     state = null;
-    homeError = "You ran out of time, so you lost your seat. You can find another game.";
     if (game) location.hash = game;
+    homeNews = { text: 'You ran out of time, so you lost your seat. You can find another game.', hash: location.hash };
     render();
   });
   const againControls = () => (state.open ? `<button data-find="${state.game}">Find another game</button>`
@@ -825,7 +880,7 @@
     document.getElementById('leave').onclick = leave;
   }
 
-  // ---------- nom de plume (by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair) ----------
+  // ---------- nom de plume (by Aaron, Alexander & Rowan) ----------
   const PLUME_EXAMPLES = ['Worst pickup line ever', "Something you don't want to hear your partner say", "I'm not a conspiracy theorist, but…", 'Like Ma used to say…'];
   // The ghost from the box: a sheet of lined paper with a wavy hem.
   const PLUME_GHOST = `<svg class="plume-ghost" viewBox="0 0 120 140" aria-hidden="true"><defs><clipPath id="pg"><path d="M60 6C88 6 97 22 100 54C103 86 104 112 98 128C90 122 82 134 72 130C64 127 58 136 48 132C40 129 34 124 26 128C18 131 10 126 6 118C16 108 22 96 24 74C26 40 30 6 60 6Z"/></clipPath></defs>
@@ -992,7 +1047,7 @@
     document.getElementById('leave').onclick = leave;
   }
 
-  // ---------- Simpatico (by Alexander and Rowan Landfair) ----------
+  // ---------- Simpatico (by Alexander and Rowan) ----------
   const SIM_SHORT = ['Strongly\ndisagree', 'Disagree', 'Slightly\ndisagree', 'Slightly\nagree', 'Agree', 'Strongly\nagree'];
   let simDeck = sessionStorage.getItem('simDeck') || 'personality';
   let simPred = {}; // the dealer's predictions in progress (Reputation)
@@ -1005,7 +1060,7 @@
     const decks = { personality: [I.mirror, 'Personality', 'Inspired by the Myers-Briggs personality test: “I act on whims.” “I hide my feelings easily.” (199 cards)'],
       values: [I.scales, 'Values & opinions', 'Inspired by Gallup polls: society, morals, politics and old sayings. (129 cards)'],
       both: [I.cards, 'Everything', 'Both decks shuffled together. (317 cards)'] };
-    return `<div class="card"><label>${I.fists} simpatico · by Alexander and Rowan Landfair</label>
+    return `<div class="card"><label>${I.fists} simpatico · by Alexander and Rowan</label>
         <p class="sub" style="text-align:left"><i>Find out who your real friends are!</i> Everyone starts with 15 tokens in their own color.
         Each turn a wheel picks one of three activities and a statement is drawn, and everyone answers on a scale from <b>strongly disagree</b> to <b>strongly agree</b>:</p>
         <ul class="sim-how">
@@ -1296,7 +1351,7 @@
       <p class="screen-say">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>${dilHistory()}`;
   }
 
-  // ---------- Anthill (a building game by Rowan Wojczuk Landfair) ----------
+  // ---------- Anthill (a building game by Rowan) ----------
   const ANT_COLORS = {
     wood: { name: 'Wood', fill: '#e6c995', points: 1 },
     grey: { name: 'Grey', fill: '#9ea3a8', points: 3 },
@@ -1569,7 +1624,7 @@
         ${team ? `<label style="margin-top:12px">Target</label><div class="styles">${Object.entries(ANT_LEVELS).map(([k, [icon, name, pts]]) =>
           `<button type="button" class="style-opt ${antLevel === k ? 'on' : ''}" data-ant-level="${k}"><span class="style-icon">${icon}</span><b>${name}: ${pts} points</b><small>${{ easy: 'A comfortable start.', normal: 'Takes some planning.', hard: 'Every block has to count.' }[k]}</small></button>`).join('')}</div>` : ''}
       </div>
-      <div class="card"><label>${I.ant} anthill · a building game by Rowan Wojczuk Landfair</label>
+      <div class="card"><label>${I.ant} anthill · a building game by Rowan</label>
         <p class="sub" style="text-align:left">Take turns placing a block from your hand on the 4×4 board: on top of a stack (up to 3 high) or next to one, never diagonally.
         Then draw a new block. Make groups of <b>4 or more</b> connected blocks of one color (up and down counts) to score them:
         wood 1, grey 3, brown 5, black 7, +1 for each block past four. Green is wild, and ${team
@@ -2094,6 +2149,7 @@
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
     (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure }[state.game] ?? renderGame))();
     if (state.open) openClock();
+    bootControls();
     animateScores();
   }
 
@@ -2104,17 +2160,17 @@
     library: { name: 'library', icon: I.books, players: '3+ players', color: 'var(--sky)',
       how: 'library / dictionary: write fake answers to a prompt, then find the real one.' },
     anthill: { name: 'anthill', icon: I.ant, players: '2–4 players', open: 4, color: 'var(--mint)',
-      how: 'A building game by Rowan Wojczuk Landfair. Stack blocks; groups of four score.' },
+      how: 'A building game by Rowan. Stack blocks; groups of four score.' },
     dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2 players', open: 2, color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
     four: { name: 'any four', icon: I.four, players: '2–10 players', open: 4, color: 'var(--tomato)',
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'simpatico', icon: I.fists, players: '4–6 players', open: 4, color: 'var(--grape)',
-      how: 'By Alexander and Rowan Landfair. Agree or disagree, guess each other, and find out who your real friends are.' },
+      how: 'By Alexander and Rowan. Agree or disagree, guess each other, and find out who your real friends are.' },
     sure: { name: "half right", icon: I.half, players: '3–10 players', color: '#c0392b',
       how: 'Write a stumper, then bet numbered confidence chips on your answers. Right: keep the chip. Wrong: lose it.' },
     plume: { name: 'nom de plume', icon: I.feather, players: '3–10 players', color: '#666',
-      how: "By Aaron Ritzenberg, Alexander Landfair & Rowan Landfair. Who's behind the words? Write anonymous answers, then unmask each other." },
+      how: "By Aaron, Alexander & Rowan. Who's behind the words? Write anonymous answers, then unmask each other." },
   };
 
   // The home screen is a landing page of game tiles (#), a game's setup page (#trivia, #library…),
@@ -2127,7 +2183,7 @@
     return 'landing';
   }
   let chosenGame = 'trivia';
-  window.addEventListener('hashchange', () => { if (!state) { homeError = ''; render(); window.scrollTo(0, 0); } });
+  window.addEventListener('hashchange', () => { if (homeNews?.hash !== location.hash) homeNews = null; if (!state) { homeError = ''; render(); window.scrollTo(0, 0); } });
 
   /** Draws the board's trail: a winding line through every stop, cut into colored spaces. */
   const TRAIL = ['#d8315b', '#f2b632', '#3a9d5d', '#2f7fc1', '#7a4fb5', '#ee7b30'];
@@ -2207,6 +2263,7 @@
         <span class="tile-icon">${joining ? I.ticket : g.icon}</span>
         <div><h2>${joining ? 'Join a game' : g.name}</h2><p class="sub">${joining ? 'Enter the code from the host’s screen.' : g.how}</p></div>
       </header>
+      ${homeNews?.hash === location.hash ? `<p class="home-news" role="alert">${esc(homeNews.text)}</p>` : ''}
       ${joining || !g.open ? '' : `<div class="card find-card"><label>Play with anyone</label>
         <button type="button" data-find="${chosenGame}">Find players online</button>
         <p class="sub">${g.open === 2 ? 'The game starts when one other person joins.' : `The game starts when ${g.open} people have joined${chosenGame === 'simpatico' ? '' : ', or 20 seconds after the second'}.`}
