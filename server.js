@@ -9,6 +9,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
 const { newPuzzle, isHuman } = require('./human');
+const Blackout = require('./blackout');
 const Anthill = require('./anthill');
 const Simpatico = require('./simpatico');
 const Sure = require('./sure');
@@ -142,6 +143,7 @@ function createRoom(code = newCode()) {
     four: null, // Any Four state for the current game
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
+    blackout: null, // blackout state for the current game
     sure: null, // Half Right state for the current game
     lib: null, // Library state for the current game
     open: null, // a game between visitors who don't know each other; see "play with anyone"
@@ -386,7 +388,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout'];
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -883,6 +885,7 @@ function resetGame(room) {
   room.four = null;
   room.sim = null;
   room.plume = null;
+  room.blackout = null;
   room.sure = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
@@ -1002,6 +1005,57 @@ function simView(room, token) {
   };
 }
 
+
+// ---------- blackout (1–6 players; the pages and rules are in blackout.js) ----------
+function blackoutRound(room) {
+  Blackout.newRound(room.blackout, room.players.filter((p) => !p.booted).map((p) => p.token));
+  room.phase = 'bo-write';
+}
+
+function blackoutCollect(room) {
+  Blackout.collect(room.blackout);
+  if (room.blackout.poems.length >= Blackout.MIN_POEMS_TO_VOTE) room.phase = 'bo-vote';
+  else blackoutReveal(room);
+}
+
+/** Each vote is a point for the poet. */
+function blackoutReveal(room) {
+  const bo = room.blackout;
+  for (const p of room.players) for (const poem of bo.poems) if (poem.by === p.token) p.score += Blackout.votesFor(bo, poem.id);
+  room.phase = 'bo-reveal';
+}
+
+/** Move on once everyone here has finished their poem, or voted. */
+function blackoutCheck(room) {
+  const bo = room.blackout;
+  const here = room.players.filter((p) => p.connected);
+  if (room.phase === 'bo-write' && here.every((p) => bo.done[p.token]) && Object.keys(bo.done).length) blackoutCollect(room);
+  if (room.phase === 'bo-vote' && here.every((p) => p.token in bo.votes || !Blackout.canVote(bo, p.token))) blackoutReveal(room);
+}
+
+function blackoutView(room, token) {
+  const bo = room.blackout;
+  if (!bo) return null;
+  const reveal = room.phase === 'bo-reveal';
+  const top = reveal ? Blackout.winners(bo) : [];
+  const flags = (of) => Object.fromEntries(room.players.map((p) => [p.name, p.token in of]));
+  return {
+    roundNo: bo.roundNo,
+    lineEm: Blackout.LINE_EM,
+    mine: room.phase === 'bo-write' && token in bo.pages ? {
+      id: bo.pages[token], page: Blackout.pages[bo.pages[token]], kept: bo.kept[token] ?? null, done: !!bo.done[token], swaps: Blackout.MAX_SWAPS - (bo.swaps[token] ?? 0),
+    } : null,
+    done: flags(bo.done),
+    voted: flags(bo.votes),
+    // Whose poem is whose stays secret until the votes are in.
+    poems: ['bo-vote', 'bo-reveal'].includes(room.phase) ? bo.poems.map((p) => ({
+      id: p.id, page: Blackout.pages[p.page], kept: p.kept, mine: !!token && p.by === token,
+      by: reveal ? nameOf(room, p.by) : null, votes: reveal ? Blackout.votesFor(bo, p.id) : null, won: top.includes(p.id),
+    })) : [],
+    myVote: token ? bo.votes[token] ?? null : null,
+    canVote: room.phase === 'bo-vote' && !!token && Blackout.canVote(bo, token),
+  };
+}
 
 // ---------- nom de plume (3–10 players; by Aaron, Alexander & Rowan) ----------
 // Who's behind the words? Instead of printed cards, everyone first invents a prompt; those prompts are the deck
@@ -1473,6 +1527,7 @@ function viewFor(room, token) {
     four: fourView(room, token),
     sim: simView(room, token),
     plume: plumeView(room, token),
+    blackout: blackoutView(room, token),
     sure: sureView(room, token),
     boot: bootView(room, token),
     open: openView(room),
@@ -1580,7 +1635,13 @@ function renameIn(value, from, to) {
 
 /** Take back everything a removed player wrote, and skip a round that was theirs. */
 function removeWords(room, token) {
-  const { lib, plume: pl, sure: su } = room;
+  const { lib, plume: pl, sure: su, blackout: bo } = room;
+  if (bo) {
+    const gone = bo.poems.filter((p) => p.by === token).map((p) => p.id);
+    bo.poems = bo.poems.filter((p) => p.by !== token);
+    for (const [t, id] of Object.entries(bo.votes)) if (gone.includes(id)) delete bo.votes[t];
+    for (const part of ['pages', 'kept', 'done', 'swaps']) delete bo[part][token];
+  }
   if (room.phase === 'over' || room.phase === 'lobby') {
     if (su?.last && sureAuthor(room) === token) Object.assign(su.last, { q: REMOVED_TEXT, a: REMOVED_TEXT });
   } else if (lib) {
@@ -2030,6 +2091,7 @@ io.on('connection', (socket) => {
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
     if (room.game === 'sure' && room.players.length >= 10) return ack?.({ ok: false, error: "Half Right is for up to 10 players, and that game is full." });
+    if (room.game === 'blackout' && room.players.length >= Blackout.MAX_PLAYERS) return ack?.({ ok: false, error: 'blackout is for up to 6 players, and that game is full.' });
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Any Four is for up to 10 players, and that game is full.' });
@@ -2068,6 +2130,15 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       sureStart(room);
+      return broadcast(room);
+    }
+    if (room.game === 'blackout') {
+      const here = room.players.filter((p) => p.connected);
+      if (!here.length || here.length > Blackout.MAX_PLAYERS) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      room.blackout = Blackout.create();
+      blackoutRound(room);
       return broadcast(room);
     }
     if (room.game === 'plume') {
@@ -2411,6 +2482,57 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- blackout -----
+  const boCtx = (phase) => {
+    const { room, player } = ctx();
+    return room && room.game === 'blackout' && room.blackout && room.phase === phase ? { room, player, bo: room.blackout } : {};
+  };
+  // The page as it stands, sent as it's worked on, so a refresh (or the game master calling time) loses nothing.
+  const boKeep = (bo, player, kept, page) => {
+    const clean = player.token in bo.pages && page === bo.pages[player.token] ? Blackout.cleanKept(bo, player.token, kept) : null;
+    if (clean) bo.kept[player.token] = clean;
+    return !!clean;
+  };
+  on('bo-mark', ({ kept, page } = {}) => {
+    const { room, player, bo } = boCtx('bo-write');
+    if (room && !bo.done[player.token] && boKeep(bo, player, kept, page)) scheduleSave(room);
+  });
+  on('bo-done', ({ kept, page, done } = {}) => {
+    const { room, player, bo } = boCtx('bo-write');
+    if (!room) return;
+    if (!done) delete bo.done[player.token];
+    else if (boKeep(bo, player, kept, page) && Blackout.isPoem(bo, player.token)) bo.done[player.token] = true;
+    blackoutCheck(room);
+    broadcast(room);
+  });
+  on('bo-swap', () => {
+    const { room, player, bo } = boCtx('bo-write');
+    if (room && player.token in bo.pages && Blackout.swap(bo, player.token)) broadcast(room);
+  });
+  on('bo-vote', ({ id } = {}) => {
+    const { room, player, bo } = boCtx('bo-vote');
+    const poem = bo?.poems.find((p) => p.id === id);
+    if (!poem || poem.by === player.token) return;
+    bo.votes[player.token] = id;
+    blackoutCheck(room);
+    broadcast(room);
+  });
+  // The game master calls time on the writing or the voting.
+  on('bo-close', () => {
+    const { room, player } = ctx();
+    if (!room?.blackout || room.gm !== player.token) return;
+    if (room.phase === 'bo-write' && Object.keys(room.blackout.pages).some((t) => Blackout.isPoem(room.blackout, t))) blackoutCollect(room);
+    else if (room.phase === 'bo-vote') blackoutReveal(room);
+    else return;
+    broadcast(room);
+  });
+  on('bo-next', () => {
+    const { room, player } = boCtx('bo-reveal');
+    if (!room || room.gm !== player.token) return;
+    blackoutRound(room);
+    broadcast(room);
+  });
+
   // ----- nom de plume -----
   const plumeCtx = (phase) => {
     const { room, player } = ctx();
@@ -2585,7 +2707,7 @@ io.on('connection', (socket) => {
 
   on('playAgain', () => {
     const { room, player } = ctx();
-    if (!room || room.gm !== player.token || room.phase !== 'over') return;
+    if (!room || room.gm !== player.token || !['over', 'bo-reveal'].includes(room.phase)) return;
     resetGame(room);
     broadcast(room);
   });
@@ -2699,6 +2821,7 @@ function afterDeparture(room) {
     sureCheckAnswers(room);
     sureCheckChallenge(room);
   }
+  if (room.game === 'blackout' && room.blackout) blackoutCheck(room);
   if (room.game === 'plume' && room.plume) {
     // Nobody waits on a player who's gone: a departed guesser passes the turn.
     plumeCheckPrompts(room);

@@ -12,7 +12,7 @@ const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const source = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const EVENTS = [...source.matchAll(/^ {2}on\('([\w-]+)'/gm)].map((m) => m[1]).filter((e) => e !== 'disconnect');
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'sure', 'plume'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'sure', 'plume', 'blackout'];
 const JUNK = [null, undefined, 0, '', 'x', [], [null], {}, { toString: 1 }, { code: {}, name: {}, token: {}, text: {}, q: 5, a: [] },
   { token: '__proto__', name: '__proto__', code: '__proto__', avatar: DOT, game: '__proto__' }, { token: 'constructor', name: 'x', avatar: DOT },
   { ms: 'NaN', points: [[null]], value: {}, id: '__proto__', choice: {}, col: -1, color: 'constructor', slot: 1e9, x: 'a', y: {}, answer: '2', predictions: [null], option: 9 },

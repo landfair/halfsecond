@@ -52,6 +52,7 @@
     } else if (displayCode) {
       playCues(state, s);
     }
+    if (s.phase !== 'bo-write') boDrag = null;
     if (circleDrawing && s.phase === 'armed') { state = s; return; }
     circleDrawing = false;
     lastPhase = s.phase;
@@ -879,6 +880,265 @@
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
+  }
+
+  // ---------- blackout (erasure poems) ----------
+  // Every word is either showing or blacked out. A touch flips a word, and a swipe along a line does the same to
+  // every word it crosses. While you work, blacked-out words can still be read faintly; the finished page is solid.
+  let boWork = null; // your page in progress: { key, page, kept: Set of word numbers, sent }
+  let boDrag = null; // the stroke being made: { hide, from: Set before it, last }
+  let boSaveTimer;
+
+  /** The kept words as lines of a poem, broken where the page breaks them. */
+  function boLines(page, kept) {
+    const keep = new Set(kept), out = [];
+    let n = 0;
+    for (const l of page.lines) {
+      const words = l.words.filter((_, i) => keep.has(n + i));
+      n += l.words.length;
+      if (words.length) out.push(words.join(' ').replace(/— /g, '—'));
+    }
+    return out;
+  }
+
+  /** A book page. `edit` makes the words touchable and leaves the blacked-out ones faintly readable. */
+  function boPage(page, kept, { edit = false } = {}) {
+    const keep = new Set(kept);
+    let n = 0;
+    const lines = page.lines.map((l) => {
+      const start = n;
+      const words = l.words.map((w, i) => {
+        const id = n++, off = !keep.has(id), next = i + 1 < l.words.length;
+        const gap = next ? `<i class="${off && !keep.has(id + 1) ? 'off' : ''} ${w.endsWith('—') ? 'tight' : ''}"></i>` : '';
+        return `<span class="${off ? 'off' : ''}" ${edit ? `data-w="${id}" role="checkbox" tabindex="${id ? -1 : 0}" aria-checked="${!off}"` : ''}>${esc(w)}</span>${gap}`;
+      }).join('');
+      return `<div class="bo-line ${l.full ? 'full' : ''} ${l.first ? 'first' : ''}" data-start="${start}">${words}</div>`;
+    }).join('');
+    const poem = boLines(page, kept).join(' / ');
+    return `<div class="bo-page ${edit ? 'edit' : ''}" ${edit ? 'id="bo-edit" aria-label="Your page. Words that are checked will show."' : `role="img" aria-label="${esc(`A poem from ${page.title}: ${poem}`)}"`}>
+      <div class="bo-head"><em>${esc(page.title)}</em><span>${esc(page.author)}, ${page.year}</span></div>${lines}</div>`;
+  }
+
+  function boLobbyControls(count) {
+    const rules = `<ol><li>Everyone gets a page from a classic.</li><li>Black out words. Whatever you leave showing is your poem.</li><li>Everyone votes for a favorite, without knowing who wrote it. You can't vote for your own.</li></ol>
+      <p class="sub">With one or two players there's no vote, just poems.</p>`;
+    if (!state.me.isGM) return `<div class="card bo-rules">${rules}<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    return `<div class="card bo-rules">${rules}</div>
+      <button id="start" ${count > 6 ? 'disabled' : ''}>${count === 1 ? 'Start on my own' : 'Start'}</button>
+      ${count > 6 ? '<p class="sub">blackout is for up to 6 players.</p>' : ''}`;
+  }
+
+  const boWaiting = (flags) => state.players.filter((p) => p.connected && !flags[p.name]).map((p) => p.name);
+  const boWaitText = (names) => (names.length ? `Waiting on ${names.map(esc).join(', ')}…` : '');
+
+  function boSend() {
+    clearTimeout(boSaveTimer);
+    boSaveTimer = setTimeout(() => { if (boWork && state?.phase === 'bo-write') socket.emit('bo-mark', { page: boWork.page, kept: [...boWork.kept] }); }, 500);
+  }
+
+  /** Redraw just the words that changed, so a stroke keeps going under the finger. */
+  function boPaint() {
+    const el = document.getElementById('bo-edit');
+    if (!el) return;
+    el.querySelectorAll('[data-w]').forEach((w) => {
+      const id = Number(w.dataset.w), off = !boWork.kept.has(id);
+      w.classList.toggle('off', off);
+      w.setAttribute('aria-checked', !off);
+      const gap = w.nextElementSibling;
+      if (gap) gap.classList.toggle('off', off && !boWork.kept.has(id + 1));
+    });
+    const done = document.getElementById('bo-done'), n = boWork.kept.size;
+    if (done) done.disabled = !n || n === boWork.total;
+    const count = document.getElementById('bo-count');
+    if (count) count.textContent = n === boWork.total ? 'Nothing blacked out yet' : n ? `${n === 1 ? '1 word' : `${n} words`} showing` : 'Now touch the words you want to keep';
+  }
+
+  function boSetUpPage() {
+    const el = document.getElementById('bo-edit');
+    const set = (id, hide) => { if (hide) boWork.kept.delete(id); else boWork.kept.add(id); };
+    const wordAt = (e) => { const w = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#bo-edit [data-w]'); return w ? Number(w.dataset.w) : null; };
+    const lineOf = (id) => el.querySelector(`[data-w="${id}"]`).parentElement;
+    el.onpointerdown = (e) => {
+      const id = wordAt(e);
+      if (id === null || boDrag || e.button) return;
+      boDrag = { hide: boWork.kept.has(id), from: new Set(boWork.kept), last: id, pointer: e.pointerId };
+      set(id, boDrag.hide);
+      boPaint();
+    };
+    el.onpointermove = (e) => {
+      if (!boDrag || e.pointerId !== boDrag.pointer) return;
+      const id = wordAt(e);
+      if (id === null || id === boDrag.last) return;
+      // A quick swipe can jump over words on the same line: fill them in.
+      const [a, b] = lineOf(id) === lineOf(boDrag.last) ? [Math.min(id, boDrag.last), Math.max(id, boDrag.last)] : [id, id];
+      for (let i = a; i <= b; i++) set(i, boDrag.hide);
+      boDrag.last = id;
+      boPaint();
+    };
+    const end = (undo) => (e) => {
+      if (!boDrag || e.pointerId !== boDrag.pointer) return;
+      if (undo) boWork.kept = boDrag.from; // it was a scroll, not a stroke
+      boDrag = null;
+      boPaint();
+      boSend();
+      if (boStale) { boStale = false; render(); }
+    };
+    window.onpointerup = end(false);
+    window.onpointercancel = end(true);
+    // With a keyboard: arrows move between words, space flips one.
+    el.onkeydown = (e) => {
+      const id = Number(e.target.dataset?.w);
+      if (Number.isNaN(id)) return;
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key] ?? { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); set(id, boWork.kept.has(id)); boPaint(); boSend(); return; }
+      if (!step) return;
+      e.preventDefault();
+      let to = id + step;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const line = e.key === 'ArrowDown' ? lineOf(id).nextElementSibling : lineOf(id).previousElementSibling;
+        to = line?.dataset.start === undefined ? -1 : Math.min(Number(line.dataset.start) + id - Number(lineOf(id).dataset.start), Number(line.dataset.start) + line.querySelectorAll('[data-w]').length - 1);
+      }
+      const next = el.querySelector(`[data-w="${to}"]`);
+      if (!next) return;
+      e.target.tabIndex = -1; next.tabIndex = 0; next.focus();
+    };
+    boPaint();
+  }
+  let boStale = false; // news came in mid-stroke: draw it when the stroke ends
+
+  function renderBlackout() {
+    if (boDrag && state.phase === 'bo-write' && !state.blackout.mine?.done) { boStale = true; return; }
+    boDrag = null;
+    const bo = state.blackout, me = state.me;
+    let stage = '';
+    const solo = state.players.length === 1;
+    const host = esc(state.host?.name ?? 'the host');
+    if (state.phase === 'bo-write' && bo.mine) {
+      const { mine } = bo;
+      const key = `${state.code} ${bo.roundNo} ${mine.id}`;
+      const total = mine.page.lines.reduce((n, l) => n + l.words.length, 0);
+      if (boWork?.key !== key) boWork = { key, page: mine.id, total, kept: new Set(mine.kept ?? Array.from({ length: total }, (_, i) => i)) };
+      const left = boWaiting(bo.done);
+      if (mine.done) {
+        stage = `<p class="big">Your poem is in</p><p class="sub">${boWaitText(left)}</p>${boPage(mine.page, mine.kept)}
+          <button class="secondary" id="bo-undo">Keep working on it</button>`;
+      } else {
+        stage = `<p class="sub">Touch a word to black it out, or swipe along a line. Touch it again to bring it back.</p>
+          <div class="bo-tools"><button type="button" class="secondary" id="bo-all">Black out everything</button><button type="button" class="secondary" id="bo-clear">Start over</button></div>
+          ${boPage(mine.page, boWork.kept, { edit: true })}
+          <p class="sub" id="bo-count" aria-live="polite"></p>
+          <button id="bo-done">${solo ? 'Finish my poem' : 'Hand in my poem'}</button>
+          ${mine.swaps ? `<button class="link" id="bo-swap">Give me a different page (${mine.swaps} left)</button>` : ''}`;
+      }
+      if (me.isGM && !solo && Object.values(bo.done).some(Boolean) && left.length) stage += `<button class="link" id="bo-close">Call time (unfinished pages are collected as they are)</button>`;
+    } else if (state.phase === 'bo-write') {
+      stage = '<p class="big">Everyone is writing…</p><p class="sub">You\'ll get a page next round.</p>';
+    } else if (state.phase === 'bo-vote') {
+      stage = `<p class="big">${bo.canVote ? (bo.myVote === null ? 'Which is your favorite?' : 'Vote in!') : 'Everyone is voting…'}</p>
+        <p class="sub">${bo.myVote === null ? `${bo.poems.length} poems. Scroll to read them all.` : `You can still change it. ${boWaitText(boWaiting(bo.voted))}`}</p>
+        ${bo.poems.map((p) => `<div class="bo-entry ${bo.myVote === p.id ? 'picked' : ''}">${boPage(p.page, p.kept)}
+          ${p.mine ? '<p class="sub">This one is yours.</p>' : bo.canVote ? `<button type="button" class="${bo.myVote === p.id ? '' : 'secondary'}" data-bo-vote="${p.id}">${bo.myVote === p.id ? `${I.check} My favorite` : 'Vote for this one'}</button>` : ''}</div>`).join('')}
+        ${me.isGM && boWaiting(bo.voted).length ? '<button class="link" id="bo-close">Close the vote</button>' : ''}`;
+    } else if (state.phase === 'bo-reveal') {
+      const poems = [...bo.poems].sort((a, b) => b.votes - a.votes);
+      const voted = poems.some((p) => p.votes);
+      const won = poems.filter((p) => p.won);
+      stage = `<p class="big">${voted ? `${won.map((p) => esc(p.by)).join(' and ')} ${won.length > 1 ? 'tie' : 'wins'} the vote!` : solo ? 'Your poem' : 'The poems'}</p>
+        ${poems.map((p) => `<div class="bo-entry ${p.won ? 'won' : ''}">${boPage(p.page, p.kept)}
+          <div class="bo-by"><span>${p.won ? `${I.trophy} ` : ''}${solo ? '' : `<b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}`}${voted ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}</span>
+            <button type="button" class="link" data-bo-save="${p.id}">Save as a picture</button></div></div>`).join('')}
+        ${me.isGM ? `<button id="bo-next">${solo ? 'Another page' : 'New pages, same players'}</button><button class="link" id="again">Back to the lobby${solo ? '' : ' (lets more people join, and resets votes)'}</button>`
+          : `<p class="sub">${host} can hand out new pages.</p>`}`;
+    }
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">blackout</span></span><span>Page ${bo.roundNo}</span></div>
+      <section class="stage bo-stage">${stage}</section>
+      ${solo ? '' : playerList({ showProgress: true })}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    const click = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+    if (document.getElementById('bo-edit')) boSetUpPage();
+    const all = () => Array.from({ length: boWork.total }, (_, i) => i);
+    click('bo-all', () => { boWork.kept = new Set(); boPaint(); boSend(); });
+    click('bo-clear', () => { boWork.kept = new Set(all()); boPaint(); boSend(); });
+    click('bo-done', () => { clearTimeout(boSaveTimer); socket.emit('bo-done', { done: true, page: boWork.page, kept: [...boWork.kept] }); window.scrollTo(0, 0); });
+    click('bo-undo', () => socket.emit('bo-done', { done: false }));
+    click('bo-swap', () => { if (boWork.kept.size === boWork.total || confirm('Swap this page for another? What you have done here will be lost.')) { clearTimeout(boSaveTimer); socket.emit('bo-swap'); } });
+    click('bo-close', () => { if (confirm(state.phase === 'bo-vote' ? 'Close the vote now?' : 'Call time? Anyone still working hands in their page as it is.')) socket.emit('bo-close'); });
+    click('bo-next', () => { socket.emit('bo-next'); window.scrollTo(0, 0); });
+    click('again', () => socket.emit('playAgain'));
+    app.querySelectorAll('[data-bo-vote]').forEach((b) => (b.onclick = () => socket.emit('bo-vote', { id: Number(b.dataset.boVote) })));
+    app.querySelectorAll('[data-bo-save]').forEach((b) => (b.onclick = () => boSavePicture(bo.poems.find((p) => p.id === Number(b.dataset.boSave)))));
+  }
+
+  /** A finished page as a PNG: shared on a phone, downloaded elsewhere. */
+  async function boSavePicture(poem) {
+    const W = 1080, pad = 70, em = (W - 2 * pad) / state.blackout.lineEm, step = em * 1.85;
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+    const font = (style, size) => `${style} ${size}px "EB Garamond", Garamond, "Times New Roman", serif`;
+    await Promise.all([document.fonts.load(font('400', em)), document.fonts.load(font('italic 400', em))]).catch(() => {});
+    c.width = W;
+    const signed = poem.by && state.players.length > 1;
+    c.height = Math.round(pad * 2 + em * (signed ? 3.6 : 2) + step * poem.page.lines.length);
+    ctx.fillStyle = '#f6f0e1';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#5d564a';
+    ctx.textBaseline = 'middle';
+    ctx.font = font('italic 400', em * 0.78);
+    ctx.fillText(poem.page.title, pad, pad + em * 0.3);
+    const credit = `${poem.page.author}, ${poem.page.year}`;
+    ctx.font = font('400', em * 0.78);
+    ctx.fillText(credit, W - pad - ctx.measureText(credit).width, pad + em * 0.3);
+    if (signed) ctx.fillText(`${poem.by}, after ${poem.page.author}`, pad, c.height - pad - em * 0.2);
+    const keep = new Set(poem.kept);
+    let n = 0;
+    ctx.font = font('400', em);
+    poem.page.lines.forEach((l, row) => {
+      const y = pad + em * 2 + step * (row + 0.5), indent = l.first ? em * 1.2 : 0;
+      const widths = l.words.map((w) => ctx.measureText(w).width);
+      const gaps = l.words.slice(0, -1).map((w) => (w.endsWith('—') ? 0 : 1)), loose = gaps.reduce((a, b) => a + b, 0);
+      const free = W - 2 * pad - indent - widths.reduce((a, b) => a + b, 0);
+      const gap = l.full && loose ? free / loose : em * 0.27;
+      let x = pad + indent;
+      l.words.forEach((w, i) => {
+        const id = n++, off = !keep.has(id), space = (gaps[i] ?? 0) * gap;
+        if (off) {
+          const joined = i + 1 < l.words.length && !keep.has(id + 1);
+          ctx.fillStyle = '#131313';
+          ctx.fillRect(x - em * 0.08, y - step * 0.42, widths[i] + em * 0.16 + (joined ? space : 0), step * 0.84);
+        } else { ctx.fillStyle = '#1c1915'; ctx.fillText(w, x, y); }
+        x += widths[i] + space;
+      });
+    });
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const file = new File([blob], 'blackout-poem.png', { type: 'image/png' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+      const shared = await navigator.share({ files: [file] }).then(() => true, (e) => e.name === 'AbortError'); // they closed the sheet
+      if (shared) return;
+    }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  // On the big screen the poems take turns, each page beside its poem in large type.
+  let boTurn = 0;
+  setInterval(() => { if (displayCode && state?.game === 'blackout' && state.blackout?.poems.length > 1 && ['bo-vote', 'bo-reveal'].includes(state.phase)) { boTurn++; render(); } }, Number(new URLSearchParams(location.search).get('turn')) || 9000);
+  function screenBlackout() {
+    const bo = state.blackout;
+    if (state.phase === 'bo-write') {
+      const left = boWaiting(bo.done);
+      return `<p class="screen-big">Black out a page.<br>Leave a poem.</p><p class="screen-say">${left.length === state.players.length ? 'Touch a word on your phone, or swipe along a line.' : boWaitText(left)}</p>`;
+    }
+    const poems = state.phase === 'bo-reveal' ? [...bo.poems].sort((a, b) => b.votes - a.votes) : bo.poems;
+    if (!poems.length) return '<p class="screen-say">No poems this time.</p>';
+    const at = boTurn % poems.length, p = poems[at];
+    const left = state.phase === 'bo-vote' ? boWaiting(bo.voted) : [];
+    return `<div class="bo-show" style="--lines:${p.page.lines.length};--poem:${boLines(p.page, p.kept).length || 1}">${boPage(p.page, p.kept)}
+      <div class="bo-read"><p class="bo-poem">${boLines(p.page, p.kept).map(esc).join('<br>')}</p>
+        <p class="bo-credit">${p.by ? `${p.won ? `${I.trophy} ` : ''}<b>${esc(p.by)}</b>${poems.some((x) => x.votes) ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}<br>` : ''}from <em>${esc(p.page.title)}</em></p></div></div>
+      <p class="screen-say">${poems.length > 1 ? `Poem ${at + 1} of ${poems.length}. ` : ''}${state.phase === 'bo-vote' ? `Vote on your phone! ${boWaitText(left)}` : ''}</p>`;
   }
 
   // ---------- nom de plume (by Aaron, Alexander & Rowan) ----------
@@ -1908,6 +2168,7 @@
     if (s.game === 'four' && !['lobby', 'over'].includes(s.phase)) return screenFour();
     if (s.game === 'simpatico' && !['lobby', 'over'].includes(s.phase)) return screenSimpatico();
     if (s.game === 'plume' && !['lobby', 'over'].includes(s.phase)) return screenPlume();
+    if (s.game === 'blackout' && s.phase !== 'lobby') return screenBlackout();
     if (s.game === 'sure' && !['lobby', 'over'].includes(s.phase)) return screenSure();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
@@ -1992,12 +2253,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
+    const st = state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'blackout' ? 'Votes' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? `${I.sound} Sound on` : `${I.mute} Turn on sound`}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -2037,7 +2298,7 @@
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
     // The other games (and the join page) share a printed look, each with its own paper, inks and type.
-    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico'];
+    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'blackout'];
     for (const g of printed) document.body.classList.toggle(g, !ewp && game === g);
     document.body.classList.toggle('print', !ewp && (game === 'join' || printed.includes(game)));
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : getComputedStyle(document.body).getPropertyValue('--page').trim();
@@ -2148,7 +2409,7 @@
     if (state.open && state.phase === 'lobby') return renderWaitingRoom();
     if (state.open?.deserted) return renderDeserted();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout }[state.game] ?? renderGame))();
     if (state.open) openClock();
     bootControls();
     animateScores();
@@ -2172,6 +2433,8 @@
       how: 'Write a stumper, then bet numbered confidence chips on your answers. Right: keep the chip. Wrong: lose it.' },
     plume: { name: 'nom de plume', icon: I.feather, players: '3–10 players', color: '#666',
       how: "By Aaron, Alexander & Rowan. Who's behind the words? Write anonymous answers, then unmask each other." },
+    blackout: { name: 'blackout', icon: I.page, players: '1–6 players', color: '#1b1b1b',
+      how: 'Get a page from a classic, like Moby-Dick. Black out words until a poem is left, then vote for a favorite.' },
   };
 
   // The home screen is a landing page of game tiles (#), a game's setup page (#trivia, #library…),
@@ -2394,6 +2657,10 @@
             : sm.authorName === p.name && state.phase !== 'over' ? '<span class="tag warn">asking</span>'
             : state.phase === 'sure-answer' ? (sm.answered[p.name] ? '<span class="tag done">bet in</span>' : '<span class="tag">thinking…</span>') : '';
         }
+        if (state.game === 'blackout' && state.blackout) {
+          const flags = { 'bo-write': state.blackout.done, 'bo-vote': state.blackout.voted }[state.phase];
+          tag = flags ? (flags[p.name] ? `<span class="tag done">${state.phase === 'bo-vote' ? 'voted' : 'handed in'}</span>` : `<span class="tag">${state.phase === 'bo-vote' ? 'reading…' : 'writing…'}</span>`) : '';
+        }
         if (state.game === 'plume' && state.plume) {
           const pl = state.plume;
           tag = state.phase === 'plume-prompts' ? (pl.wrotePrompt[p.name] ? '<span class="tag done">prompt in</span>' : '<span class="tag">thinking…</span>')
@@ -2420,7 +2687,7 @@
       if (p.bot && state.phase === 'lobby') tag = '<span class="tag">bot</span>';
       else if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
         ${state.phase === 'lobby' ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">${I.coin} ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
@@ -2446,7 +2713,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
+      ${state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : `You're the game master ${I.crown}: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early.`}</p>`
         : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}

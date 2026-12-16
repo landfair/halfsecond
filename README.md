@@ -119,6 +119,12 @@ During the game, the big screen shows the leaderboard (rows slide as scores chan
 
 Without a big screen, a game can still be started from a phone with *Start a new game*, as before.
 
+## blackout
+
+Erasure poems for 1–6 players. Everyone gets a page of about 200 words from a public-domain classic and blacks out words until a poem is left: touch a word to flip it, or swipe along a line. With three or more poems, everyone then votes for a favorite (not their own, and without names), and each vote is a point. With one or two there's no vote. Any finished page can be saved as a picture.
+
+The 105 pages, from 32 books published before 1930, are in `classics.json`, taken from [Standard Ebooks](https://standardebooks.org)' editions. `blackout.js` sets their line breaks, so a poem keeps its shape on every screen.
+
 ## Playing with anyone
 
 Any Four, Anthill, Prisoner's Dilemma and Simpatico can be played with other visitors: *Find players online* puts you in a waiting room. It starts by itself when it's full (2 for Prisoner's Dilemma, 4 for the others). Any Four and Anthill also start 20 seconds after a second player arrives. There's no game master. These games need no typing, and strangers see only animal names, never typed names or drawings. Each move has a 60-second limit; someone who runs out loses their seat, and the game ends if only one player is left. Simpatico uses the personality deck and moves to the next turn by itself.

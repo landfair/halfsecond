@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@0,500;0,700;1,400&family=Alfa+Slab+One&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&family=Alegreya:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600;700&family=Jost:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@0,500;0,700;1,400&family=Alfa+Slab+One&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=IM+Fell+English:ital@0;1&family=Alegreya:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;600&family=IBM+Plex+Sans:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Jost:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
   /* A party-game look: bright paper colors, chunky rounded type, thick ink outlines and
      hard "sticker" shadows, so everything feels drawn and pressable. */
@@ -913,6 +913,44 @@
   .waiting-now { color: #1b6b40; font-style: normal; font-weight: 700; }
   .waiting-now:empty { display: none; }
 
+  /* blackout: a book page under a black marker. The page is the same in every look, and on every screen. */
+  .bo-page { container-type: inline-size; width: 100%; max-width: 470px; margin: 0 auto; padding: 0; background: #f6f0e1; color: #1c1915; box-shadow: 0 2px 0 #cfc5ab, 0 10px 26px rgba(0, 0, 0, .35); }
+  .bo-page > * { font: 400 4.73cqw/1.85 "EB Garamond", Garamond, "Times New Roman", serif; margin: 0 5cqw; }
+  .bo-page > :last-child { padding-bottom: 5cqw; }
+  .bo-page .bo-head { display: flex; justify-content: space-between; gap: 12px; font-size: 3.700cqw; line-height: 1.3; color: #5d564a; padding: 4.500cqw 0 3.500cqw; }
+  .bo-line { display: flex; white-space: nowrap; }
+  .bo-line.first { padding-left: 1.2em; }
+  .bo-line span { border-radius: 2px; }
+  .bo-line i { width: .27em; flex: none; } .bo-line i.tight { width: 0; }
+  .bo-line.full i:not(.tight) { flex: 1 1 .2em; width: auto; }
+  .bo-page .off { background: linear-gradient(#131313, #131313) center / 100% 86% no-repeat; color: transparent; border-radius: 0; }
+  .bo-page .off { margin: 0 -1px; padding: 0 1px; }
+  .bo-page:not(.edit) span.off { user-select: none; }
+  .bo-page.edit { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+  .bo-page.edit span.off { color: #8d877b; }
+  .bo-page.edit span:focus-visible { outline: 3px solid #d8352a; outline-offset: -1px; }
+  .bo-stage { justify-content: flex-start; gap: 12px; }
+  .bo-tools { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; } .bo-tools button { font-size: 15px; padding: 10px 6px; }
+  .bo-entry { display: grid; gap: 10px; margin: 8px 0 18px; }
+  .bo-entry.picked .bo-page, .bo-entry.won .bo-page { outline: 4px solid #e0473b; outline-offset: 4px; }
+  .bo-by { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .bo-by .link { width: auto; }
+  .bo-rules ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; text-align: left; }
+  .bo-show { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px; align-items: center; width: 100%; text-align: left; }
+  .bo-show .bo-page { width: min(34vw, (100vh - 210px) / (var(--lines) * .0757 + .16)); max-width: none; } .bo-show .bo-page > * { line-height: 1.6; }
+  .bo-read { color: var(--on, inherit); }
+  .bo-poem { margin: 0 0 24px; font: 400 min(clamp(22px, 2.6vw, 44px), (100vh - 310px) / (var(--poem) * 1.3))/1.3 "EB Garamond", Garamond, "Times New Roman", serif; }
+  .bo-credit { margin: 0; font-size: 20px; opacity: .85; }
+  body.blackout {
+    --ink: #1b1a18; --ink-soft: #5d564a; --page: #1d1c1a; --paper: #f6f0e1; --on: #f6f0e1; --on-soft: #cfc8b8; --accent: #a32b20; --btn: #f6f0e1; --btn-ink: #1b1a18; --line: #d8cfb9;
+    --sunny: #f0d9a0; --mint: #dfe6cf; --grape-soft: #efe5cc; --radius: 2px; --stroke: 1.5px solid #1b1a18; --display: "EB Garamond", Garamond, "Times New Roman", serif; --display-weight: 400;
+    font-family: "EB Garamond", Garamond, "Times New Roman", serif; font-size: 18px; font-weight: 400;
+  }
+  body.blackout .card button:not(.secondary):not(.link):not(.ink):not(.tag) { background: #1b1a18; color: #f6f0e1; }
+  body.blackout .bo-stage button.secondary { background: none; color: var(--on); border-color: var(--on); }
+  body.blackout .setup-head h2, body.blackout .screen-logo { background: #000; padding: 0 12px; width: max-content; }
+  body.blackout .waiting-now { color: inherit; }
+
   /* Buzzer: a letterpress fight poster. Black and red wood type on newsprint. */
   body.trivia {
     --ink: #1d1916; --ink-soft: #5e554b; --page: #efe5cf; --paper: #faf5e8; --accent: #c22a1e; --btn: #c22a1e; --sunny: #f2cf7a; --line: #cfc3a8;
@@ -1014,6 +1052,7 @@
 <symbol id="i-four" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="38" height="38" rx="6" fill="#4a94d4"/><circle cx="10.5" cy="10.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="10.5" cy="19.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="10.5" cy="28.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="10.5" cy="37.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="19.5" cy="10.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="19.5" cy="19.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="19.5" cy="28.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="19.5" cy="37.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="28.5" cy="10.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="28.5" cy="19.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="28.5" cy="28.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="28.5" cy="37.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="37.5" cy="10.5" r="3.2" fill="#f2b632" stroke="none"/><circle cx="37.5" cy="19.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="37.5" cy="28.5" r="3.2" fill="#245a8c" stroke="none"/><circle cx="37.5" cy="37.5" r="3.2" fill="#245a8c" stroke="none"/></symbol>
 <symbol id="i-fists" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 4v7M14 6l4 6M34 6l-4 6M24 44v-7M14 42l4-6M34 42l-4-6"/><path fill="#f2b632" d="M2 18h8c2-3 5-3 8-3h3c3 0 3 4 1 4.500 2 .5 2 4 0 4.500 2 .5 2 4 0 4.500 2 .5 1 4.500-2 4.500h-8c-2 0-3-1-4-3H2z"/><path fill="#4a94d4" d="M46 18h-8c-2-3-5-3-8-3h-3c-3 0-3 4-1 4.500-2 .5-2 4 0 4.500-2 .5-2 4 0 4.500-2 .5-1 4.500 2 4.500h8c2 0 3-1 4-3h6z"/><path d="M16 19.500h5M16 24h5M16 28.500h5M32 19.500h-5M32 24h-5M32 28.500h-5"/></symbol>
 <symbol id="i-half" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="24" r="18" fill="#fff"/><path fill="#f2b632" d="M24 6a18 18 0 0 1 0 36z"/></symbol>
+<symbol id="i-page" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#fff" d="M9 4h30v40H9z"/><path stroke-width="4.5" stroke-linecap="butt" d="M14 13h20M14 20.500h5M14 28h20M14 35.500h11"/><path stroke="#d8352a" stroke-width="2.500" d="M23 20.500h10"/></symbol>
 <symbol id="i-feather" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#9a77cf" d="M42 5C25 6 13 17 13 34c15 0 28-9 29-29z"/><path d="M31 16L6 43M21 26h9M26 21V13"/></symbol>
 <symbol id="i-crown" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f2b632" d="M7 38V14l9 9 8-14 8 14 9-9v24z"/><path d="M7 32h34"/></symbol>
 <symbol id="i-heart" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#d8315b" d="M24 41C9 31 4 23 6 15c3-9 14-9 18 0 4-9 15-9 18 0 2 8-3 16-18 26z"/></symbol>
