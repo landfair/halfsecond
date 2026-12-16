@@ -1388,7 +1388,7 @@
           <li><b>Keep or lose it.</b> The question's author checks the answers. Right: you keep the chip and score its number. Wrong: it's gone.</li>
           <li><b>Hit the sweet spot.</b> If exactly half the players who answered get your question right, you score ${count >= 3 ? count : 'N'} points (with an odd number answering, either count nearest half counts). But if <b>everyone</b> gets it, or <b>nobody</b> does, you lose ${count >= 3 ? count : 'N'}.</li>
           <li><b>Wrong answer key?</b> If the author's own answer was wrong, they can admit it, or everyone else can challenge it together. Then all the chips bet on it come back and the author loses ${count >= 3 ? count : 'N'}.</li></ol>
-        ${state.sureAi ? `<p class="sure-ai-note">Claude, an AI, helps check the questions and answers, so what you type is sent to Anthropic (without your names).</p>` : ''}
+        ${state.sureAi ? `<p class="sure-ai-note">Google's Gemini AI helps check the questions and answers, so what you type is sent to Google (without your names).</p>` : ''}
         <div class="sure-rack demo">${demo}</div>
         <p>After every question has been asked, the highest total wins.</p></div>
       <button id="start" ${count < 3 || count > 10 ? 'disabled' : ''}>Everyone's in — deal!</button>

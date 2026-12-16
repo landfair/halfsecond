@@ -1,4 +1,4 @@
-// Half Right's AI checks and challenges, played against a stand-in for the Claude API (no key, no cost).
+// Half Right's AI checks and challenges, played against a stand-in for the Gemini API (no key, no cost).
 // Run: node test/sure-ai.test.js
 const { spawn } = require('child_process');
 const http = require('http');
@@ -17,22 +17,21 @@ const api = http.createServer((req, res) => {
   let body = '';
   req.on('data', (d) => (body += d));
   req.on('end', async () => {
-    const request = JSON.parse(body), input = JSON.parse(request.messages[0].content);
-    seen.push({ request, input });
-    if (mode === 'down') { res.writeHead(500, { 'content-type': 'application/json' }); return res.end('{"type":"error","error":{"type":"api_error","message":"down"}}'); }
+    const request = JSON.parse(body), input = JSON.parse(request.contents[0].parts[0].text);
+    seen.push({ url: req.url, input });
+    if (mode === 'down') { res.writeHead(500, { 'content-type': 'application/json' }); return res.end('{"error":{"code":500,"message":"down","status":"INTERNAL"}}'); }
     if (mode === 'hang') return; // never answers
     if (mode === 'slow') await wait(250);
     const out = input.answers
       ? { results: input.answers.map((a) => ({ number: a.number, same: /nole|best/i.test(a.text) })) }
       : { wrong: /ringo|sydney/i.test(input.answer), suggestion: { 'Ringo Starr': 'Pete Best', Sydney: 'Canberra' }[input.answer] ?? '' };
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: request.model, stop_reason: 'end_turn', stop_sequence: null,
-      content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: JSON.stringify(out) }], usage: { input_tokens: 1, output_tokens: 1 } }));
+    res.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: JSON.stringify(out) }] } }] }));
   });
 }).listen(API_PORT);
 
 const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-  env: { ...process.env, PORT, STORE_DIR: '', RECONNECT_GRACE_MS: 100, SURE_CHALLENGE_MS: 500, SURE_AI_TIMEOUT_MS: 600, ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://localhost:${API_PORT}` },
+  env: { ...process.env, PORT, STORE_DIR: '', RECONNECT_GRACE_MS: 100, SURE_CHALLENGE_MS: 500, SURE_AI_TIMEOUT_MS: 600, SURE_AI: '', GEMINI_API_KEY: 'test', SURE_AI_BASE_URL: `http://localhost:${API_PORT}` },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let errors = '';
@@ -77,7 +76,7 @@ function player(name) {
   by('Bob').s.emit('sure-keep'); // insists
   await all((s) => s.phase === 'sure-answer');
   assert.ok(!JSON.stringify(seen.map((x) => x.input)).match(/Ada|Bob|Cat|Dan/), "players' names are never sent");
-  assert.equal(seen[0].request.model, 'claude-haiku-5-5');
+  assert.match(seen[0].url, /gemini-3\.5-flash-lite:generateContent/);
 
   const KEYS = { Ada: 'Pete Best', Bob: 'Sydney', Cat: 'Novak Djokovic', Dan: '1969' };
   for (let qn = 1; qn <= 4; qn++) {

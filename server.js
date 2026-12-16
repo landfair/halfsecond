@@ -1095,7 +1095,7 @@ function plumeView(room, token) {
 // After every question has been asked, the highest total wins.
 // If the writer's own answer was wrong, the question can be cancelled at the reveal: the writer admits it, or
 // everyone else agrees to a challenge. Every chip bet on it goes back, and the writer loses N.
-// With an API key on the server, Claude helps: it warns a writer whose answer looks wrong, and pre-marks answers
+// With AI checking switched on, Gemini helps: it warns a writer whose answer looks wrong, and pre-marks answers
 // the spelling match can't settle (see sure-ai.js).
 const SURE_CHALLENGE_MS = Number(process.env.SURE_CHALLENGE_MS ?? 60000); // an unanswered challenge lapses after this
 const SURE_COLORS = ['#e63946', '#2a9df4', '#f4a261', '#2a9d8f', '#9b5de5', '#f15bb5', '#fee440', '#00bbf9', '#8d6e63', '#adb5bd'];
