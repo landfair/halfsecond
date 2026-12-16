@@ -744,10 +744,6 @@
   .plume-rules p { margin: 4px 0; }
   .plume-card { position: relative; background: white; border: 2px solid #1f1f1f; border-radius: 4px; padding: 22px 18px; width: 100%; max-width: 460px; margin: 0 auto; box-shadow: 0 3px 0 #1f1f1f; }
   .plume-card p { margin: 0; text-align: center; font-family: "Courier New", monospace; font-size: 22px; font-weight: 700; line-height: 1.3; }
-  .plume-card.pickable { text-align: center; cursor: pointer; }
-  body.plume .plume-card.pickable { background: white; color: var(--ink); }
-  body.plume .plume-card.pickable:hover { background: var(--plume-sky); }
-  .plume-offer { display: grid; gap: 10px; width: 100%; }
   .plume-responses { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; width: 100%; }
   .plume-resp { display: block; width: 100%; text-align: left; background: white; color: var(--ink); border: 2px solid #1f1f1f; border-radius: 4px; padding: 10px 12px; box-shadow: none;
     background-image: repeating-linear-gradient(transparent 0 25px, #dcdcdc 25px 26px); }
@@ -1677,7 +1673,7 @@
         <h3>How to win</h3><p>Be the first to collect <b>2n paperclips</b> ${I.clip}, where <i>n</i> is the number of players${count >= 3 ? ` (with ${count} of you: <b>${target}</b>)` : ''}.</p>
         <h3>Gameplay</h3>
         <ol><li><b>Prompts.</b> Everyone invents a prompt, like <i>“${esc(PLUME_EXAMPLES[0])}”</i> or <i>“${esc(PLUME_EXAMPLES[3])}”</i>. They're the deck.</li>
-          <li><b>Selection.</b> The dealer is offered up to five prompts and picks one.</li>
+          <li><b>Selection.</b> Each round, one prompt is drawn at random. Whoever wrote it is the dealer.</li>
           <li><b>Writing.</b> Everyone, dealer included, secretly writes a response. Lies and jokes are fine: deception is part of the game.</li>
           <li><b>Reading.</b> The responses appear, shuffled and anonymous.</li>
           <li><b>Guessing.</b> Starting left of the dealer, match responses to authors. Right: ${I.clip} and guess again. Wrong: your turn ends. Once you've been identified, you can't guess for the rest of the round.</li></ol>
@@ -1734,19 +1730,14 @@
       const left = waiting('wrotePrompt');
       const example = PLUME_EXAMPLES[(pl.roundNo + me.name.length) % PLUME_EXAMPLES.length];
       stage = `<p class="big">${pl.roundNo ? 'Out of prompts!' : 'Invent a prompt'}</p>
-        <p class="sub">${pl.roundNo ? 'Everyone invents another one. ' : ''}Write something anyone could answer: a question, a category, the start of a sentence. Nobody will know it's yours.</p>
+        <p class="sub">${pl.roundNo ? 'Everyone invents another one. ' : ''}Write something anyone could answer: a question, a category, the start of a sentence. When yours comes up, you're the dealer.</p>
         <form class="card" id="plume-prompt-form"><label for="plume-prompt">${pl.myPrompt ? 'Your prompt (you can still change it)' : 'Your prompt'}</label>
           <textarea id="plume-prompt" maxlength="120" rows="2" placeholder="e.g. ${esc(example)}" required>${esc(pl.myPrompt ?? '')}</textarea>
           <button type="submit">${pl.myPrompt ? 'Update' : 'Add to the deck'}</button></form>
         <p class="sub">${left.length ? `Waiting on ${left.join(', ')}…` : ''}</p>`;
-    } else if (state.phase === 'plume-pick') {
-      stage = pl.isDealer
-        ? `<p class="big">You're the dealer.</p><p class="sub">Pick the prompt for this round.</p>
-           <div class="plume-offer">${pl.offer.map((t, i) => `<button type="button" class="plume-card pickable" data-offer="${i}"><p>${esc(t)}</p></button>`).join('')}</div>`
-        : `${PLUME_GHOST}<p class="big">${d} is choosing a prompt…</p><p class="sub">${plural(pl.promptsLeft, 'prompt')} in the deck.</p>`;
     } else if (state.phase === 'plume-write') {
       const left = waiting('answered');
-      stage = `${plumeCard(pl.prompt)}
+      stage = `<p class="sub">${pl.isDealer ? "Your prompt came up, so you're the dealer." : `${d}'s prompt, so ${d} is the dealer.`}</p>${plumeCard(pl.prompt)}
         <form class="card" id="plume-answer-form"><label for="plume-answer">${pl.myAnswer ? 'Your response (you can still change it)' : 'Your secret response'}</label>
           <textarea id="plume-answer" maxlength="200" rows="3" required>${esc(pl.myAnswer ?? '')}</textarea>
           <button type="submit">${pl.myAnswer ? 'Update' : 'Send'}</button></form>
@@ -1774,7 +1765,6 @@
     });
     submit('plume-prompt-form', 'plume-prompt', 'plume-prompt');
     submit('plume-answer-form', 'plume-answer', 'plume-answer');
-    app.querySelectorAll('[data-offer]').forEach((b) => (b.onclick = () => socket.emit('plume-pick', { i: Number(b.dataset.offer) })));
     app.querySelectorAll('[data-resp]').forEach((b) => (b.onclick = () => { const id = Number(b.dataset.resp); plumePickCard = plumePickCard === id ? null : id; render(); }));
     app.querySelectorAll('[data-author]').forEach((b) => (b.onclick = () => { socket.emit('plume-guess', { id: plumePickCard, name: b.dataset.author }); plumePickCard = null; }));
     document.getElementById('plume-next')?.addEventListener('click', () => socket.emit('plume-next'));
@@ -1786,8 +1776,7 @@
     const left = (flag) => state.players.filter((p) => p.connected && !pl[flag][p.name]).map((p) => esc(p.name));
     if (state.phase === 'plume-prompts') return `<div class="plume-title big"><span>nom de plume</span><small>Who's behind the words?</small></div>${PLUME_GHOST}
       <p class="screen-say">${pl.roundNo ? 'Out of prompts! ' : ''}Everyone, invent a prompt on your phone. ${left('wrotePrompt').length ? `Waiting on ${left('wrotePrompt').join(', ')}.` : ''}</p>`;
-    if (state.phase === 'plume-pick') return `${PLUME_GHOST}<p class="screen-big">${d} is choosing a prompt…</p>`;
-    if (state.phase === 'plume-write') return `${plumeCard(pl.prompt)}<p class="screen-say">Everyone, write a response. ${left('answered').length ? `Waiting on ${left('answered').join(', ')}.` : ''}</p>`;
+    if (state.phase === 'plume-write') return `${plumeCard(pl.prompt)}<p class="screen-say">It's ${d}'s prompt, so ${d} deals. Everyone, write a response. ${left('answered').length ? `Waiting on ${left('answered').join(', ')}.` : ''}</p>`;
     if (state.phase === 'plume-guess') return `${plumeCard(pl.prompt)}<p class="screen-say">${esc(pl.guesserName)} is guessing…</p>${plumeResponses()}${plumeLog()}`;
     return `${plumeCard(pl.prompt)}<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>${plumeResponses({ reveal: true })}`;
   }

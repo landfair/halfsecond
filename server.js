@@ -959,15 +959,14 @@ function simView(room, token) {
 
 // ---------- nom de plume (3–10 players; by Aaron Ritzenberg, Alexander Landfair & Rowan Landfair) ----------
 // Who's behind the words? Instead of printed cards, everyone first invents a prompt; those prompts are the deck
-// (and when it runs out, everyone invents another). Each round the dealer is offered up to five prompts and picks
-// one; everyone, dealer included, secretly writes an answer; the answers are shown anonymously; then, starting left
+// (and when it runs out, everyone invents another). Each round draws one prompt at random, and whoever wrote it
+// is the dealer, so everyone deals once before the deck runs out. Everyone, dealer included, secretly writes an answer; the answers are shown anonymously; then, starting left
 // of the dealer, players match answers to authors. A right match earns a paperclip and another guess; a wrong one
 // passes the turn on. Once your answer is identified, you can't guess for the rest of the round.
 // First to 2n paperclips (n = number of players) wins.
 // With two or more people in the lobby, the game master can add a bot (Claude, see plume-bot.js) as one more player.
 const PLUME_PROMPT_MAX = 120;
 const PLUME_ANSWER_MAX = 200;
-const PLUME_OFFER = 5;
 const plumeDealer = (room) => room.plume.order[room.plume.dealer];
 
 function plumeStart(room) {
@@ -975,10 +974,9 @@ function plumeStart(room) {
   room.plume = {
     order,
     target: 2 * order.length,
-    dealer: Math.floor(Math.random() * order.length),
+    dealer: 0, // index in order: whoever wrote this round's prompt
     pile: [], // invented prompts not yet used: { text, by }
     written: {}, // this prompt round's prompts, by token
-    offer: [], // the prompts the dealer is choosing from (indices into pile)
     prompt: null,
     answers: {}, // token → answer
     cards: [], // this round's answers in shuffled order: { id, by }
@@ -995,21 +993,29 @@ function plumeStart(room) {
 
 const plumeHere = (room) => room.players.filter((p) => p.connected);
 
-/** Everyone who's here has invented a prompt: shuffle them into the pile and go on to the dealer's pick. */
+/** Everyone who's here has invented a prompt: add them to the pile and start a round. */
 function plumeCheckPrompts(room) {
   const pl = room.plume;
   if (room.phase !== 'plume-prompts' || !plumeHere(room).every((p) => p.token in pl.written)) return;
-  pl.pile.push(...Simpatico.shuffle(Object.entries(pl.written).map(([by, text]) => ({ text, by }))));
+  pl.pile.push(...Object.entries(pl.written).map(([by, text]) => ({ text, by })));
   pl.written = {};
-  plumeOffer(room);
+  plumeDeal(room);
 }
 
-/** The dealer draws up to five prompts to choose from. */
-function plumeOffer(room) {
+/** Start a round with a prompt drawn at random; its author deals. Someone who's away can't deal, so their prompt waits. */
+function plumeDeal(room) {
   const pl = room.plume;
-  if (!pl.pile.length) { room.phase = 'plume-prompts'; return; } // out of prompts: everyone invents another
-  pl.offer = Simpatico.shuffle(pl.pile.map((_, i) => i)).slice(0, PLUME_OFFER);
-  room.phase = 'plume-pick';
+  pl.prompt = null;
+  pl.cards = [];
+  pl.answers = {};
+  const ready = pl.pile.filter((x) => find(room, x.by)?.connected);
+  if (!ready.length) { room.phase = 'plume-prompts'; return; } // out of prompts: everyone invents another
+  const drawn = ready[Math.floor(Math.random() * ready.length)];
+  pl.pile.splice(pl.pile.indexOf(drawn), 1);
+  pl.prompt = drawn.text;
+  pl.dealer = pl.order.indexOf(drawn.by);
+  pl.roundNo += 1;
+  room.phase = 'plume-write';
 }
 
 /** The next connected player clockwise (after index i in the order) who passes the test. */
@@ -1064,15 +1070,6 @@ function plumeWritePrompt(room, token, text) {
   plumeCheckPrompts(room);
 }
 
-function plumePick(room, i) {
-  const pl = room.plume;
-  pl.prompt = pl.pile.splice(pl.offer[i], 1)[0].text;
-  pl.offer = [];
-  pl.answers = {};
-  pl.roundNo += 1;
-  room.phase = 'plume-write';
-}
-
 function plumeAnswer(room, token, text) {
   room.plume.answers[token] = text;
   plumeCheckAnswers(room);
@@ -1110,7 +1107,7 @@ function plumeBotJob(room) {
   const pl = room.plume;
   const bot = pl && room.players.find((p) => p.bot);
   if (!bot) return null;
-  const todo = { 'plume-prompts': !(bot.token in pl.written), 'plume-pick': plumeDealer(room) === bot.token,
+  const todo = { 'plume-prompts': !(bot.token in pl.written),
     'plume-write': !(bot.token in pl.answers), 'plume-guess': pl.guesser === bot.token }[room.phase];
   return todo ? { bot, key: `${room.phase} ${pl.roundNo} ${pl.log.length}` } : null;
 }
@@ -1129,9 +1126,6 @@ async function plumeBotPlay(room) {
   let move = null;
   if (room.phase === 'plume-prompts') {
     move = PlumeBot.invent().then((text) => () => plumeWritePrompt(room, bot.token, text));
-  } else if (room.phase === 'plume-pick') {
-    const i = Math.floor(Math.random() * pl.offer.length);
-    move = () => plumePick(room, i);
   } else if (room.phase === 'plume-write') {
     move = PlumeBot.respond(pl.prompt, past.map((h) => ({ prompt: h.prompt, responses: others(h.answers).map(([, text]) => text) })))
       .then((text) => () => plumeAnswer(room, bot.token, text));
@@ -1166,11 +1160,8 @@ function plumeView(room, token) {
     roundNo: pl.roundNo,
     dealerName: name(dealer),
     isDealer: token === dealer,
-    promptsLeft: pl.pile.length,
     wrotePrompt: Object.fromEntries(room.players.map((p) => [p.name, p.token in pl.written])),
     myPrompt: token ? pl.written[token] ?? null : null,
-    // Only the dealer sees the prompts on offer (never who wrote them).
-    offer: room.phase === 'plume-pick' && token === dealer ? pl.offer.map((i) => pl.pile[i].text) : [],
     prompt: pl.prompt,
     myAnswer: token ? pl.answers[token] ?? null : null,
     answered: Object.fromEntries(room.players.map((p) => [p.name, p.token in pl.answers])),
@@ -1664,6 +1655,8 @@ io.on('connection', (socket) => {
       existing.avatar = cleanAvatar(avatar) ?? existing.avatar;
       clearTimeout(existing.dropTimer);
       if (!room.players.some((p) => p.token === room.gm && p.connected)) room.gm = token;
+      // Games saved when dealers still chose the prompt.
+      if (room.phase === 'plume-pick') plumeDeal(room);
       // If the server restarted while the last question was being checked, pick up from there.
       if (room.game === 'sure' && room.sure && room.players.every((p) => p.token in room.sure.questions)) sureCheckWritten(room);
       return enter(room, existing, ack);
@@ -2086,14 +2079,6 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  // The dealer picks one of the prompts on offer (by its place in the offer).
-  socket.on('plume-pick', ({ i } = {}) => {
-    const { room, player } = plumeCtx('plume-pick');
-    if (!room || plumeDealer(room) !== player.token || !Number.isInteger(i) || !(i in room.plume.offer)) return;
-    plumePick(room, i);
-    broadcast(room);
-  });
-
   // A secret answer (it can be changed until everyone's in).
   socket.on('plume-answer', ({ text } = {}) => {
     const { room, player } = plumeCtx('plume-write');
@@ -2111,15 +2096,11 @@ io.on('connection', (socket) => {
     if (who && plumeGuess(room, player, id, who.token)) broadcast(room);
   });
 
-  // After the reveal, the dealer (or the host) deals the next round: the next player clockwise deals.
+  // After the reveal, the dealer (or the host) starts the next round: another prompt, and its author deals.
   socket.on('plume-next', () => {
     const { room, player } = plumeCtx('plume-reveal');
     if (!room || (plumeDealer(room) !== player.token && room.gm !== player.token)) return;
-    const pl = room.plume;
-    pl.dealer = pl.order.indexOf(plumeNextFrom(room, pl.dealer));
-    pl.prompt = null;
-    pl.cards = [];
-    plumeOffer(room);
+    plumeDeal(room);
     broadcast(room);
   });
 
@@ -2300,11 +2281,7 @@ function afterDeparture(room) {
     sureCheckChallenge(room);
   }
   if (room.game === 'plume' && room.plume) {
-    // Nobody waits on a player who's gone: a departed dealer passes the deal, a departed guesser the turn.
-    if (room.phase === 'plume-pick' && !find(room, plumeDealer(room))?.connected) {
-      room.plume.dealer = room.plume.order.indexOf(plumeNextFrom(room, room.plume.dealer));
-      plumeOffer(room);
-    }
+    // Nobody waits on a player who's gone: a departed guesser passes the turn.
     plumeCheckPrompts(room);
     plumeCheckAnswers(room);
     if (room.phase === 'plume-guess' && !find(room, room.plume.guesser)?.connected) plumeNextGuesser(room);

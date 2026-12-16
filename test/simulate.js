@@ -897,20 +897,20 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     await syncAll(phase('plume-prompts'));
     assert.equal(NP[0].state.plume.target, 8, '2n paperclips to win');
     let rounds = 0, promptRounds = 0, rightGuesses = 0;
+    const dealers = [];
     const secret = {}; // what each player wrote this round (the test knows; the views mustn't tell)
     while (NP[0].state.phase !== 'over') {
       const ph = NP[0].state.phase;
       if (ph === 'plume-prompts') {
         promptRounds++;
         for (const p of NP) p.s.emit('plume-prompt', { text: `${p.name}'s prompt #${promptRounds}` });
-        await syncAll((s) => s.phase === 'plume-pick');
-      } else if (ph === 'plume-pick') {
-        const dealer = by(NP[0].state.plume.dealerName);
-        for (const p of NP) assert.equal(p.state.plume.offer.length > 0, p === dealer, 'only the dealer sees the prompts on offer');
-        assert.ok(dealer.state.plume.offer.length <= 5);
-        dealer.s.emit('plume-pick', { i: 0 });
         await syncAll((s) => s.phase === 'plume-write');
+      } else if (ph === 'plume-write') {
+        const { dealerName, prompt } = NP[0].state.plume;
+        assert.equal(prompt, `${dealerName}'s prompt #${promptRounds}`, 'whoever wrote the prompt deals');
         rounds++;
+        dealers.push(dealerName);
+        if (rounds % 4 === 0) assert.equal(new Set(dealers.slice(-4)).size, 4, 'everyone deals once per deck');
         for (const p of NP) { secret[p.name] = `${p.name} wrote this in round ${rounds}`; p.s.emit('plume-answer', { text: secret[p.name] }); }
         await syncAll((s) => s.phase !== 'plume-write');
         // Guessing starts left of the dealer.
@@ -954,7 +954,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
       } else if (ph === 'plume-reveal') {
         assert.ok(NP[0].state.plume.cards.every((c) => c.by), 'the reveal shows every author');
         by(NP[0].state.plume.dealerName).s.emit('plume-next');
-        await syncAll((s) => ['plume-pick', 'plume-prompts'].includes(s.phase));
+        await syncAll((s) => ['plume-write', 'plume-prompts'].includes(s.phase));
       }
       assert.ok(rounds < 60, 'the game ends');
     }

@@ -77,7 +77,6 @@ function join(name) {
         const pl = p.st?.plume, at = `${p.name} ${p.st?.phase} ${pl?.roundNo} ${pl?.log.length}`;
         if (!pl) continue;
         if (p.st.phase === 'plume-prompts') once(at, () => p.s.emit('plume-prompt', { text: `Prompt from person ${people.indexOf(p)}` }));
-        if (p.st.phase === 'plume-pick' && pl.isDealer) once(at, () => p.s.emit('plume-pick', { i: 0 }));
         if (p.st.phase === 'plume-write') once(at, () => p.s.emit('plume-answer', { text: `person ${people.indexOf(p)} in round ${pl.roundNo}` }));
         if (p.st.phase === 'plume-guess' && pl.myGuess) once(at, () => {
           const c = pl.cards.find((x) => !x.by && !x.mine);
