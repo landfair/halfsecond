@@ -1,24 +1,16 @@
-// Half Right's AI helper (Google's Gemini). It does two small jobs, and the game works without either:
+// Half Right's AI helper (Claude). It does two small jobs, and the game works without either:
 //   sameAnswers: which players' answers mean the same thing as the writer's answer ("Nole" = "Novak Djokovic")
 //   checkKey:    whether a writer's own answer looks wrong, so they can fix it before anyone plays it
-// On Cloud Run, set SURE_AI=google: the server signs in as itself, so there is no key to keep. Elsewhere, a
-// GEMINI_API_KEY turns it on. Any failure (slow, down, over the daily cap) returns null, and the game falls
-// back to the spelling match in sure.js. The writer always has the last word.
+// It is on only when the server has an ANTHROPIC_API_KEY. Any failure (slow, down, over the daily cap)
+// returns null, and the game falls back to the spelling match in sure.js. The writer always has the last word.
 // Only questions and answers are sent, never players' names.
-const MODEL = 'gemini-3.5-flash-lite';
+const Anthropic = require('@anthropic-ai/sdk');
+
+const MODEL = 'claude-haiku-5-5';
 const TIMEOUT_MS = Number(process.env.SURE_AI_TIMEOUT_MS ?? 6000); // players are waiting
 const MAX_PER_DAY = Number(process.env.SURE_AI_MAX_PER_DAY ?? 3000); // anyone can open a game, so cap the bill
-const onGoogleCloud = process.env.SURE_AI === 'google';
-const enabled = onGoogleCloud || !!process.env.GEMINI_API_KEY;
-
-let client = null;
-if (enabled) {
-  const { GoogleGenAI } = require('@google/genai');
-  const httpOptions = { timeout: TIMEOUT_MS, retryOptions: { attempts: 1 }, ...(process.env.SURE_AI_BASE_URL && { baseUrl: process.env.SURE_AI_BASE_URL }) };
-  client = new GoogleGenAI(onGoogleCloud
-    ? { vertexai: true, project: process.env.GOOGLE_CLOUD_PROJECT, location: 'global', httpOptions }
-    : { vertexai: false, apiKey: process.env.GEMINI_API_KEY, httpOptions });
-}
+const enabled = !!process.env.ANTHROPIC_API_KEY;
+const client = enabled ? new Anthropic({ timeout: TIMEOUT_MS, maxRetries: 0 }) : null;
 
 let day = '';
 let calls = 0;
@@ -45,30 +37,20 @@ const object = (properties) => ({ type: 'object', properties, required: Object.k
 
 async function ask(system, input, schema) {
   if (!enabled || !underCap()) return null;
-  let timer;
   try {
-    const request = client.models.generateContent({
+    const response = await client.messages.create({
       model: MODEL,
-      contents: JSON.stringify(input),
-      config: {
-        systemInstruction: system,
-        maxOutputTokens: 3000, // includes any thinking
-        thinkingConfig: { thinkingLevel: 'LOW' },
-        responseMimeType: 'application/json',
-        responseJsonSchema: schema,
-      },
+      max_tokens: 3000, // includes any thinking
+      system,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+      messages: [{ role: 'user', content: JSON.stringify(input) }],
     });
-    // The request has its own timeout; this one also covers signing in.
-    const tooSlow = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS + 200); });
-    const response = await Promise.race([request, tooSlow]);
-    if (response.candidates?.[0]?.finishReason !== 'STOP') return null; // declined or cut off
-    return JSON.parse(response.text);
+    if (response.stop_reason !== 'end_turn') return null; // declined or cut off
+    return JSON.parse(response.content.find((b) => b.type === 'text').text);
   } catch (e) {
-    // Never log the request or the full message: they can hold what players typed.
-    console.error(`Half Right AI check failed: ${e.name} ${e.status ?? ''}`);
+    // Never log the request: it holds what players typed.
+    console.error(`Half Right AI check failed: ${e instanceof Anthropic.APIError ? `${e.constructor.name} ${e.status ?? ''}` : e.name}`);
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
