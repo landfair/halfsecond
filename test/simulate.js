@@ -960,7 +960,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     }
     const winner = NP[0].state.players.find((p) => p.name === NP[0].state.plume.winnerName);
     assert.ok(winner && winner.score === 8, 'the winner has 2n paperclips');
-    assert.ok(promptRounds >= 2, 'a new prompt round when the deck runs out');
+    assert.equal(promptRounds, Math.ceil(rounds / 4), 'a new prompt round whenever the deck runs out');
     console.log(`nom de plume works: ${winner.name} won with 8 📎 after ${rounds} rounds, ${promptRounds} prompt rounds, ${rightGuesses} right guesses.`);
     NP.forEach((p) => p.s.close());
   }

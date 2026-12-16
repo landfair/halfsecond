@@ -82,6 +82,7 @@ function createRoom(code = newCode()) {
     code,
     players: [], // in join order; players[0] is the first to join
     gm: null, // token of the game master
+    gmAway: null, // the game master someone is standing in for; they get the role back when they return
     tiebreaker: null, // token of the player who settles a tied vote
     phase: 'lobby', // lobby | ready | pricing | armed | reveal | voting | tiebreak | spending | roundover | over
     round: 1, // 1 to ROUNDS; each round ends when someone spends their last chip
@@ -449,6 +450,7 @@ function libNext(room) {
     const next = room.players[(at + k) % room.players.length];
     if (next.connected) { room.gm = next.token; break; }
   }
+  room.gmAway = null; // it's a new round's asker now
   libNewRound(room);
 }
 
@@ -1497,7 +1499,7 @@ const SAVE_DELAY_MS = 300;
 
 /** The game without what can't (or needn't) be saved: timers, live connections, and drawings. */
 function saveable(room) {
-  const { timer, cleanupTimer, saveTimer, savedAvatars, displays, ...rest } = room;
+  const { timer, cleanupTimer, saveTimer, settleTimer, savedAvatars, displays, ...rest } = room;
   return { ...rest, players: room.players.map(({ dropTimer, socketId, avatar, ...p }) => p) };
 }
 
@@ -1530,7 +1532,7 @@ function restoreRoom(code) {
     restoring.set(code, store.load(code).then((saved) => {
       if (!saved || rooms.has(code)) return rooms.get(code) ?? null;
       const room = Object.assign(createRoom(code), saved.room, {
-        displays: new Set(), timer: null, cleanupTimer: null, saveTimer: null,
+        displays: new Set(), timer: null, cleanupTimer: null, saveTimer: null, settleTimer: null,
         savedAvatars: new Set(Object.keys(saved.avatars)),
       });
       // Games saved before challenges existed don't have these.
@@ -1558,6 +1560,7 @@ function scheduleCleanup(room) {
     if (room.displays.size || peopleHere(room).length) return;
     clearTimeout(room.timer);
     clearTimeout(room.saveTimer);
+    clearTimeout(room.settleTimer);
     rooms.delete(room.code);
     store.remove(room.code).catch(() => {});
   }, EMPTY_ROOM_TTL_MS);
@@ -1622,6 +1625,7 @@ io.on('connection', (socket) => {
     const next = room.players.find((p) => p.name === name && p.connected && !p.bot && p.token !== room.gm);
     if (!next) return;
     room.gm = next.token;
+    room.gmAway = null;
     broadcast(room);
   });
 
@@ -1654,7 +1658,11 @@ io.on('connection', (socket) => {
       existing.connected = true;
       existing.avatar = cleanAvatar(avatar) ?? existing.avatar;
       clearTimeout(existing.dropTimer);
-      if (!room.players.some((p) => p.token === room.gm && p.connected)) room.gm = token;
+      if (room.gmAway === token) Object.assign(room, { gm: token, gmAway: null });
+      // After a restart everyone comes back one by one. Give them all a moment before carrying on without anyone.
+      if (room.players.some((p) => !p.connected)) {
+        room.settleTimer ??= setTimeout(() => { room.settleTimer = null; afterDeparture(room); }, RECONNECT_GRACE_MS);
+      }
       // Games saved when dealers still chose the prompt.
       if (room.phase === 'plume-pick') plumeDeal(room);
       // If the server restarted while the last question was being checked, pick up from there.
@@ -1677,7 +1685,7 @@ io.on('connection', (socket) => {
     }
     const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
     room.players.push(player);
-    if (!room.gm || !find(room, room.gm)) room.gm = token; // first phone in (e.g. after a big screen) is game master
+    if (!room.gm || !find(room, room.gm) || room.gmAway === token) Object.assign(room, { gm: token, gmAway: null }); // first phone in (e.g. after a big screen) is game master
     enter(room, player, ack);
   });
 
@@ -2237,7 +2245,9 @@ io.on('connection', (socket) => {
     clearTimeout(player.dropTimer);
     if (room.phase === 'lobby') room.players = room.players.filter((p) => p !== player);
     else player.connected = false;
+    const wasGM = room.gm === player.token;
     afterDeparture(room);
+    if (wasGM) room.gmAway = null; // they chose to go, so the role moves for good
   });
 
   socket.on('disconnect', () => {
@@ -2265,8 +2275,11 @@ function afterDeparture(room) {
     broadcast(room); // the big screen still shows who's here
     return;
   }
-  // If the host is gone for good, the next player takes over hosting (and stops playing).
-  if (!connected.some((p) => p.token === room.gm)) room.gm = connected[0].token;
+  // If the game master is gone, someone stands in until they're back.
+  if (!connected.some((p) => p.token === room.gm)) {
+    room.gmAway ??= room.gm;
+    room.gm = connected[0].token;
+  }
   if (room.phase === 'tiebreak' && !connected.some((p) => p.token === room.tiebreaker)) pickTiebreaker(room);
   checkBuzz(room);
   checkVotes(room);

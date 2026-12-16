@@ -13,7 +13,7 @@ const STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'halfsecond-store-'));
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 const startServer = () => new Promise((resolve) => {
-  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, ANTHROPIC_API_KEY: '', PORT, STORE_DIR }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, ANTHROPIC_API_KEY: '', PORT, STORE_DIR, RECONNECT_GRACE_MS: 400 }, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stderr.on('data', (d) => process.stderr.write(`[server] ${d}`));
   child.stdout.once('data', () => resolve(child));
 });
@@ -59,9 +59,12 @@ setTimeout(() => { console.error('Timed out.'); finish(1); }, 60000).unref();
 
   // …and both players reload. Their phones still know the game code and their own token.
   A = phone('Ari', 'ari-token'); B = phone('Bea', 'bea-token');
+  // Bea's phone happens to get back first. That doesn't make her game master.
+  assert.ok((await B.call('join', { code, name: 'Bea', avatar: undefined })).ok);
+  await B.until((s) => s.phase === 'turn');
+  assert.equal(B.state.host.name, 'Ari', 'the first phone back leaves the game master alone');
   const back = await A.call('join', { code, name: 'Ari', avatar: undefined });
   assert.ok(back.ok, `rejoined after the restart (${back.error ?? ''})`);
-  assert.ok((await B.call('join', { code, name: 'Bea', avatar: undefined })).ok);
   const a = await A.until((s) => s.phase === 'turn' && s.ant);
   const b = await B.until((s) => s.phase === 'turn');
   assert.deepEqual(a.ant.board, before.a.ant.board, 'same board');
@@ -80,7 +83,33 @@ setTimeout(() => { console.error('Timed out.'); finish(1); }, 60000).unref();
   const screen = io(URL, { forceNew: true, reconnection: false });
   assert.ok((await new Promise((r) => screen.emit('watch', { code }, r))).ok, 'the big screen reconnects');
 
-  console.log('Games survive a server restart.');
+  // A game master who drops out for a while gets a stand-in, then the role back.
+  const refresh = async (p) => { const q = phone(p.name, p.name === 'Ari' ? 'ari-token' : 'bea-token'); await q.call('join', { code, name: p.name, avatar: undefined }); await q.until(() => true); return q; };
+  A.s.close();
+  await wait(100);
+  A = await refresh(A);
+  assert.equal(A.state.host.name, 'Ari', 'a quick refresh changes nothing');
+  A.s.close();
+  await B.until((s) => s.host.name === 'Bea');
+  A = await refresh(A);
+  assert.equal(A.state.host.name, 'Ari', 'the game master gets the role back');
+  // After a restart, if the game master never shows up, someone takes over.
+  await wait(600);
+  await new Promise((r) => { srv.once('exit', r); srv.kill(); });
+  A.s.close(); B.s.close(); screen.close();
+  srv = await startServer();
+  B = await refresh(B);
+  assert.equal(B.state.host.name, 'Ari');
+  await B.until((s) => s.host.name === 'Bea');
+  A = await refresh(A);
+  assert.equal(A.state.host.name, 'Ari');
+  // Leaving on purpose hands it over for good.
+  A.s.emit('leave');
+  await B.until((s) => s.host.name === 'Bea');
+  A = await refresh(A);
+  assert.equal(A.state.host.name, 'Bea', 'a game master who left on purpose comes back as a player');
+
+  console.log('Games survive a server restart, and the game master keeps the role.');
   [A.s, B.s, screen].forEach((s) => s.close());
   fs.rmSync(STORE_DIR, { recursive: true, force: true });
   finish(0);
