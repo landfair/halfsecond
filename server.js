@@ -47,9 +47,21 @@ const MAX_AVATAR_CHARS = 150_000; // a drawn profile picture, as a PNG data URL
 const EMPTY_ROOM_TTL_MS = 30 * 60 * 1000;
 // A refresh or a brief signal drop shouldn't count as leaving: wait this long before moving on without them.
 const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS ?? 30000);
+// Only our own script files run, so text a player types can never run as code even if a page forgot to escape it.
+// Firebase Hosting serves the page in production, so firebase.json has the same headers (a test keeps them equal).
+const GAME_SERVER = 'halfsecond-114012069888.us-east1.run.app';
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    'font-src https://fonts.gstatic.com', "img-src 'self' data:", `connect-src 'self' https://${GAME_SERVER} wss://${GAME_SERVER}`,
+    "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'"].join('; '),
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+};
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => { res.set(SECURITY_HEADERS); next(); });
 app.use(express.static(path.join(__dirname, 'public')));
 const server = http.createServer(app);
 // The page may be served from Firebase Hosting while this server runs on Cloud Run.
@@ -62,7 +74,30 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ??
     'https://halfsecond-97b54.web.app',
     'https://halfsecond-97b54.firebaseapp.com',
   ].join(',')).split(',').filter(Boolean);
-const io = new Server(server, { cors: { origin: ALLOWED_ORIGINS } });
+const io = new Server(server, { cors: { origin: ALLOWED_ORIGINS }, maxHttpBufferSize: 300_000 }); // the biggest message is a drawing
+
+// ---------- limits, so one visitor can't swamp the server ----------
+// Generous, because a whole class can share one internet address.
+const MAX_SOCKETS_PER_ADDRESS = 300;
+const MAX_ROOMS_PER_ADDRESS = 120; // new games per 10 minutes
+const MAX_WRONG_CODES = 12; // per phone, per minute, so codes can't be guessed by trying them all…
+const MAX_WRONG_CODES_PER_ADDRESS = 300; // …nor from many tabs, without one joker locking out their whole class
+/** Cloud Run adds the visitor's real address last; anything before it could be made up. */
+const addressOf = (socket) => String(socket.handshake.headers['x-forwarded-for'] ?? '').split(',').pop().trim() || socket.handshake.address;
+/** Counts events per address in fixed windows. `hit` counts one; `over` only looks. */
+function limiter(max, windowMs) {
+  let counts = new Map();
+  setInterval(() => { counts = new Map(); }, windowMs).unref();
+  return { hit: (key) => counts.set(key, (counts.get(key) ?? 0) + 1), over: (key) => (counts.get(key) ?? 0) >= max };
+}
+const roomLimit = limiter(MAX_ROOMS_PER_ADDRESS, 10 * 60 * 1000);
+const wrongCodes = limiter(MAX_WRONG_CODES, 60 * 1000);
+const wrongCodesFrom = limiter(MAX_WRONG_CODES_PER_ADDRESS, 60 * 1000);
+const socketsFrom = new Map(); // address -> open connections
+io.use((socket, next) => ((socketsFrom.get(addressOf(socket)) ?? 0) >= MAX_SOCKETS_PER_ADDRESS ? next(new Error('Too many connections.')) : next()));
+
+/** A player's secret seat token, as made by the page. Names like "constructor" would confuse lookups. */
+const validToken = (token) => typeof token === 'string' && /^[\w-]{1,64}$/.test(token) && !(token in {});
 
 /** @type {Map<string, Room>} */
 const rooms = new Map();
@@ -143,7 +178,8 @@ const contestants = (room) => room.players.filter((p) => p.token !== room.gm);
 const judges = (room) => contestants(room).filter((p) => p.connected && p.token !== room.buzzer);
 
 function cleanName(name) {
-  return String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
+  const clean = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME) : '';
+  return clean in {} ? `${clean.slice(0, MAX_NAME - 1)}.` : clean; // "constructor" and the like would confuse lookups by name
 }
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -349,7 +385,7 @@ const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answ
 const LIB_MAX_PROMPT = 200;
 const LIB_MAX_ANSWER = 300;
 const LIB_POINTS = { foundReal: 2, fooled: 1, stumped: 3, wroteReal: 2 };
-const cleanText = (text, max) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const cleanText = (text, max) => (typeof text === 'string' ? text : '').replace(/\s+/g, ' ').trim().slice(0, max);
 const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 function shuffle(list) {
   const a = [...list];
@@ -1569,6 +1605,30 @@ function scheduleCleanup(room) {
 // ---------- sockets ----------
 
 io.on('connection', (socket) => {
+  const address = addressOf(socket);
+  socketsFrom.set(address, (socketsFrom.get(address) ?? 0) + 1);
+  let allowance = 100; // messages this connection may send at once; refills at 40 a second
+  let refilled = Date.now();
+
+  /** Like socket.on, but anyone can send anything: a malformed message must never bring the server down. */
+  const on = (event, handler) => socket.on(event, async (...args) => {
+    if (event !== 'disconnect') {
+      const now = Date.now();
+      allowance = Math.min(100, allowance + (now - refilled) * 0.04);
+      refilled = now;
+      if (allowance < 1) return;
+      allowance -= 1;
+    }
+    const ack = typeof args.at(-1) === 'function' ? args.at(-1) : undefined;
+    const data = args[0] && typeof args[0] === 'object' && !Array.isArray(args[0]) ? args[0] : {};
+    try {
+      await handler(data, ack);
+    } catch (e) {
+      console.error(`"${event}" failed:`, e.stack);
+      ack?.({ ok: false, error: 'Something went wrong. Try again.' });
+    }
+  });
+
   const ctx = () => {
     const room = rooms.get(socket.data.code);
     const player = room && find(room, socket.data.token);
@@ -1598,17 +1658,50 @@ io.on('connection', (socket) => {
     socket.emit('state', viewFor(room, null));
   }
 
-  const newRoom = (game) => Object.assign(createRoom(), { game: GAMES.includes(game) ? game : 'trivia' });
-  socket.on('host-screen', ({ game } = {}, ack) => watch(newRoom(game), ack));
+  /** One connection, one game: starting or joining another gives up this seat, so old rooms aren't kept alive. */
+  function vacate(keep) {
+    const screenRoom = rooms.get(socket.data.display);
+    if (screenRoom && screenRoom !== keep) {
+      screenRoom.displays.delete(socket.id);
+      socket.leave(screenRoom.code);
+      socket.data.display = null;
+      if (!screenRoom.displays.size && !peopleHere(screenRoom).length) scheduleCleanup(screenRoom);
+    }
+    if (ctx().room && ctx().room !== keep) leaveRoom();
+  }
 
-  socket.on('watch', async ({ code } = {}, ack) => {
-    const room = await restoreRoom(String(code ?? '').trim().toUpperCase());
-    if (!room) return ack?.({ ok: false, error: 'That game has ended.' });
+  /** May this visitor open another room? Counts it if so. */
+  function mayOpen(ack) {
+    if (roomLimit.over(address)) { ack?.({ ok: false, error: 'Too many new games from here. Try again in a few minutes.' }); return false; }
+    roomLimit.hit(address);
+    return true;
+  }
+
+  /** The room with this code, unless this visitor has been trying code after code. */
+  async function lookUp(code, ack, missing) {
+    code = typeof code === 'string' ? code.trim().toUpperCase() : '';
+    if (wrongCodes.over(socket.id) || wrongCodesFrom.over(address)) { ack?.({ ok: false, error: 'Too many wrong codes. Wait a minute and try again.' }); return null; }
+    const room = /^[A-Z]{4}$/.test(code) ? await restoreRoom(code) : null; // in memory, or saved before a server restart
+    if (!room) { wrongCodes.hit(socket.id); wrongCodesFrom.hit(address); ack?.({ ok: false, error: missing(code) }); }
+    return room;
+  }
+
+  const newRoom = (game) => Object.assign(createRoom(), { game: GAMES.includes(game) ? game : 'trivia' });
+  on('host-screen', ({ game } = {}, ack) => {
+    if (!mayOpen(ack)) return;
+    vacate();
+    watch(newRoom(game), ack);
+  });
+
+  on('watch', async ({ code } = {}, ack) => {
+    const room = await lookUp(code, ack, () => 'That game has ended.');
+    if (!room) return;
+    vacate(room);
     watch(room, ack);
   });
 
   // The big screen or the game master can switch the whole game's look (everyone's phone follows).
-  socket.on('setTheme', ({ theme } = {}) => {
+  on('setTheme', ({ theme } = {}) => {
     if (!['fun', 'ewp'].includes(theme)) return;
     const room = rooms.get(socket.data.display) ?? ctx().room;
     if (!room) return;
@@ -1619,7 +1712,7 @@ io.on('connection', (socket) => {
   });
 
   // In the lobby, the game master can hand the role to another player.
-  socket.on('makeGM', ({ name } = {}) => {
+  on('makeGM', ({ name } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     const next = room.players.find((p) => p.name === name && p.connected && !p.bot && p.token !== room.gm);
@@ -1629,11 +1722,13 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('create', ({ name, token, avatar, game } = {}, ack) => {
+  on('create', ({ name, token, avatar, game } = {}, ack) => {
     name = cleanName(name);
     if (!name) return ack?.({ ok: false, error: 'Enter your name.' });
     if (!cleanAvatar(avatar)) return ack?.({ ok: false, error: 'Draw your profile picture first.' }); // required, Drawful-style
-    if (!token) return ack?.({ ok: false, error: 'Missing player token.' });
+    if (!validToken(token)) return ack?.({ ok: false, error: 'Missing player token.' });
+    if (!mayOpen(ack)) return;
+    vacate();
     const room = newRoom(game);
     const player = newPlayer(token, name, socket.id, cleanAvatar(avatar));
     room.players.push(player);
@@ -1641,12 +1736,12 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('join', async ({ code, name, token, avatar } = {}, ack) => {
-    code = String(code ?? '').trim().toUpperCase();
+  on('join', async ({ code, name, token, avatar } = {}, ack) => {
     name = cleanName(name);
-    const room = await restoreRoom(code); // in memory, or saved before a server restart
-    if (!room) return ack?.({ ok: false, error: `No game with code ${code || '(blank)'}.` });
-    if (!token) return ack?.({ ok: false, error: 'Missing player token.' });
+    if (!validToken(token)) return ack?.({ ok: false, error: 'Missing player token.' });
+    const room = await lookUp(code, ack, (c) => `No game with code ${c || '(blank)'}.`);
+    if (!room) return;
+    vacate(room);
 
     const existing = find(room, token);
     if (existing) {
@@ -1689,7 +1784,7 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  socket.on('start', ({ style, scoring, flatValue, mode, level, deck } = {}) => {
+  on('start', ({ style, scoring, flatValue, mode, level, deck } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (room.game === 'four') {
@@ -1762,7 +1857,7 @@ io.on('connection', (socket) => {
   });
 
   // The host can cut the math reveal short.
-  socket.on('continue', () => {
+  on('continue', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'reveal') return;
     finishReveal(room);
@@ -1770,7 +1865,7 @@ io.on('connection', (socket) => {
   });
 
   // A round is over: on to the next, with the style the game master picked. Fresh chips; scores carry over.
-  socket.on('nextRound', ({ style } = {}) => {
+  on('nextRound', ({ style } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'roundover') return;
     room.round += 1;
@@ -1785,7 +1880,7 @@ io.on('connection', (socket) => {
   });
 
   // "Before" scoring: the game master starts a new question by having everyone set its value.
-  socket.on('price', () => {
+  on('price', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'ready' || room.scoring !== 'before') return;
     if (contestants(room).every((p) => !p.chips.size)) { endQuestionOrRound(room); return broadcast(room); }
@@ -1799,7 +1894,7 @@ io.on('connection', (socket) => {
   });
 
   // The game master opens the buzzer the instant they finish reading the question.
-  socket.on('next', ({ fresh } = {}) => {
+  on('next', ({ fresh } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'ready') return;
     if (room.scoring === 'before' && room.questionValue === null) return; // set the value first
@@ -1818,7 +1913,7 @@ io.on('connection', (socket) => {
 
   // Someone buzzed before the question was asked (or anything else went wrong):
   // cancel this buzz completely. No points, chips or strikes change.
-  socket.on('void', () => {
+  on('void', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token) return;
     if (!['pricing', 'armed', 'reveal', 'voting', 'tiebreak', 'spending'].includes(room.phase)) return;
@@ -1832,7 +1927,7 @@ io.on('connection', (socket) => {
   // Classic: the first buzz to reach the server wins, straight to judging.
   // Half second: the phone measures how long the button was held, so network lag doesn't matter.
   // Circle: the phone sends the stroke, and the server does the scoring.
-  socket.on('buzz', ({ ms, points } = {}) => {
+  on('buzz', ({ ms, points } = {}) => {
     const { room, player } = ctx();
     if (!room || room.phase !== 'armed' || player.token === room.gm || player.token in room.attempts) return;
     if (room.style === 'classic') {
@@ -1864,7 +1959,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('vote', ({ correct } = {}) => {
+  on('vote', ({ correct } = {}) => {
     const { room, player } = ctx();
     if (!room || room.phase !== 'voting' || player.token === room.buzzer || player.token === room.gm) return;
     if (player.token in room.votes) return;
@@ -1873,7 +1968,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('tiebreak', ({ correct } = {}) => {
+  on('tiebreak', ({ correct } = {}) => {
     const { room, player } = ctx();
     if (!room || room.phase !== 'tiebreak' || room.tiebreaker !== player.token) return;
     if (correct) markCorrect(room);
@@ -1882,7 +1977,7 @@ io.on('connection', (socket) => {
   });
 
   // A chip goes in after a correct answer ("after" scoring), or to set a question's value ("before").
-  socket.on('spend', ({ value } = {}) => {
+  on('spend', ({ value } = {}) => {
     const { room, player } = ctx();
     if (!room || !['spending', 'pricing'].includes(room.phase) || player.token === room.gm) return;
     if (room.phase === 'spending' && player.token === room.buzzer) return;
@@ -1894,7 +1989,7 @@ io.on('connection', (socket) => {
   });
 
   // ----- Any Four -----
-  socket.on('four-drop', ({ col, color } = {}) => {
+  on('four-drop', ({ col, color } = {}) => {
     const { room, player } = ctx();
     if (!room || room.game !== 'four' || room.phase !== 'turn' || room.four.turn !== player.token) return;
     const four = room.four;
@@ -1906,7 +2001,7 @@ io.on('connection', (socket) => {
 
   // ----- Prisoner's Dilemma -----
   // A choice can be changed until both are in.
-  socket.on('dil-pick', ({ choice } = {}) => {
+  on('dil-pick', ({ choice } = {}) => {
     const { room, player } = ctx();
     if (!room || room.game !== 'dilemma' || room.phase !== 'choosing' || !['C', 'D'].includes(choice)) return;
     room.dil.picks[player.token] = choice;
@@ -1915,7 +2010,7 @@ io.on('connection', (socket) => {
   });
 
   // ----- Anthill -----
-  socket.on('ant-place', ({ slot, x, y } = {}) => {
+  on('ant-place', ({ slot, x, y } = {}) => {
     const { room, player } = ctx();
     if (!room || room.game !== 'anthill' || room.phase !== 'turn' || antCurrent(room) !== player.token) return;
     const ant = room.ant;
@@ -1934,7 +2029,7 @@ io.on('connection', (socket) => {
   });
 
   // A green that could finish two colors: the player to the placer's right picks which group scores.
-  socket.on('ant-choose', ({ option } = {}) => {
+  on('ant-choose', ({ option } = {}) => {
     const { room, player } = ctx();
     if (!room || room.game !== 'anthill' || room.phase !== 'choose' || room.ant.choose.chooser !== player.token) return;
     const pick = room.ant.choose.options[option];
@@ -1956,7 +2051,7 @@ io.on('connection', (socket) => {
   };
 
   // A question and its answer (they can be changed until everyone's in).
-  socket.on('sure-question', ({ q, a } = {}) => {
+  on('sure-question', ({ q, a } = {}) => {
     const { room, player } = sureCtx('sure-write');
     q = cleanText(q, SURE_Q_MAX);
     a = cleanText(a, SURE_A_MAX);
@@ -1975,7 +2070,7 @@ io.on('connection', (socket) => {
   });
 
   // "Keep my answer": the writer is sure, whatever the AI thinks.
-  socket.on('sure-keep', () => {
+  on('sure-keep', () => {
     const { room, player } = sureCtx('sure-write');
     if (!room || !room.sure.doubts[player.token]) return;
     delete room.sure.doubts[player.token];
@@ -1984,7 +2079,7 @@ io.on('connection', (socket) => {
   });
 
   // An answer and the confidence chip bet on it (changeable until everyone's in).
-  socket.on('sure-answer', ({ text, chip } = {}) => {
+  on('sure-answer', ({ text, chip } = {}) => {
     const { room, player } = sureCtx('sure-answer');
     text = cleanText(text, SURE_A_MAX);
     if (!room || !text || !room.sure.chips[player.token]?.includes(chip)) return;
@@ -1995,7 +2090,7 @@ io.on('connection', (socket) => {
   });
 
   // The author marks an answer right or wrong (overriding the automatic guess).
-  socket.on('sure-mark', ({ name, right } = {}) => {
+  on('sure-mark', ({ name, right } = {}) => {
     const { room, player } = sureCtx('sure-judge');
     if (!room || !sureJudge(room, player.token)) return;
     const who = room.players.find((p) => p.name === name);
@@ -2005,7 +2100,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('sure-reveal', () => {
+  on('sure-reveal', () => {
     const { room, player } = sureCtx('sure-judge');
     if (!room || !sureJudge(room, player.token)) return;
     sureScore(room);
@@ -2013,7 +2108,7 @@ io.on('connection', (socket) => {
   });
 
   // "I was wrong": the writer gives the question up, no vote needed.
-  socket.on('sure-concede', () => {
+  on('sure-concede', () => {
     const { room, player } = sureCtx('sure-reveal');
     if (!room || sureAuthor(room) !== player.token || room.sure.last.cancelled) return;
     sureCancel(room, 'conceded');
@@ -2021,7 +2116,7 @@ io.on('connection', (socket) => {
   });
 
   // The writer's answer is wrong, says one player (once each per question). Everyone else has to agree.
-  socket.on('sure-challenge', () => {
+  on('sure-challenge', () => {
     const { room, player } = sureCtx('sure-reveal');
     if (!room || !sureCanChallenge(room, player.token)) return;
     const su = room.sure;
@@ -2037,7 +2132,7 @@ io.on('connection', (socket) => {
   });
 
   // Agree with the challenge, or say the answer stands. One "it stands" ends it.
-  socket.on('sure-vote', ({ agree } = {}) => {
+  on('sure-vote', ({ agree } = {}) => {
     const { room, player } = sureCtx('sure-reveal');
     if (!room || !sureChallengeOpen(room.sure) || !sureVoters(room).some((p) => p.token === player.token)) return;
     const ch = room.sure.challenge;
@@ -2048,7 +2143,7 @@ io.on('connection', (socket) => {
   });
 
   // On to the next question (the author or the host); after the last one, the game is over.
-  socket.on('sure-next', () => {
+  on('sure-next', () => {
     const { room, player } = sureCtx('sure-reveal');
     if (!room || (sureAuthor(room) !== player.token && room.gm !== player.token)) return;
     const su = room.sure;
@@ -2065,7 +2160,7 @@ io.on('connection', (socket) => {
   };
 
   // In the lobby, the game master can add the bot once two people are in, or take it out.
-  socket.on('plume-bot', ({ add } = {}) => {
+  on('plume-bot', ({ add } = {}) => {
     const { room, player } = ctx();
     if (!room || room.game !== 'plume' || room.phase !== 'lobby' || room.gm !== player.token) return;
     if (!add) room.players = room.players.filter((p) => !p.bot);
@@ -2079,7 +2174,7 @@ io.on('connection', (socket) => {
   });
 
   // Invent a prompt (it can be changed until everyone's in).
-  socket.on('plume-prompt', ({ text } = {}) => {
+  on('plume-prompt', ({ text } = {}) => {
     const { room, player } = plumeCtx('plume-prompts');
     text = cleanText(text, PLUME_PROMPT_MAX);
     if (!room || !text) return;
@@ -2088,7 +2183,7 @@ io.on('connection', (socket) => {
   });
 
   // A secret answer (it can be changed until everyone's in).
-  socket.on('plume-answer', ({ text } = {}) => {
+  on('plume-answer', ({ text } = {}) => {
     const { room, player } = plumeCtx('plume-write');
     text = cleanText(text, PLUME_ANSWER_MAX);
     if (!room || !text) return;
@@ -2097,7 +2192,7 @@ io.on('connection', (socket) => {
   });
 
   // The guesser matches an answer (by id) to a player (by name).
-  socket.on('plume-guess', ({ id, name } = {}) => {
+  on('plume-guess', ({ id, name } = {}) => {
     const { room, player } = plumeCtx('plume-guess');
     if (!room || room.plume.guesser !== player.token) return;
     const who = room.players.find((p) => p.name === name);
@@ -2105,7 +2200,7 @@ io.on('connection', (socket) => {
   });
 
   // After the reveal, the dealer (or the host) starts the next round: another prompt, and its author deals.
-  socket.on('plume-next', () => {
+  on('plume-next', () => {
     const { room, player } = plumeCtx('plume-reveal');
     if (!room || (plumeDealer(room) !== player.token && room.gm !== player.token)) return;
     plumeDeal(room);
@@ -2119,7 +2214,7 @@ io.on('connection', (socket) => {
   };
 
   // The host picks the most unusual player to deal first (or leaves it to chance).
-  socket.on('sim-first', ({ name } = {}) => {
+  on('sim-first', ({ name } = {}) => {
     const { room, player } = simCtx('sim-first');
     if (!room || room.gm !== player.token) return;
     const pick = name ? room.players.find((p) => p.name === name && p.connected) : null;
@@ -2131,7 +2226,7 @@ io.on('connection', (socket) => {
   });
 
   // An answer card (0–5). It can be changed until everyone's in.
-  socket.on('sim-answer', ({ answer } = {}) => {
+  on('sim-answer', ({ answer } = {}) => {
     const { room, player } = simCtx('answer');
     if (!room || !Number.isInteger(answer) || answer < 0 || answer > 5) return;
     if (!simAnswerers(room).some((p) => p.token === player.token)) return;
@@ -2141,7 +2236,7 @@ io.on('connection', (socket) => {
   });
 
   // Reputation: the dealer predicts what each player said about them ({ name: answer }).
-  socket.on('sim-predict', ({ predictions } = {}) => {
+  on('sim-predict', ({ predictions } = {}) => {
     const { room, player } = simCtx('predict');
     if (!room || simDealer(room) !== player.token || !predictions || typeof predictions !== 'object') return;
     const sim = room.sim;
@@ -2158,7 +2253,7 @@ io.on('connection', (socket) => {
   });
 
   // After the reveal, the dealer (or the host) starts the next turn; the next player deals.
-  socket.on('sim-next', () => {
+  on('sim-next', () => {
     const { room, player } = simCtx('reveal');
     if (!room || (simDealer(room) !== player.token && room.gm !== player.token)) return;
     simNextDealer(room);
@@ -2171,7 +2266,7 @@ io.on('connection', (socket) => {
     return room && room.game === 'library' && room.phase === phase ? { room, player, isGM: room.gm === player.token } : {};
   };
 
-  socket.on('lib-prompt', ({ prompt, answer } = {}) => {
+  on('lib-prompt', ({ prompt, answer } = {}) => {
     const { room, isGM } = libCtx('prompt');
     if (!isGM) return;
     prompt = cleanText(prompt, LIB_MAX_PROMPT);
@@ -2185,7 +2280,7 @@ io.on('connection', (socket) => {
   });
 
   // A fake answer; it can be changed until everyone's in. Writing the real answer scores and drops out.
-  socket.on('lib-write', ({ text } = {}) => {
+  on('lib-write', ({ text } = {}) => {
     const { room, player, isGM } = libCtx('writing');
     if (!room || isGM) return;
     text = cleanText(text, LIB_MAX_ANSWER);
@@ -2200,7 +2295,7 @@ io.on('connection', (socket) => {
   });
 
   // The game master moves things along: stop waiting for writers, skip the slideshow, or reveal now.
-  socket.on('lib-continue', () => {
+  on('lib-continue', () => {
     const { room, player } = ctx();
     if (!room || room.game !== 'library' || room.gm !== player.token) return;
     if (room.phase === 'writing') libShow(room);
@@ -2211,7 +2306,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('lib-guess', ({ id } = {}) => {
+  on('lib-guess', ({ id } = {}) => {
     const { room, player, isGM } = libCtx('guessing');
     if (!room || isGM || room.lib.wroteReal.includes(player.token)) return;
     const entry = room.lib.entries.find((e) => e.id === id);
@@ -2221,7 +2316,7 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('lib-fav', ({ id } = {}) => {
+  on('lib-fav', ({ id } = {}) => {
     const { room, player } = libCtx('reveal');
     if (!room) return;
     const entry = room.lib.entries.find((e) => e.id === id);
@@ -2230,14 +2325,15 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  socket.on('playAgain', () => {
+  on('playAgain', () => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'over') return;
     resetGame(room);
     broadcast(room);
   });
 
-  socket.on('leave', () => {
+  on('leave', () => leaveRoom());
+  function leaveRoom() {
     const { room, player } = ctx();
     if (!room) return;
     socket.leave(room.code);
@@ -2248,9 +2344,11 @@ io.on('connection', (socket) => {
     const wasGM = room.gm === player.token;
     afterDeparture(room);
     if (wasGM) room.gmAway = null; // they chose to go, so the role moves for good
-  });
+  }
 
-  socket.on('disconnect', () => {
+  on('disconnect', () => {
+    const left = socketsFrom.get(address) - 1;
+    if (left > 0) socketsFrom.set(address, left); else socketsFrom.delete(address);
     if (socket.data.display) {
       const screenRoom = rooms.get(socket.data.display);
       screenRoom?.displays.delete(socket.id);

@@ -4,8 +4,10 @@ const S = require('../simpatico');
 
 // The decks: both printed decks, no repeats, six answer cards.
 assert.equal(S.SCALE.length, 6);
-assert.equal(S.DECKS.personality.cards.length, 159);
-assert.equal(S.DECKS.values.cards.length, 169);
+assert.equal(S.DECKS.personality.cards.length, 199);
+assert.equal(S.DECKS.values.cards.length, 129);
+assert.ok(S.DECKS.personality.cards.some((i) => S.QUESTIONS[i] === 'I like making to-do lists.'));
+assert.ok(S.QUESTIONS[S.DECKS.values.cards[0]].startsWith('Social media'));
 for (const d of Object.values(S.DECKS)) assert.equal(new Set(d.cards.map((i) => S.QUESTIONS[i])).size, d.cards.length, `no card twice in ${d.name}`);
 assert.equal(S.DECKS.both.cards.length, 317, 'the 11 cards in both decks appear once when mixed');
 assert.ok(S.QUESTIONS[S.DECKS.personality.cards[0]].startsWith("I'm a worrier"));

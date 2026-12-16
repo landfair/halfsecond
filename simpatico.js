@@ -27,8 +27,8 @@ const ACTIVITIES = {
 /** The answer cards, from 0 (strongly disagree) to 5 (strongly agree). */
 const SCALE = ['Strongly disagree', 'Disagree', 'Slightly disagree', 'Slightly agree', 'Agree', 'Strongly agree'];
 
-/** The "values & opinions" deck: statements about society, morals, sayings and personality. */
-const VALUES = [
+/** 40 more personality cards. They were printed with the values deck, but they ask about personality, so they're dealt with that one. */
+const MORE_PERSONALITY = [
   "I feel energized after spending time in large groups.",
   "I prefer to think out loud with others rather than silently and privately.",
   "I enjoy working the room at parties or events.",
@@ -69,6 +69,10 @@ const VALUES = [
   "I prefer closure and resolution over exploration and possibility.",
   "I would rather stick to a budget than spend freely as opportunities arise.",
   "I would rather arrive early and prepared than just-in-time and adaptable.",
+];
+
+/** The "values & opinions" deck: statements about society, morals, politics and old sayings. */
+const VALUES = [
   "Social media has done more harm than good for society.",
   "I could easily go a week without my phone.",
   "I prefer texting over talking on the phone.",
@@ -363,11 +367,13 @@ const PERSONALITY = [
   "I hide my feelings easily.",
 ];
 
-/** The decks a game can use. Cards are numbered across all of them: values first, then personality. */
-const QUESTIONS = [...VALUES, ...PERSONALITY];
+/** The decks a game can use. Cards are numbered across all of them, in this order; saved games refer to those numbers. */
+const QUESTIONS = [...MORE_PERSONALITY, ...VALUES, ...PERSONALITY];
+const VALUES_AT = MORE_PERSONALITY.length;
+const PERSONALITY_AT = VALUES_AT + VALUES.length;
 const DECKS = {
-  personality: { name: 'Personality', cards: PERSONALITY.map((_, i) => VALUES.length + i) },
-  values: { name: 'Values & opinions', cards: VALUES.map((_, i) => i) },
+  personality: { name: 'Personality', cards: [...PERSONALITY.map((_, i) => PERSONALITY_AT + i), ...MORE_PERSONALITY.map((_, i) => i)] },
+  values: { name: 'Values & opinions', cards: VALUES.map((_, i) => VALUES_AT + i) },
   // A few cards are in both printed decks; mixed together, each appears once.
   both: { name: 'Everything', cards: QUESTIONS.map((_, i) => i).filter((i) => QUESTIONS.indexOf(QUESTIONS[i]) === i) },
 };

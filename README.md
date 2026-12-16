@@ -95,7 +95,7 @@ Each turn a wheel on screen cycles through the three activities and lands on one
 
 In an **exchange**, each player gives the other one of their own tokens, so two players always hold the same number of each other's tokens. After each turn everyone sees the answers and who exchanged, and the dealer (or the host) starts the next turn. The game ends when anyone runs out of tokens. The winner is the player holding the most tokens from any single opponent, which is always a pair: the two players who exchanged the most win together, and their names go in the Hall of Fame. Each device keeps its own Hall of Fame.
 
-The host chooses the question cards: **Personality** (159 cards, from the October 2019 deck, inspired by the Myers-Briggs personality test), **Values & opinions** (169 cards, inspired by Gallup polls, on society, morals, politics and old sayings), or **Everything** (both shuffled together; the 11 cards in both decks appear once). The rules engine and both decks are in `simpatico.js`, with checks in `test/simpatico.test.js`.
+The host chooses the question cards: **Personality** (199 cards: the October 2019 deck plus 40 printed with the values deck, inspired by the Myers-Briggs personality test), **Values & opinions** (129 cards, inspired by Gallup polls, on society, morals, politics and old sayings), or **Everything** (both shuffled together; the 11 cards in both decks appear once). The rules engine and both decks are in `simpatico.js`, with checks in `test/simpatico.test.js`.
 
 ## Any Four
 
@@ -121,7 +121,7 @@ Without a big screen, a game can still be started from a phone with *Start a new
 
 ## EWP mode (hidden)
 
-Each game looks like its own piece of print: Buzzer is a letterpress fight poster, Library a green cloth book with catalog cards, Anthill a naturalist's field guide, Prisoner's Dilemma a police height chart, Any Four a 1970s toy box, and Simpatico its printed booklet. In `public/index.html`, `body.print` holds what they share and `body.<game>` sets each one's paper, inks and type.
+Each game looks like its own piece of print: Buzzer is a letterpress fight poster, Library a green cloth book with catalog cards, Anthill a naturalist's field guide, Prisoner's Dilemma a police height chart, Any Four a 1970s toy box, and Simpatico its printed booklet. In `public/index.html` (the page and its styles; the code is in `public/app.js`), `body.print` holds what they share and `body.<game>` sets each one's paper, inks and type.
 
 Type the Konami code (↑ ↑ ↓ ↓ ← → ← → B A) to switch to a plain, professional look for class: NYU Expository Writing Program branding, NYU purple, Montserrat and simple white cards. On a phone, swipe up, up, down, down, left, right, left, right anywhere outside the buzzer or drawing pad, then tap twice. Do it again to switch back.
 
