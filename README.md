@@ -95,7 +95,7 @@ Each turn a wheel on screen cycles through the three activities and lands on one
 
 In an **exchange**, each player gives the other one of their own tokens, so two players always hold the same number of each other's tokens. After each turn everyone sees the answers and who exchanged, and the dealer (or the host) starts the next turn. The game ends when anyone runs out of tokens. The winner is the player holding the most tokens from any single opponent, which is always a pair: the two players who exchanged the most win together, and their names go in the Hall of Fame. Each device keeps its own Hall of Fame.
 
-The host chooses the question cards: **Personality** (159 cards, from the October 2019 deck), **Values & opinions** (169 cards on society, morals, politics and old sayings), or **Everything** (both shuffled together; the 11 cards in both decks appear once). The rules engine and both decks are in `simpatico.js`, with checks in `test/simpatico.test.js`.
+The host chooses the question cards: **Personality** (159 cards, from the October 2019 deck, inspired by the Myers-Briggs personality test), **Values & opinions** (169 cards, inspired by Gallup polls, on society, morals, politics and old sayings), or **Everything** (both shuffled together; the 11 cards in both decks appear once). The rules engine and both decks are in `simpatico.js`, with checks in `test/simpatico.test.js`.
 
 ## Any Four
 

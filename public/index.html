@@ -1970,8 +1970,8 @@
   function simLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     setTimeout(() => app.querySelectorAll('[data-sim-deck]').forEach((b) => (b.onclick = () => { simDeck = b.dataset.simDeck; sessionStorage.setItem('simDeck', simDeck); render(); })));
-    const decks = { personality: [I.mirror, 'Personality', 'I act on whims. I hide my feelings easily. (159 cards)'],
-      values: [I.scales, 'Values & opinions', 'Society, morals, politics and old sayings. (169 cards)'],
+    const decks = { personality: [I.mirror, 'Personality', 'Inspired by the Myers-Briggs personality test: “I act on whims.” “I hide my feelings easily.” (159 cards)'],
+      values: [I.scales, 'Values & opinions', 'Inspired by Gallup polls: society, morals, politics and old sayings. (169 cards)'],
       both: [I.cards, 'Everything', 'Both decks shuffled together. (317 cards)'] };
     return `<div class="card"><label>${I.fists} simpatico · by Alexander and Rowan Landfair</label>
         <p class="sub" style="text-align:left"><i>Find out who your real friends are!</i> Everyone starts with 15 tokens in their own color.
@@ -1983,7 +1983,8 @@
         <p class="sub" style="text-align:left">In an exchange, you each give the other one of your tokens. The game ends when someone runs out, and
         <b>the two players who've exchanged the most</b> win together.</p></div>
       <div class="card"><label>Question cards</label><div class="styles">${Object.entries(decks).map(([k, [icon, name, how]]) =>
-        `<button type="button" class="style-opt ${simDeck === k ? 'on' : ''}" data-sim-deck="${k}"><span class="style-icon">${icon}</span><b>${name}</b><small>${how}</small></button>`).join('')}</div></div>
+        `<button type="button" class="style-opt ${simDeck === k ? 'on' : ''}" data-sim-deck="${k}"><span class="style-icon">${icon}</span><b>${name}</b><small>${how}</small></button>`).join('')}</div>
+        <p class="sub" style="text-align:left;font-size:13px">simpatico isn't affiliated with or endorsed by Myers-Briggs or Gallup.</p></div>
       <button id="start" ${count < 4 || count > 6 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 4 ? `simpatico is for 4–6 players: ${plural(4 - count, 'more player')} to go.` : count > 6 ? 'simpatico is for up to 6 players.' : `${count} players, 15 tokens each.`}</p>`;
   }
