@@ -1,19 +1,50 @@
 {
   "hosting": [
     {
+      "site": "xandyland",
+      "public": "public",
+      "ignore": [
+        "firebase.json",
+        "**/.*"
+      ],
+      "headers": [
+        {
+          "source": "**/*.@(html|js)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "site": "halfsecond",
       "public": "public",
-      "ignore": ["firebase.json", "**/.*"],
-      "headers": [
-        { "source": "**/*.@(html|js)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+      "ignore": [
+        "**"
+      ],
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://xandyland.web.app/",
+          "type": 302
+        }
       ]
     },
     {
       "site": "halfsecond-97b54",
       "public": "public",
-      "ignore": ["firebase.json", "**/.*"],
-      "headers": [
-        { "source": "**/*.@(html|js)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+      "ignore": [
+        "**"
+      ],
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://xandyland.web.app/",
+          "type": 302
+        }
       ]
     }
   ]

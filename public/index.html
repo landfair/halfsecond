@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3ec9b6">
-<title>Half Second</title>
+<title>Xandyland</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Zilla+Slab:ital,wght@0,500;0,700;1,400&display=swap" rel="stylesheet">
 <style>
   /* A party-game look: bright paper colors, chunky rounded type, thick ink outlines and
      hard "sticker" shadows, so everything feels drawn and pressable. */
@@ -353,33 +353,76 @@
   body.ewp .players li.down .score, body.ewp .players li.down .delta { color: #c62828; }
   @media (prefers-reduced-motion: reduce) { .players li.scored, .players li.scored .score, .delta { animation-duration: .01s; } }
   /* ---------- landing page ---------- */
-  body.landing main { max-width: 980px; }
-  .landing-head { text-align: center; padding: 8px 0 4px; }
-  .landing-head h1 { font-size: clamp(54px, 9vw, 84px); }
-  .landing-head .sub { font-size: 19px; margin-top: 14px; }
-  .join-bar { max-width: 520px; width: 100%; margin: 0 auto; }
+  /* A board game. Grey paper and slab type from the printed rule booklets; the trail of colored spaces
+     (drawn by drawTrail) is the only strong color, and each game is a stop along it. */
+  body.landing main { max-width: 1012px; }
+  .landing-head { text-align: center; }
   .join-row { display: flex; gap: 10px; }
-  .join-row input { flex: 1; text-transform: uppercase; letter-spacing: .3em; font-weight: 700; }
-  .tiles-title { font-size: 26px; margin-top: 8px; }
-  .tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
-  .game-tile { position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 210px; padding: 18px; text-decoration: none; color: var(--ink);
-    background: var(--paper); border: var(--stroke); border-radius: 22px; box-shadow: 0 6px 0 var(--ink); transition: transform .12s, box-shadow .12s; overflow: hidden; }
-  .game-tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 92px; background: var(--tile); border-bottom: var(--stroke); }
-  .game-tile .tile-icon { position: relative; font-size: 58px; line-height: 1; height: 74px; display: flex; align-items: center; filter: drop-shadow(3px 3px 0 var(--ink)); }
-  .game-tile b { font-size: 24px; margin-top: 10px; }
-  .game-tile small { color: var(--ink-soft); font-size: 15px; flex: 1; }
-  .tile-players { align-self: flex-start; font-size: 13px; font-weight: 700; padding: 2px 10px; border: 2px solid var(--ink); border-radius: 99px; background: white; }
-  a.game-tile:hover { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 10px 0 var(--ink); }
-  a.game-tile:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
-  .game-tile.soon { opacity: .6; }
-  @media (max-width: 560px) {
-    .tiles-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
-    .game-tile { min-height: 0; padding: 12px; gap: 4px; border-radius: 18px; }
-    .game-tile::before { height: 66px; }
-    .game-tile .tile-icon { font-size: 40px; height: 54px; }
-    .game-tile b { font-size: 19px; margin-top: 6px; }
-    .game-tile small { font-size: 13px; }
+  .join-row input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: .3em; font-weight: 700; }
+  .stop { text-decoration: none; color: inherit; }
+  .stop b, .stop small, .stop i { display: block; }
+  .stop-icon { display: flex; align-items: center; justify-content: center; }
+
+  body.landing:not(.ewp) {
+    --ink: #2b2b2b; --ink-soft: #5c5c5c; --paper: #fff;
+    background: #ededed; font-family: "Zilla Slab", Georgia, serif;
   }
+  body.landing:not(.ewp) h1 { color: var(--ink); font-size: clamp(60px, 13vw, 128px); letter-spacing: -.035em; line-height: .95; margin: 14px 0 0; transform: none; text-shadow: none; -webkit-text-stroke: 0; }
+  body.landing:not(.ewp) h1 span { color: inherit; }
+  body.landing:not(.ewp) .landing-head .sub { font-size: 20px; font-style: italic; font-weight: 400; margin-top: 10px; text-wrap: balance; }
+  body.landing:not(.ewp) .join-bar { width: 100%; max-width: 440px; margin: 8px auto 0; padding: 0; background: none; border: 0; box-shadow: none; gap: 6px; }
+  body.landing:not(.ewp) .join-bar label { font-size: 17px; font-weight: 500; letter-spacing: 0; text-transform: none; text-align: center; }
+  body.landing:not(.ewp) .join-row { gap: 0; border: 2px solid var(--ink); border-radius: 10px; background: #fff; overflow: hidden; }
+  body.landing:not(.ewp) .join-row:focus-within { box-shadow: 0 0 0 4px #f2b632; }
+  body.landing:not(.ewp) .join-row input { border: 0; border-radius: 0; box-shadow: none; }
+  body.landing:not(.ewp) .join-row input::placeholder { color: #b5b5b5; }
+  body.landing:not(.ewp) .join-row button { border: 0; border-radius: 0; box-shadow: none; transform: none; background: var(--ink); color: #fff; padding: 12px 26px; }
+  body.landing:not(.ewp) .tiles-title { font-size: 26px; font-weight: 700; margin-top: 18px; }
+
+  body.landing:not(.ewp) .trail { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 56px 0; padding: 12px 0 28px; }
+  .trail svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  body.landing:not(.ewp) .stop { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  body.landing:not(.ewp) .stop-icon { width: 108px; height: 108px; flex: none; font-size: 54px; line-height: 1; background: #fff; border: 3px solid var(--ink); border-radius: 50%; transition: transform .15s; }
+  body.landing:not(.ewp) .stop-text { max-width: 196px; margin-top: 30px; }
+  body.landing:not(.ewp) .stop b { font-size: 25px; line-height: 1.1; }
+  body.landing:not(.ewp) .stop small { font-size: 17px; line-height: 1.3; color: var(--ink-soft); margin-top: 5px; }
+  body.landing:not(.ewp) .stop i { font-size: 17px; font-weight: 400; margin-top: 5px; }
+  body.landing:not(.ewp) .stop:hover .stop-icon { transform: scale(1.08); }
+  body.landing:not(.ewp) .stop:active .stop-icon { transform: scale(.96); }
+  body.landing:not(.ewp) .stop:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  body.landing:not(.ewp) .stop:focus-visible { outline: none; }
+  body.landing:not(.ewp) .stop:focus-visible .stop-icon { box-shadow: 0 0 0 5px #f2b632; }
+  /* The trail winds back on itself: the second row of four runs right to left. */
+  @media (min-width: 1040px) {
+    body:not(.ewp) .trail .stop:nth-of-type(n+5) { grid-row: 2; }
+    body:not(.ewp) .trail .stop:nth-of-type(5) { grid-column: 4; } body:not(.ewp) .trail .stop:nth-of-type(6) { grid-column: 3; }
+    body:not(.ewp) .trail .stop:nth-of-type(7) { grid-column: 2; } body:not(.ewp) .trail .stop:nth-of-type(8) { grid-column: 1; }
+  }
+  @media (max-width: 1039px) {
+    body.landing:not(.ewp) .trail { grid-template-columns: 1fr 1fr; gap: 44px 0; grid-auto-flow: dense; }
+    body:not(.ewp) .trail .stop:nth-of-type(4n+3) { grid-column: 2; } body:not(.ewp) .trail .stop:nth-of-type(4n) { grid-column: 1; }
+  }
+  /* On a phone it runs straight down the page, weaving left and right. */
+  @media (max-width: 600px) {
+    body.landing:not(.ewp) .trail { display: flex; flex-direction: column; gap: 34px; padding: 22px 0 16px; }
+    body.landing:not(.ewp) .stop { flex-direction: row; text-align: left; gap: 16px; }
+    body.landing:not(.ewp) .stop-icon { width: 80px; height: 80px; font-size: 40px; margin-right: 34px; }
+    body.landing:not(.ewp) .stop:nth-of-type(even) .stop-icon { margin: 0 0 0 34px; }
+    body.landing:not(.ewp) .stop-text { max-width: none; margin: 0; }
+    body.landing:not(.ewp) .stop b { font-size: 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) { body.landing:not(.ewp) .stop-icon { transition: none; } }
+
+  body.ewp .join-bar { max-width: 520px; width: 100%; margin: 0 auto; }
+  body.ewp .trail { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px; }
+  body.ewp .trail svg { display: none; }
+  body.ewp .stop { background: white; border: 1.5px solid #ddd; border-radius: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, .06); overflow: hidden; }
+  body.ewp .stop:hover { box-shadow: 0 6px 18px rgba(87, 6, 140, .15); }
+  body.ewp .stop-icon { background: var(--nyu); height: 84px; font-size: 46px; }
+  body.ewp .stop-text { display: block; padding: 14px 16px 16px; }
+  body.ewp .stop b { font-size: 19px; }
+  body.ewp .stop small { font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
+  body.ewp .stop i { font-size: 13px; font-style: normal; font-weight: 700; margin-top: 8px; }
   .small-note { font-size: 15px; }
   .back { color: var(--ink); font-weight: 600; text-decoration: none; }
   .back:hover { text-decoration: underline; }
@@ -387,14 +430,8 @@
   .setup-head .tile-icon { font-size: 46px; filter: drop-shadow(2px 2px 0 var(--ink)); }
   .setup-head h2 { text-align: left; font-size: 28px; }
   .setup-head .sub { text-align: left; color: var(--ink); }
-  body.ewp .game-tile { border: 1.5px solid #ddd; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-radius: 10px; }
-  body.ewp .game-tile::before { background: var(--nyu); border-bottom: 0; height: 84px; }
-  body.ewp .game-tile .tile-icon { filter: none; }
-  body.ewp a.game-tile:hover { transform: none; box-shadow: 0 6px 18px rgba(87, 6, 140, .15); }
-  body.ewp .tile-players { border: 1px solid #ccc; }
   body.ewp .setup-head { background: var(--nyu-light); border: 1.5px solid #e0d0ee; box-shadow: none; }
   body.ewp .setup-head .tile-icon { filter: none; }
-  body.ewp .join-row input { letter-spacing: .3em; }
 
   /* ---------- game menu ---------- */
   .games { display: grid; gap: 10px; }
@@ -791,7 +828,7 @@
 <body>
 <header class="ewp-bar">
   <img src="brand/ewp-logo-white.png" alt="NYU Expository Writing Program">
-  <span>Half Second</span>
+  <span>Xandyland</span>
 </header>
 <main id="app"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -2666,7 +2703,7 @@
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
-        <div class="screen-logo">Half<span>Second</span></div>
+        <div class="screen-logo">Xandy<span>land</span></div>
         <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'sure' ? `Half Right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? '🤜🤛 Simpatico' : state.game === 'four' ? '🎯 Either Four' : state.game === 'dilemma' ? `⛓️ Prisoner's Dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? '🐜 Anthill' : state.game === 'library' ? `📚 Library · Round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? '🔊 Sound on' : '🔇 Turn on sound'}</button>
@@ -2705,8 +2742,8 @@
     document.body.classList.toggle('plume', !ewp && game === 'plume');
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
-    document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : '#3ec9b6';
-    document.title = ewp ? 'Half Second · NYU Expository Writing Program' : 'Half Second';
+    document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : !state && game === 'landing' ? '#ededed' : '#3ec9b6';
+    document.title = ewp ? 'Xandyland · NYU Expository Writing Program' : 'Xandyland';
   }
   function toast(text) {
     const el = document.getElementById('toast');
@@ -2848,12 +2885,41 @@
   let chosenGame = 'trivia';
   window.addEventListener('hashchange', () => { if (!state) { homeError = ''; render(); window.scrollTo(0, 0); } });
 
+  /** Draws the board's trail: a winding line through every stop, cut into colored spaces. */
+  const TRAIL = ['#d8315b', '#f2b632', '#3a9d5d', '#2f7fc1', '#7a4fb5', '#ee7b30'];
+  function drawTrail(trail) {
+    const box = trail.getBoundingClientRect();
+    const p = [...trail.querySelectorAll('.stop-icon')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
+    });
+    let d = `M${p[0].x} ${p[0].y}`;
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      if (Math.abs(dy) < 20) { // along a row: a gentle wave
+        const wave = i % 2 ? 34 : -34;
+        d += ` C${a.x + dx / 3} ${a.y + wave} ${b.x - dx / 3} ${b.y - wave} ${b.x} ${b.y}`;
+      } else if (Math.abs(dx) < 20) { // down to the next row: swing out around the words
+        const out = a.x > box.width / 2 ? 176 : -176;
+        d += ` C${a.x + out} ${a.y} ${b.x + out} ${b.y} ${b.x} ${b.y}`;
+      } else { // a phone's zigzag
+        d += ` C${a.x} ${a.y + dy / 2} ${b.x} ${b.y - dy / 2} ${b.x} ${b.y}`;
+      }
+    }
+    const space = 23;
+    trail.querySelector('svg').innerHTML = `<g fill="none"><path d="${d}" stroke="#2b2b2b" stroke-width="32"/><path d="${d}" stroke="#fff" stroke-width="27"/>${
+      TRAIL.map((c, i) => `<path d="${d}" stroke="${c}" stroke-width="27" stroke-dasharray="${space - 3} ${space * (TRAIL.length - 1) + 3}" stroke-dashoffset="${-i * space}"/>`).join('')}</g>`;
+  }
+  // Redrawn whenever the page's width or fonts move the stops.
+  const trailWatcher = new ResizeObserver(([entry]) => { if (entry.target.isConnected) drawTrail(entry.target); });
+
   function renderLanding() {
     document.body.classList.add('landing');
     app.innerHTML = `
       <header class="landing-head">
-        <h1>Half<span>Second</span></h1>
-        <p class="sub">${currentTheme() === 'ewp' ? 'Games for the classroom. Students play on their phones.' : 'Party games for phones, with an optional big screen everyone can watch.'}</p>
+        <h1>Xandyland</h1>
+        <p class="sub">${currentTheme() === 'ewp' ? 'Games for the classroom. Students play on their phones.' : 'Games to play together, each on your own phone.'}</p>
       </header>
       <form class="card join-bar" id="quick-join">
         <label for="quick-code">Have a game code?</label>
@@ -2863,11 +2929,12 @@
         </div>
       </form>
       <h2 class="tiles-title">Start a game</h2>
-      <div class="tiles-grid">${Object.entries(GAMES).map(([key, g]) => g.soon
-        ? `<div class="game-tile soon" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b><small>Coming soon</small></div>`
-        : `<a class="game-tile" href="#${({ trivia: 'buzzer', sure: 'halfright' })[key] ?? key}" style="--tile:${g.color}"><span class="tile-icon">${g.icon}</span><b>${g.name}</b>
-             <small>${g.how}</small><span class="tile-players">${g.players}</span></a>`).join('')}</div>
+      <nav class="trail" aria-label="Games"><svg aria-hidden="true"></svg>${Object.entries(GAMES).filter(([, g]) => !g.soon).map(([key, g]) =>
+        `<a class="stop" href="#${({ trivia: 'buzzer', sure: 'halfright' })[key] ?? key}"><span class="stop-icon" aria-hidden="true">${g.icon}</span>
+          <span class="stop-text"><b>${g.name}</b><small>${g.how}</small><i>${g.players}</i></span></a>`).join('')}</nav>
       <p class="sub small-note">Hosting a room? Pick a game, then choose <b>📺 Host on a big screen</b> on a laptop or TV.</p>`;
+    trailWatcher.disconnect();
+    trailWatcher.observe(document.querySelector('.trail'));
     document.getElementById('quick-join').onsubmit = (e) => {
       e.preventDefault();
       const code = document.getElementById('quick-code').value.trim().toUpperCase();
@@ -3020,7 +3087,7 @@
     }));
     document.getElementById('share').onclick = async (e) => {
       try {
-        if (navigator.share) await navigator.share({ title: 'Join my Half Second game', url: shareUrl });
+        if (navigator.share) await navigator.share({ title: 'Join my Xandyland game', url: shareUrl });
         else { await navigator.clipboard.writeText(shareUrl); e.target.textContent = 'Link copied!'; }
       } catch { /* share sheet dismissed */ }
     };

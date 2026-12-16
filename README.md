@@ -1,10 +1,10 @@
-# Half Second
+# Xandyland
 
-A party buzzer for phones. Buzz in by being first, by holding the button for exactly half a second, or by drawing the most perfect circle. The winner answers, and the other players judge the answer.
+Party and classroom games for phones, with an optional big screen. (It was called Half Second, and the repo, Firebase project and Cloud Run service still are.) It began as a buzzer: buzz in by being first, by holding the button for exactly half a second, or by drawing the most perfect circle. The winner answers, and the other players judge the answer.
 
 ## Games
 
-The landing page shows a tile for each game and a box for joining with a code. Tap a tile to start that game on a phone or host it on a big screen; joining with a code joins whatever that room is playing.
+The landing page is a board-game trail with a stop for each game and a box for joining with a code. Tap a stop to start that game on a phone or host it on a big screen; joining with a code joins whatever that room is playing.
 
 - **🔔 Buzzer:** an all-purpose buzzer, for trivia or any other game, described below. (Its id in the code and links is still `trivia`; `#buzzer` works too.)
 - **📚 Library / Dictionary:** see below.
@@ -185,9 +185,9 @@ The test starts its own server and plays full scripted games.
 
 ## Deploy
 
-**Live at <https://halfsecond.web.app>.** The project's default address, <https://halfsecond-97b54.web.app>, serves the same page.
+**Live at <https://xandyland.web.app>.** The old addresses, `halfsecond.web.app` and `halfsecond-97b54.web.app`, forward there, keeping the game code in shared links.
 
-- **The page** (`public/`) is on Firebase Hosting and deploys to both sites listed in `firebase.json`.
+- **The page** (`public/`) is on Firebase Hosting and deploys to the sites listed in `firebase.json`.
 - **The game server** runs on Cloud Run at `https://halfsecond-114012069888.us-east1.run.app`, as one instance with session affinity, so every player shares the same in-memory games.
 - `public/config.js` points the page at the server, but only when the page is served from the Firebase domains.
 

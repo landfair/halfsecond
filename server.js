@@ -1,5 +1,5 @@
-// Half Second: a party buzzer where you win the buzz by tapping twice, as close to
-// half a second apart as you can, and the other players judge each answer.
+// Xandyland (first called Half Second): party games for phones. It began as a
+// buzzer where you win the buzz by tapping twice, as close to half a second apart as you can.
 // The server is the single source of truth: it decides who buzzed first,
 // counts the votes, and runs every timer, so all phones stay in sync.
 
@@ -54,6 +54,8 @@ const server = http.createServer(app);
 // The page may be served from Firebase Hosting while this server runs on Cloud Run.
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ??
   [
+    'https://xandyland.web.app',
+    'https://xandyland.firebaseapp.com',
     'https://halfsecond.web.app',
     'https://halfsecond.firebaseapp.com',
     'https://halfsecond-97b54.web.app',
@@ -2223,4 +2225,4 @@ function afterDeparture(room) {
   broadcast(room);
 }
 
-server.listen(PORT, () => console.log(`Half Second listening on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Xandyland listening on http://localhost:${PORT}`));
