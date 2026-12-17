@@ -956,9 +956,16 @@
   .bo-share a, .antho-link a { color: inherit; }
   .antho-link { margin: 4px 0; text-align: center; font-size: 17px; }
   body.anthology main { max-width: 1012px; }
+  #antho-box { display: flex; flex-direction: column; gap: 16px; } #antho-box > .sub { margin: 0; text-align: center; }
+  /* on the blackout page, the poems spread wider than the form above them */
+  .antho-part { align-self: center; width: min(980px, 100vw - 32px); margin-top: 22px; padding-top: 26px; border-top: 2px solid var(--on, currentColor); color: var(--on, inherit); }
+  .antho-part h2 { margin: 0; text-align: center; font-family: var(--display); font-weight: var(--display-weight, 800); font-size: 40px; line-height: 1.05; }
+  .antho-part > .sub { margin: 6px 0 16px; text-align: center; }
+  .antho-link .link { width: auto; font-size: inherit; }
   .antho { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 34px 28px; align-items: start; }
   .antho .bo-entry { margin: 0; gap: 6px; } .antho .bo-by { align-items: center; flex-wrap: nowrap; margin-top: 4px; }
   .antho-sort { display: flex; gap: 10px; justify-content: center; } .antho-sort button { width: auto; padding: 8px 18px; font-size: 16px; }
+  body .antho-sort button[aria-pressed="true"] { background: var(--btn, #57068c); color: var(--btn-ink, #fff); }
   body .antho-sort button[aria-pressed="false"] { background: none; color: var(--on, inherit); border-color: currentColor; }
   body .antho-heart { width: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; background: none; color: inherit; border: 0; box-shadow: none; font-size: 20px; font-variant-numeric: tabular-nums; }
   .antho-heart .ic { font-size: 26px; }

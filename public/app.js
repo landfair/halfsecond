@@ -53,6 +53,7 @@
       playCues(state, s);
     }
     if (s.phase !== 'bo-write') boDrag = null;
+    antho = null; // fetch it afresh after a game
     if (circleDrawing && s.phase === 'armed') { state = s; return; }
     circleDrawing = false;
     lastPhase = s.phase;
@@ -1150,13 +1151,28 @@
     const res = await new Promise((r) => socket.timeout(15000).emit('anthology', { sort, from, device }, (err, x) => r(err ? { ok: false } : x)));
     const before = from && antho?.poems ? antho.poems : [];
     antho = res.ok ? { sort, next: res.next, total: res.total, poems: [...before, ...res.poems.filter((p) => !before.some((q) => q.id === p.id))] } : { sort, error: true };
-    if (!state && homeView() === 'anthology') render();
+    drawAnthology();
   }
 
   const heartLabel = (p) => `${p.hearts === 1 ? '1 heart' : `${p.hearts} hearts`}${p.mine ? '' : p.hearted ? '. Take back your heart' : '. Give this poem a heart'}`;
   const heartInside = (p) => `${p.hearted || p.mine ? I.heart : I.heartless}<span>${p.hearts}</span>`;
 
+  /** The anthology on its own page. The blackout page shows the same poems under its form. */
   function renderAnthology() {
+    app.innerHTML = `
+      <a class="back" href="#">← All games</a>
+      <header class="setup-head"><span class="tile-icon">${I.page}</span>
+        <div><h2>the anthology</h2><p class="sub">Poems made by blacking out pages of classics.</p></div></header>
+      <section id="antho-box"></section>
+      <a class="antho-make" href="#blackout">Make a poem of your own</a>
+      ${reportLink()}`;
+    drawAnthology();
+  }
+
+  /** Fill in the poems, leaving the rest of the page (a half-filled form, say) alone. */
+  function drawAnthology() {
+    const box = document.getElementById('antho-box');
+    if (!box) return;
     if (!antho) { antho = { sort: 'new', loading: true }; loadAnthology('new'); }
     const { poems, sort, next, total } = antho;
     const list = antho.error ? '<p class="sub">The anthology wouldn\'t open. <button type="button" class="link" id="antho-again">Try again</button></p>'
@@ -1168,21 +1184,16 @@
               : `<button type="button" class="antho-heart" data-heart aria-pressed="${p.hearted}" aria-label="${heartLabel(p)}">${heartInside(p)}</button>`}</div>
           <button type="button" class="link antho-small" ${p.mine ? 'data-take-out>Take it out' : 'data-flag>Report this poem'}</button></article>`).join('')}</div>
         ${next === null ? '' : '<button type="button" class="secondary" id="antho-more">Show more poems</button>'}`;
-    app.innerHTML = `
-      <a class="back" href="#">← All games</a>
-      <header class="setup-head"><span class="tile-icon">${I.page}</span>
-        <div><h2>the anthology</h2><p class="sub">Poems made by blacking out pages of classics${total ? `. ${total === 1 ? '1 so far' : `${total} so far`}` : ''}.</p></div></header>
-      ${poems?.length ? `<div class="antho-sort" role="group" aria-label="Order">${[['new', 'Newest'], ['loved', 'Most hearts']].map(([key, text]) => `<button type="button" class="secondary" data-sort="${key}" aria-pressed="${sort === key}">${text}</button>`).join('')}</div>` : ''}
-      ${list}
-      <a class="antho-make" href="#blackout">Make a poem of your own</a>
-      ${reportLink()}`;
+    box.innerHTML = `
+      ${poems?.length ? `<p class="sub">${total === 1 ? '1 poem' : `${total} poems`} so far</p><div class="antho-sort" role="group" aria-label="Order">${[['new', 'Newest'], ['loved', 'Most hearts']].map(([key, text]) => `<button type="button" class="secondary" data-sort="${key}" aria-pressed="${sort === key}">${text}</button>`).join('')}</div>` : ''}
+      ${list}`;
     const click = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
-    click('antho-again', () => { antho = null; render(); });
+    click('antho-again', () => { antho = null; drawAnthology(); });
     click('antho-more', (e) => { e.currentTarget.disabled = true; loadAnthology(sort, next); });
-    app.querySelectorAll('[data-sort]').forEach((b) => (b.onclick = () => loadAnthology(b.dataset.sort)));
+    box.querySelectorAll('[data-sort]').forEach((b) => (b.onclick = () => loadAnthology(b.dataset.sort)));
     const poemAt = (el) => antho.poems.find((p) => p.id === el.closest('[data-poem]').dataset.poem);
-    const drop = (p) => { antho.poems = antho.poems.filter((x) => x !== p); antho.total--; render(); };
-    app.querySelectorAll('[data-heart]').forEach((b) => (b.onclick = () => {
+    const drop = (p) => { antho.poems = antho.poems.filter((x) => x !== p); antho.total--; drawAnthology(); };
+    box.querySelectorAll('[data-heart]').forEach((b) => (b.onclick = () => {
       const p = poemAt(b);
       const show = () => { b.innerHTML = heartInside(p); b.setAttribute('aria-pressed', p.hearted); b.setAttribute('aria-label', heartLabel(p)); };
       p.hearted = !p.hearted;
@@ -1194,12 +1205,12 @@
         if (b.isConnected) show();
       });
     }));
-    app.querySelectorAll('[data-flag]').forEach((b) => (b.onclick = () => {
+    box.querySelectorAll('[data-flag]').forEach((b) => (b.onclick = () => {
       if (!confirm("Report this poem because it doesn't belong on a page for all ages? You won't see it again, and if others report it too, nobody will.")) return;
       const p = poemAt(b);
       socket.emit('anthology-report', { id: p.id, device }, (res) => { if (!res.ok) return toast("That report didn't go through."); drop(p); toast('Thank you. You won\'t see that poem again.'); });
     }));
-    app.querySelectorAll('[data-take-out]').forEach((b) => (b.onclick = () => {
+    box.querySelectorAll('[data-take-out]').forEach((b) => (b.onclick = () => {
       if (!confirm('Take your poem out of the anthology? Its hearts will be lost.')) return;
       const p = poemAt(b);
       socket.emit('anthology-remove', { id: p.id, device }, (res) => (res.ok ? drop(p) : toast("That didn't work. Try again.")));
@@ -2684,6 +2695,7 @@
         <span class="tile-icon">${joining ? I.ticket : g.icon}</span>
         <div><h2>${joining ? 'Join a game' : g.name}</h2><p class="sub">${joining ? 'Enter the code from the host’s screen.' : g.how}</p></div>
       </header>
+      ${view === 'blackout' ? '<p class="antho-link"><button type="button" class="link" id="antho-jump">Read the anthology</button></p>' : ''}
       ${homeNews?.hash === location.hash ? `<p class="home-news" role="alert">${esc(homeNews.text)}</p>` : ''}
       ${joining || !g.open ? '' : `<div class="card find-card"><label>Play with anyone</label>
         <button type="button" data-find="${chosenGame}">Find players online</button>
@@ -2703,12 +2715,14 @@
         <p class="sub">Friends join with the code you'll get.</p>`}
       </form>
       <p class="error">${esc(homeError)}</p>
-      ${!joining && chosenGame === 'blackout' ? '<p class="antho-link"><a href="#anthology">Read the anthology</a> of poems people have shared.</p>' : ''}
       ${joining ? '' : `<div class="card screen-offer">
         <button type="button" class="secondary" id="screen-btn">${I.tv} Host ${g.name} on a big screen</button>
         <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and what's happening. Players join on their phones, and the first one in is the game master.</p>
       </div>`}
+      ${view === 'blackout' ? `<section class="antho-part" id="antho-part"><h2>the anthology</h2><p class="sub">Poems people made in blackout and chose to share.</p><div id="antho-box"></div></section>` : ''}
       ${reportLink()}`;
+    drawAnthology();
+    document.getElementById('antho-jump')?.addEventListener('click', () => document.getElementById('antho-part').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
     document.getElementById('screen-btn')?.addEventListener('click', () => {
       socket.emit('host-screen', { game: chosenGame }, (res) => {
         if (!res.ok) return showHomeError(res.error);
