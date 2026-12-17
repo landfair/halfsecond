@@ -53,6 +53,7 @@
       playCues(state, s);
     }
     if (s.phase !== 'bo-write') boDrag = null;
+    passEnds = s.pass?.msLeft == null ? null : performance.now() + s.pass.msLeft;
     antho = null; // fetch it afresh after a game
     if (circleDrawing && s.phase === 'armed') { state = s; return; }
     circleDrawing = false;
@@ -1075,7 +1076,7 @@
     app.querySelectorAll('[data-bo-save]').forEach((b) => (b.onclick = () => boSavePicture(bo.poems.find((p) => p.id === Number(b.dataset.boSave)))));
   }
 
-  /** A finished page as a PNG: shared on a phone, downloaded elsewhere. */
+  /** A finished page as a picture. */
   async function boSavePicture(poem) {
     const W = 1080, pad = 70, em = (W - 2 * pad) / state.blackout.lineEm, step = em * 1.85;
     const c = document.createElement('canvas');
@@ -1115,8 +1116,13 @@
         x += widths[i] + space;
       });
     });
+    return sharePicture(c, 'blackout-poem.png');
+  }
+
+  /** A finished canvas as a PNG: shared on a phone, downloaded elsewhere. */
+  async function sharePicture(c, name) {
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-    const file = new File([blob], 'blackout-poem.png', { type: 'image/png' });
+    const file = new File([blob], name, { type: 'image/png' });
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
       const shared = await navigator.share({ files: [file] }).then(() => true, (e) => e.name === 'AbortError'); // they closed the sheet
       if (shared) return;
@@ -1237,6 +1243,322 @@
     };
     app.querySelectorAll('[data-share]').forEach((b) => (b.onclick = () => send(b, true)));
     app.querySelectorAll('[data-unshare]').forEach((b) => (b.onclick = () => { if (confirm('Take your poem out of the anthology?')) send(b, false); }));
+  }
+
+  // ---------- consequences and exquisite corpse: pages that go around the table ----------
+  const PASS_INKS = [['Black', '#1d1a1a'], ['Red', '#b3122b'], ['Gold', '#f5ac00']];
+  const PASS_PEN = 13; // how thick the pen is, where the page is 1000 wide
+  const PASS_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'; // points are packed as in pass.js
+  const passPack = (pts) => pts.map((pt) => pt.map((v) => { const n = Math.round(v); return PASS_DIGITS[n >> 6] + PASS_DIGITS[n & 63]; }).join('')).join('');
+  const passUnpack = (p) => (p.match(/.{4}/g) ?? []).map((s) => [0, 2].map((i) => PASS_DIGITS.indexOf(s[i]) * 64 + PASS_DIGITS.indexOf(s[i + 1])));
+  const passPath = (pts) => `M${pts.map((p) => p.map((v) => Math.round(v * 10) / 10).join(' ')).join('L')}${pts.length === 1 ? 'h.1' : ''}`; // a tap leaves a dot
+  const passLines = (lines) => lines.map(({ c, p }) => `<path d="${passPath(passUnpack(p))}" stroke="${PASS_INKS[c]?.[1]}"/>`).join('');
+
+  /** The same line with far fewer points: drops any that sit (nearly) on the way between their neighbors. */
+  function passSimplify(pts, off = 1.6) {
+    if (pts.length < 3) return pts;
+    const [a, b] = [pts[0], pts.at(-1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let far = 0, at = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const p = pts[i];
+      const d = len ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / len : Math.hypot(p[0] - a[0], p[1] - a[1]);
+      if (d > far) { far = d; at = i; }
+    }
+    if (far <= off) return len ? [a, b] : [a];
+    return [...passSimplify(pts.slice(0, at + 1), off).slice(0, -1), ...passSimplify(pts.slice(at), off)];
+  }
+
+  let passMode = store.getItem('passMode') || 'last';
+  function passLobbyControls(count) {
+    const draws = state.game === 'consequences';
+    const rules = draws
+      ? `<ol><li>Everyone starts a drawing. You have 60 seconds, three colors and no eraser.</li><li>All the drawings move on to the next person, who sees only the bottom edge of yours and carries on from there.</li><li>At the end, each one unrolls.</li></ol>`
+      : `<ol><li>Everyone starts a story by writing one sentence.</li><li>All the stories move on to the next person, who adds one sentence.</li><li>At the end, read them out loud.</li></ol>`;
+    if (!state.me.isGM) return `<div class="card bo-rules">${rules}<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
+    setTimeout(() => app.querySelectorAll('[data-pass-mode]').forEach((b) => (b.onclick = () => { passMode = b.dataset.passMode; store.setItem('passMode', passMode); render(); })));
+    const pick = (key, icon, name, text) => `<button type="button" class="style-opt ${passMode === key ? 'on' : ''}" data-pass-mode="${key}" aria-pressed="${passMode === key}"><span class="style-icon">${icon}</span><b>${name}</b><small>${text}</small></button>`;
+    return `<div class="card bo-rules">${rules}</div>
+      ${draws ? '' : `<div class="card"><label>What you can see</label><div class="styles">${pick('last', I.fold, 'Only the last line', 'Nobody knows the whole story until the end.')}${pick('all', I.page, 'Everything so far', 'Build one story together.')}</div></div>`}
+      <button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in. Start!</button>
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 8 ? 'This game is for up to 8 players.' : `${count} ${draws ? 'drawings' : 'stories'}, all going around at once.`}</p>`;
+  }
+
+  // The clock: the server says how long is left, and this phone counts it down.
+  let passEnds = null;
+  const passLeft = () => (passEnds === null ? Infinity : passEnds - performance.now());
+  function passTick() {
+    const g = state?.pass;
+    if (!g || state.phase !== 'pass-make' || passEnds === null) return;
+    const left = passLeft(), ready = left > g.drawMs + 80;
+    document.querySelectorAll('[data-pass-clock]').forEach((el) => {
+      const secs = Math.max(0, Math.ceil(Math.min(left, g.drawMs) / 1000));
+      if (el.textContent !== String(secs)) el.textContent = secs;
+      el.classList.toggle('low', secs <= 10);
+    });
+    const cover = document.getElementById('pass-cover');
+    if (cover) {
+      const text = ready ? `Get ready… ${Math.ceil((left - g.drawMs) / 1000)}` : left <= 0 ? "Time's up!" : '';
+      if (cover.textContent !== text) cover.textContent = text;
+      cover.hidden = !text;
+    }
+    if (left <= 0) passPenUp?.();
+  }
+  setInterval(passTick, 100);
+
+  let passInk = 0;
+  let passPenUp = null; // finishes the line being drawn
+  function passSetUpPad() {
+    const g = state.pass, { w, h, points } = g.size, turn = g.turn;
+    const svg = document.getElementById('pass-pad'), ink = document.getElementById('pass-ink');
+    let used = (g.mine.part ?? []).reduce((n, l) => n + l.p.length / 4, 0);
+    let pen = null; // { id, pts, el }: the line being drawn. pts is null while the pen is off the page
+    const open = () => passLeft() > 0 && passLeft() <= g.drawMs + 80 && !svg.classList.contains('locked');
+    const at = (e) => { const r = svg.getBoundingClientRect(), v = svg.viewBox.baseVal; return [(e.clientX - r.left) * v.width / r.width + v.x, (e.clientY - r.top) * v.height / r.height + v.y]; };
+    const inside = ([x, y]) => x >= 0 && x <= w && y >= 0 && y <= h;
+    const onPage = ([x, y]) => [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, y))];
+    const begin = (p) => {
+      pen.pts = [p];
+      pen.el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      pen.el.setAttribute('stroke', PASS_INKS[passInk][1]);
+      pen.ink = passInk;
+      ink.append(pen.el);
+    };
+    const finish = () => {
+      if (!pen?.pts) return;
+      const pts = passSimplify(pen.pts);
+      used += pts.length;
+      pen.el.setAttribute('d', passPath(pts));
+      if (used <= points) socket.emit('pass-line', { turn, line: { c: pen.ink, p: passPack(pts) } }); else pen.el.remove();
+      pen.pts = null;
+    };
+    const move = (p) => {
+      if (inside(p)) { if (!pen.pts) begin(p); else pen.pts.push(p); } else if (pen.pts) { pen.pts.push(onPage(p)); pen.el.setAttribute('d', passPath(pen.pts)); return finish(); }
+      if (pen.pts) pen.el.setAttribute('d', passPath(pen.pts));
+    };
+    svg.onpointerdown = (e) => {
+      if (pen || e.button || !open()) return;
+      e.preventDefault();
+      try { svg.setPointerCapture(e.pointerId); } catch { /* keep drawing without capture */ }
+      pen = { id: e.pointerId, pts: null };
+      move(at(e));
+    };
+    svg.onpointermove = (e) => {
+      if (!pen || e.pointerId !== pen.id) return;
+      const evs = e.getCoalescedEvents?.() ?? [];
+      for (const ev of evs.length ? evs : [e]) move(at(ev));
+    };
+    passPenUp = () => { finish(); pen = null; };
+    svg.onpointerup = svg.onpointercancel = (e) => { if (pen && e.pointerId === pen.id) passPenUp(); };
+  }
+
+  const passWaiting = () => boWaitText(boWaiting(Object.fromEntries(state.players.map((p) => [p.name, state.pass.done[p.name] ?? true]))));
+  const passPeople = () => `<div id="pass-people">${playerList({ showProgress: true })}</div>`;
+
+  function renderPass() {
+    const g = state.pass, key = `${state.code} ${g.id} ${g.turn}`;
+    const pad = document.getElementById('pass-pad');
+    // While you draw, news from the others changes only what's around the page.
+    if (state.phase === 'pass-make' && g.kind === 'draw' && pad?.dataset.key === key) {
+      app.querySelectorAll('.remove-link, .vote-card').forEach((el) => el.remove()); // put back by bootControls
+      document.getElementById('pass-people').outerHTML = passPeople();
+      return passDrawStatus();
+    }
+    passPenUp = null;
+    const top = `<div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${GAMES[state.game].name}</span></span><span>${state.phase === 'pass-make' ? `Part ${g.turn} of ${g.turns}` : g.show.of ? `${g.kind === 'draw' ? 'Drawing' : 'Story'} ${g.show.at + 1} of ${g.show.of}` : ''}</span></div>`;
+    app.innerHTML = `${top}<section class="stage bo-stage">${state.phase === 'pass-show' ? passShowStage() : !g.mine ? '<p class="big">A round is going on…</p><p class="sub">You\'ll be in the next one.</p>' : g.kind === 'draw' ? passDrawStage(key) : passWriteStage()}</section>
+      ${state.phase === 'pass-make' ? passPeople() : ''}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    if (pad === null && g.kind === 'draw' && state.phase === 'pass-make') window.scrollTo(0, 0);
+    if (state.phase === 'pass-show') return passWireShow();
+    if (!g.mine) return;
+    if (g.kind === 'draw') passWireDraw(); else passWireWrite();
+  }
+
+  // ----- drawing -----
+  function passDrawStage(key) {
+    const g = state.pass, { w, h, strip } = g.size, { before } = g.mine;
+    const last = g.turn === g.turns;
+    const how = !before ? 'Start a drawing. Anything at all.' : last ? 'You have the last part. Finish it off!' : 'Carry on from the strip at the top.';
+    return `<div class="pass-top"><p>${how}${last ? '' : ' <b>Run your lines past the dotted line.</b>'}</p><span class="pass-clock" role="timer" aria-label="Seconds left"><span data-pass-clock></span></span></div>
+      <div class="pass-paper"><svg id="pass-pad" data-key="${esc(key)}" viewBox="0 ${before ? -strip : 0} ${w} ${h + (before ? strip : 0)}" role="img" aria-label="Your page to draw on">
+        ${before ? `<rect class="pass-before" x="0" y="${-strip}" width="${w}" height="${strip}"/><svg x="0" y="${-strip}" width="${w}" height="${strip}" viewBox="0 0 ${w} ${strip}"><g class="pass-lines">${passLines(before)}</g></svg><path class="pass-fold" d="M0 0H${w}"/>` : ''}
+        ${last ? '' : `<path class="pass-edge" d="M0 ${h - strip}H${w}"/><text class="pass-note" x="${w - 14}" y="${h - strip - 14}" text-anchor="end">the next person sees only this strip</text>`}
+        <g class="pass-lines" id="pass-ink">${passLines(g.mine.part ?? [])}</g></svg>
+        <div class="pass-cover" id="pass-cover" role="status" hidden></div></div>
+      <div class="pass-tools"><div class="pass-inks" role="group" aria-label="Pen color">${PASS_INKS.map(([name, color], i) => `<button type="button" class="pass-ink" data-pass-ink="${i}" aria-label="${name}" aria-pressed="${i === passInk}" style="--c:${color}"></button>`).join('')}</div>
+        <button type="button" id="pass-done"></button></div>
+      <p class="sub" id="pass-wait" aria-live="polite"></p>`;
+  }
+  function passDrawStatus() {
+    const { done } = state.pass.mine, b = document.getElementById('pass-done');
+    document.getElementById('pass-pad').classList.toggle('locked', done);
+    b.textContent = done ? 'Keep drawing' : 'Done';
+    b.classList.toggle('secondary', done);
+    document.getElementById('pass-wait').innerHTML = done ? passWaiting() : '';
+  }
+  function passWireDraw() {
+    passSetUpPad();
+    passDrawStatus();
+    passTick();
+    app.querySelectorAll('[data-pass-ink]').forEach((b) => (b.onclick = () => {
+      passInk = Number(b.dataset.passInk);
+      app.querySelectorAll('[data-pass-ink]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    }));
+    const { turn } = state.pass;
+    document.getElementById('pass-done').onclick = () => { passPenUp?.(); socket.emit('pass-done', { turn, done: !state.pass.mine.done }); };
+  }
+
+  // ----- writing -----
+  function passWriteStage() {
+    const g = state.pass, { before, done, part } = g.mine;
+    const last = g.turn === g.turns;
+    const story = before.length ? `<div class="pass-letter">${g.mode === 'last' && g.turn > 2 ? '<p class="pass-hidden">…</p>' : ''}${before.map((s) => `<p>${esc(s)}</p>`).join('')}</div>` : '';
+    const close = state.me.isGM && Object.values(g.done).some(Boolean) && boWaiting(Object.fromEntries(state.players.map((p) => [p.name, g.done[p.name] ?? true]))).length
+      ? '<button class="link" id="pass-close">Move on without them</button>' : '';
+    if (done) return `<p class="big">Passed on</p>${story}<div class="pass-letter mine"><p>${esc(part)}</p></div><p class="sub">${passWaiting()}</p><button type="button" class="secondary" id="pass-edit">Change my sentence</button>${close}`;
+    return `<p class="big">${!before.length ? 'Start a story' : last ? 'Write the ending' : 'What happens next?'}</p>
+      ${before.length && g.mode === 'last' ? '<p class="sub">You can see only the last line.</p>' : ''}${story}
+      <form id="pass-form"><label for="pass-text-${g.turn}">${!before.length ? 'Your first sentence' : 'Your sentence'}</label>
+        <textarea id="pass-text-${g.turn}" rows="3" maxlength="240" placeholder="${!before.length ? 'One sentence to set it off' : 'One sentence'}">${esc(part ?? '')}</textarea>
+        <button type="submit">${last ? 'Finish the story' : 'Pass it on'}</button></form>${close}`;
+  }
+  function passWireWrite() {
+    const { turn } = state.pass;
+    const form = document.getElementById('pass-form'), box = form?.querySelector('textarea');
+    const send = () => { const text = box.value.trim(); if (!text) return box.focus(); socket.emit('pass-done', { turn, text, done: true }); window.scrollTo(0, 0); };
+    if (form) {
+      form.onsubmit = (e) => { e.preventDefault(); send(); };
+      box.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } }; // one sentence, so Enter sends it
+    }
+    const click = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+    click('pass-edit', () => socket.emit('pass-done', { turn, done: false }));
+    click('pass-close', () => { if (confirm('Move on now? Anyone still writing misses this turn.')) socket.emit('pass-close', { turn }); });
+  }
+
+  // ----- the reveal -----
+  const PASS_SPEED = 2600; // to unroll one part, or read one sentence
+  let passShown = null; // { key, since }, so news during a reveal doesn't start it over
+  function passSince() {
+    const key = `${state.code} ${state.pass.id} ${state.pass.show.at}`;
+    if (passShown?.key !== key) passShown = { key, since: performance.now(), hold: false };
+    return performance.now() - passShown.since;
+  }
+  const passStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const passPicture = (parts) => {
+    const { w, h } = state.pass.size;
+    return `<svg viewBox="0 0 ${w} ${h * parts.length}" role="img" aria-label="${esc(`A drawing by ${parts.map((p) => p.by).join(', ')}`)}">
+      ${parts.map(({ by, part }, i) => `<g transform="translate(0 ${i * h})">${i ? `<path class="pass-fold" d="M0 0H${w}"/>` : ''}<g class="pass-lines">${passLines(part)}</g><text class="pass-by" x="${w - 18}" y="${h - 24}" text-anchor="end">${esc(by)}</text></g>`).join('')}</svg>`;
+  };
+  const passStory = (parts) => `<div class="pass-letter whole">${parts.map(({ by, part }) => `<p data-line>${esc(part)} <small>${esc(by)}</small></p>`).join('')}</div>`;
+
+  function passShowStage() {
+    const g = state.pass, { at, of, parts } = g.show, draws = g.kind === 'draw';
+    const again = peopleIn() > 1 ? `<button id="pass-again" class="${at + 1 < of ? 'secondary' : ''}">${draws ? 'Draw again' : 'Write more stories'}</button>` : '';
+    if (!of) return `<p class="big">Nothing to show</p><p class="sub">Nobody ${draws ? 'drew' : 'wrote'} anything this time.</p>${state.me?.isGM ? `${again}<button class="link" id="again">Back to the lobby</button>` : ''}`;
+    return `${draws ? `<div class="pass-paper" id="pass-roll">${passPicture(parts)}</div>` : passStory(parts)}
+      <button type="button" class="secondary" id="pass-save">${draws ? 'Save as a picture' : 'Copy this story'}</button>
+      ${state.me.isGM ? `${at + 1 < of ? `<button data-pass-at="${at + 1}">Next ${draws ? 'drawing' : 'story'}</button>` : again}
+        ${at ? `<button class="link" data-pass-at="${at - 1}">Back one</button>` : ''}<button class="link" id="again">Back to the lobby</button>`
+        : `<p class="sub">${esc(state.host?.name ?? 'The host')} turns the page${at + 1 < of ? '' : ' when you play again'}.</p>`}`;
+  }
+  const peopleIn = () => state.players.filter((p) => p.connected).length;
+
+  /** Unroll a drawing, or bring in a story line by line, from wherever it had got to. */
+  function passPlay(parts, done) {
+    const since = passSince(), total = parts.length * PASS_SPEED, still = passStill();
+    const roll = document.getElementById('pass-roll');
+    if (still || since > total) return done?.();
+    if (roll) {
+      const a = roll.animate([{ clipPath: 'inset(0 -20px 100% -20px)' }, { clipPath: 'inset(0 -20px 0 -20px)' }], { duration: total, fill: 'backwards' });
+      a.currentTime = since;
+    }
+    document.querySelectorAll('[data-line]').forEach((el, i) => {
+      const a = el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 700, delay: i * PASS_SPEED, fill: 'backwards', easing: 'ease-out' });
+      a.currentTime = since;
+    });
+  }
+
+  function passWireShow() {
+    const g = state.pass, { parts } = g.show;
+    const click = (sel, fn) => app.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
+    click('[data-pass-at]', (b) => socket.emit('pass-show', { at: Number(b.dataset.passAt) }));
+    click('#pass-again', () => socket.emit('pass-again'));
+    click('#again', () => socket.emit('playAgain'));
+    if (!parts.length) return;
+    click('#pass-save', async (b) => {
+      if (g.kind === 'draw') return passSave(parts);
+      try { await navigator.clipboard.writeText(`${parts.map((p) => p.part).join(' ')}\n\nby ${[...new Set(parts.map((p) => p.by))].join(', ')}`); b.textContent = 'Copied!'; } catch { toast("Couldn't copy it."); }
+    });
+    if (passSince() < 100) window.scrollTo(0, 0);
+    passPlay(parts);
+    // Follow the edge down the page as it unrolls, until you scroll for yourself.
+    const roll = document.getElementById('pass-roll'), mine = passShown, total = parts.length * PASS_SPEED;
+    if (!roll || passStill()) return;
+    const stop = () => { mine.hold = true; };
+    roll.parentElement.onwheel = roll.parentElement.ontouchstart = stop;
+    const follow = () => {
+      const t = (performance.now() - mine.since) / total;
+      if (mine.hold || mine !== passShown || !roll.isConnected || t > 1) return;
+      const r = roll.getBoundingClientRect(), edge = r.top + r.height * t, limit = innerHeight * 0.8;
+      if (edge > limit) window.scrollBy(0, edge - limit);
+      requestAnimationFrame(follow);
+    };
+    requestAnimationFrame(follow);
+  }
+
+  function passSave(parts) {
+    const { w, h } = state.pass.size, foot = 90;
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h * parts.length + foot });
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fffdf8';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.lineWidth = PASS_PEN;
+    parts.forEach(({ part }, i) => part.forEach((l) => {
+      ctx.strokeStyle = PASS_INKS[l.c][1];
+      const pts = passUnpack(l.p);
+      ctx.beginPath();
+      pts.forEach(([x, y], k) => ctx[k ? 'lineTo' : 'moveTo'](x, y + i * h));
+      if (pts.length === 1) ctx.lineTo(pts[0][0] + 0.1, pts[0][1] + i * h);
+      ctx.stroke();
+    }));
+    ctx.fillStyle = '#6d5a57';
+    ctx.font = '34px "Patrick Hand", sans-serif';
+    ctx.fillText([...new Set(parts.map((p) => p.by))].join(', '), 30, c.height - 34, w - 60);
+    return sharePicture(c, 'consequences.png');
+  }
+
+  // ----- the big screen -----
+  function screenPass() {
+    const g = state.pass, draws = g.kind === 'draw';
+    if (state.phase === 'pass-make') {
+      return `<p class="screen-big">${draws ? 'Draw.<br>Pass it on.' : 'One sentence.<br>Pass it on.'}</p>
+        ${draws ? '<p class="pass-clock big"><span data-pass-clock></span></p>' : ''}<p class="screen-say">Part ${g.turn} of ${g.turns}. ${Object.values(g.done).some(Boolean) ? passWaiting() : ''}</p>`;
+    }
+    const { at, of, parts } = g.show;
+    if (!of) return '<p class="screen-say">Nothing to show this time.</p>';
+    const say = `<p class="screen-say">${draws ? 'Drawing' : 'Story'} ${at + 1} of ${of}</p>`;
+    setTimeout(() => passPlayScreen(parts));
+    return draws ? `<div class="pass-window"><div class="pass-paper" id="pass-roll">${passPicture(parts)}</div></div>${say}` : `${passStory(parts)}${say}`;
+  }
+  /** On the big screen the drawing is bigger than the window, so the view follows the edge down, then draws back to show it all. */
+  function passPlayScreen(parts) {
+    passPlay(parts);
+    const roll = document.getElementById('pass-roll');
+    // A long story gets smaller letters, so all of it shows.
+    const story = document.querySelector('.pass-letter.whole');
+    if (story) for (let px = parseFloat(getComputedStyle(story).fontSize); px > 13 && story.scrollHeight > story.clientHeight + 1; px -= 1) story.style.fontSize = `${px}px`;
+    if (!roll) return;
+    const full = roll.offsetHeight, view = roll.parentElement.clientHeight, fit = Math.min(1, view / full);
+    const unroll = parts.length * PASS_SPEED, total = unroll + 1500 + 1400, edge = view * 0.8;
+    const end = { transform: `translateY(0) scale(${fit})` };
+    const at = (y) => `translateY(${-y}px) scale(1)`;
+    const a = roll.animate(full <= view ? [end, end] : [
+      { transform: at(0), offset: 0 }, { transform: at(0), offset: (edge / full) * unroll / total },
+      { transform: at(full - edge), offset: unroll / total }, { transform: at(full - edge), offset: (unroll + 1500) / total, easing: 'ease-in-out' }, { ...end, offset: 1 }],
+    { duration: total, fill: 'both' });
+    a.currentTime = passStill() ? total : Math.min(passSince(), total);
   }
 
   // ---------- nom de plume (by Aaron, Alexander & Rowan) ----------
@@ -2267,6 +2589,7 @@
     if (s.game === 'simpatico' && !['lobby', 'over'].includes(s.phase)) return screenSimpatico();
     if (s.game === 'plume' && !['lobby', 'over'].includes(s.phase)) return screenPlume();
     if (s.game === 'blackout' && s.phase !== 'lobby') return screenBlackout();
+    if (s.pass && s.phase !== 'lobby') return screenPass();
     if (s.game === 'sure' && !['lobby', 'over'].includes(s.phase)) return screenSure();
     const st = STYLES[s.style];
     const who = `<span class="who">${esc(s.buzzerName)}</span>`;
@@ -2351,12 +2674,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.game === 'blackout' ? 'Votes' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
+    const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Votes' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.pass ? `${GAMES[state.game].icon} ${GAMES[state.game].name}` : state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? `${I.sound} Sound on` : `${I.mute} Turn on sound`}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -2398,7 +2721,7 @@
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
     // The other games (and the join page) share a printed look, each with its own paper, inks and type.
-    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'blackout'];
+    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'blackout', 'consequences', 'corpse'];
     for (const g of printed) document.body.classList.toggle(g, !ewp && game === g);
     document.body.classList.toggle('print', !ewp && (game === 'join' || printed.includes(game)));
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : getComputedStyle(document.body).getPropertyValue('--page').trim();
@@ -2509,7 +2832,7 @@
     if (state.open && state.phase === 'lobby') return renderWaitingRoom();
     if (state.open?.deserted) return renderDeserted();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout, consequences: renderPass, corpse: renderPass }[state.game] ?? renderGame))();
     if (state.open) openClock();
     bootControls();
     animateScores();
@@ -2535,6 +2858,10 @@
       how: "By Aaron, Alexander & Rowan. Who's behind the words? Write anonymous answers, then unmask each other." },
     blackout: { name: 'blackout', icon: I.page, players: '1–6 players', color: '#1b1b1b',
       how: 'Get a page from a classic, like Moby-Dick. Black out words until a poem is left, then vote for a favorite.' },
+    consequences: { name: 'consequences', icon: I.fold, players: '2–8 players', color: '#e9aaa0', passes: true,
+      how: 'Draw for 60 seconds, then pass it on. The next person sees only the bottom edge, and carries on from there.' },
+    corpse: { name: 'exquisite corpse', icon: I.letter, players: '2–8 players', color: '#5a1a26', passes: true,
+      how: 'Write one sentence and pass it on. See the whole story so far, or only the last line.' },
   };
 
   // The home screen is a landing page of game tiles (#), a game's setup page (#trivia, #library…),
@@ -2768,6 +3095,7 @@
           const flags = { 'bo-write': state.blackout.done, 'bo-vote': state.blackout.voted }[state.phase];
           tag = flags ? (flags[p.name] ? `<span class="tag done">${state.phase === 'bo-vote' ? 'voted' : 'handed in'}</span>` : `<span class="tag">${state.phase === 'bo-vote' ? 'reading…' : 'writing…'}</span>`) : '';
         }
+        if (state.pass) tag = !(p.name in state.pass.done) || state.phase !== 'pass-make' ? '' : state.pass.done[p.name] ? '<span class="tag done">passed on</span>' : `<span class="tag">${state.pass.kind === 'draw' ? 'drawing…' : 'writing…'}</span>`;
         if (state.game === 'plume' && state.plume) {
           const pl = state.plume;
           tag = state.phase === 'plume-prompts' ? (pl.wrotePrompt[p.name] ? '<span class="tag done">prompt in</span>' : '<span class="tag">thinking…</span>')
@@ -2794,9 +3122,9 @@
       if (p.bot && state.phase === 'lobby') tag = '<span class="tag">bot</span>';
       else if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">${I.coin} ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">${I.coin} ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -2820,13 +3148,13 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
+      ${GAMES[state.game]?.passes ? passLobbyControls(count) : state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : `You're the game master ${I.crown}: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early.`}</p>`
         : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : fourMode, level: antLevel, deck: simDeck }));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : state.game === 'corpse' ? passMode : fourMode, level: antLevel, deck: simDeck }));
     wireStylePicker();
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });

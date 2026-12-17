@@ -131,6 +131,15 @@ After each round, everyone is invited to put their poem in the anthology (`#anth
 
 `anthology.js` has the rules. Poems are kept in the `anthology` collection in Firestore. To remove one, delete its record; to bring back one that was reported unfairly, add the field `approved: true`.
 
+## consequences and exquisite corpse
+
+Two games for 2–8 players where pages go around the table. Everyone starts one, and they all move on together, so nobody waits for a turn. `pass.js` has the rules for both.
+
+- **consequences** is for drawing. You have 60 seconds, three colors and no eraser, and you see only the bottom tenth of the part before yours. Drawings have 3 to 6 parts. At the end each one unrolls, and can be saved as a picture.
+- **exquisite corpse** is for stories, one sentence at a time. The host chooses whether you see everything so far or only the last line. Everyone writes equally often, and the game master can move on without someone slow.
+
+The server sends each phone only what that player may see: it cuts the strip out of the drawing itself. Both are for friends with a code, not for strangers.
+
 ## Playing with anyone
 
 Any Four, Anthill, Prisoner's Dilemma and Simpatico can be played with other visitors: *Find players online* puts you in a waiting room. It starts by itself when it's full (2 for Prisoner's Dilemma, 4 for the others). Any Four and Anthill also start 20 seconds after a second player arrives. There's no game master. These games need no typing, and strangers see only animal names, never typed names or drawings. Each move has a 60-second limit; someone who runs out loses their seat, and the game ends if only one player is left. Simpatico uses the personality deck and moves to the next turn by itself.

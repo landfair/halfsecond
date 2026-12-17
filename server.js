@@ -11,6 +11,7 @@ const { analyzeCircle } = require('./circle');
 const { newPuzzle, isHuman } = require('./human');
 const Blackout = require('./blackout');
 const Anthology = require('./anthology');
+const Pass = require('./pass');
 const Anthill = require('./anthill');
 const Simpatico = require('./simpatico');
 const Sure = require('./sure');
@@ -147,6 +148,7 @@ function createRoom(code = newCode()) {
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
     blackout: null, // blackout state for the current game
+    pass: null, // consequences or exquisite corpse: the pages going around (see pass.js)
     sure: null, // Half Right state for the current game
     lib: null, // Library state for the current game
     open: null, // a game between visitors who don't know each other; see "play with anyone"
@@ -391,7 +393,8 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'];
+const PASSING = { consequences: 'draw', corpse: 'write' }; // games where pages go around the table
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
 const LIB_MAX_PROMPT = 200;
@@ -889,6 +892,7 @@ function resetGame(room) {
   room.sim = null;
   room.plume = null;
   room.blackout = null;
+  room.pass = null;
   room.sure = null;
   Object.assign(room, { phase: 'lobby', round: 1, style: DEFAULT_STYLES[1], questionValue: null, questionNo: 0, lastResult: null, notes: [] });
 }
@@ -1059,6 +1063,65 @@ function blackoutView(room, token) {
     share: own ? { id: own.shared ?? null, busy: !!own.sharing, initial: Anthology.initialOf(nameOf(room, token)) } : null, // the invitation to the anthology
     myVote: token ? bo.votes[token] ?? null : null,
     canVote: room.phase === 'bo-vote' && !!token && Blackout.canVote(bo, token),
+  };
+}
+
+// ---------- consequences and exquisite corpse (2–8 players; the rules are in pass.js) ----------
+function passStart(room, mode) {
+  const here = shuffle(room.players.filter((p) => p.connected)).map((p) => p.token);
+  room.pass = Pass.create(PASSING[room.game], here, mode);
+  room.phase = 'pass-make';
+  passClock(room, Pass.READY_MS + Pass.DRAW_MS);
+}
+
+/** Drawings are on a clock; sentences aren't. */
+function passClock(room, ms) {
+  clearTimeout(room.timer);
+  const g = room.pass;
+  if (g.kind !== 'draw') return;
+  g.endsAt = Date.now() + ms;
+  room.timer = setTimeout(() => {
+    if (room.pass !== g || room.phase !== 'pass-make') return;
+    // Nobody's here (say, right after a restart): hold the page until someone is.
+    if (!peopleHere(room).length) return passClock(room, 20000);
+    passOn(room);
+    broadcast(room);
+  }, ms + Pass.LATE_MS);
+}
+
+function passOn(room) {
+  if (Pass.next(room.pass)) return passClock(room, Pass.READY_MS + Pass.DRAW_MS);
+  passShow(room);
+}
+function passShow(room) {
+  clearTimeout(room.timer);
+  Object.assign(room.pass, { at: 0, endsAt: null });
+  room.phase = 'pass-show';
+}
+
+/** Move on once everyone still here is done. */
+function passCheck(room) {
+  const g = room.pass;
+  if (room.phase !== 'pass-make') return;
+  const here = peopleHere(room).filter((p) => Pass.pageOf(g, p.token) >= 0);
+  if (here.length && here.every((p) => g.done[p.token])) passOn(room);
+}
+
+function passView(room, token) {
+  const g = room.pass;
+  if (!g) return null;
+  const making = room.phase === 'pass-make';
+  const has = making && !!token && Pass.pageOf(g, token) >= 0;
+  const pages = making ? [] : Pass.finished(g);
+  return {
+    kind: g.kind, mode: g.mode, turn: g.turn + 1, turns: g.turns,
+    id: room.passNo ?? 0, // tells one game's pages from the next's
+    msLeft: making && g.endsAt ? Math.max(0, g.endsAt - Date.now()) : null,
+    drawMs: Pass.DRAW_MS,
+    size: { w: Pass.W, h: Pass.H, strip: Pass.STRIP, points: Pass.MAX_POINTS },
+    mine: has ? { before: Pass.before(g, token), part: Pass.mine(g, token), done: !!g.done[token] } : null,
+    done: Object.fromEntries(room.players.filter((p) => Pass.pageOf(g, p.token) >= 0).map((p) => [p.name, !!g.done[p.token]])),
+    show: making ? null : { at: g.at, of: pages.length, parts: (pages[g.at] ?? []).map(({ by, part }) => ({ by: nameOf(room, by), part })) },
   };
 }
 
@@ -1533,6 +1596,7 @@ function viewFor(room, token) {
     sim: simView(room, token),
     plume: plumeView(room, token),
     blackout: blackoutView(room, token),
+    pass: passView(room, token),
     sure: sureView(room, token),
     boot: bootView(room, token),
     open: openView(room),
@@ -1641,6 +1705,7 @@ function renameIn(value, from, to) {
 /** Take back everything a removed player wrote, and skip a round that was theirs. */
 function removeWords(room, token) {
   const { lib, plume: pl, sure: su, blackout: bo } = room;
+  if (room.pass) Pass.forget(room.pass, token);
   if (bo) {
     const gone = bo.poems.filter((p) => p.by === token).map((p) => p.id);
     bo.poems = bo.poems.filter((p) => p.by !== token);
@@ -1843,7 +1908,7 @@ const SAVE_DELAY_MS = 300;
 
 /** The game without what can't (or needn't) be saved: timers, live connections, and drawings. */
 function saveable(room) {
-  const { timer, cleanupTimer, saveTimer, settleTimer, openTimer, savedAvatars, displays, ...rest } = room;
+  const { timer, slowSave, cleanupTimer, saveTimer, settleTimer, openTimer, savedAvatars, displays, ...rest } = room;
   return { ...rest, players: room.players.map(({ dropTimer, socketId, avatar, ...p }) => p) };
 }
 
@@ -1864,6 +1929,7 @@ function resumeTimers(room) {
     room.timer = setTimeout(() => { resolveBuzz(room); broadcast(room); }, room.style === 'half' ? BUZZ_WINDOW_MS : CIRCLE_WINDOW_MS);
   }
   if (room.phase === 'reveal') room.timer = setTimeout(() => { finishReveal(room); broadcast(room); }, REVEAL_MS);
+  if (room.phase === 'pass-make' && room.pass) passClock(room, Math.max(room.pass.endsAt - Date.now(), 15000)); // time to get back in
   if (room.phase === 'showing' && room.lib) libGuessing(room); // skip the rest of the slideshow
   if (room.phase === 'result' && room.dil) room.timer = setTimeout(() => dilAdvance(room), DIL_RESULT_MS);
 }
@@ -2097,6 +2163,7 @@ io.on('connection', (socket) => {
     if (room.players.length >= MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is full.' });
     if (room.game === 'anthill' && room.players.length >= 4) return ack?.({ ok: false, error: 'Anthill is for 2–4 players, and that game is full.' });
     if (room.game === 'sure' && room.players.length >= 10) return ack?.({ ok: false, error: "Half Right is for up to 10 players, and that game is full." });
+    if (PASSING[room.game] && room.players.length >= Pass.MAX_PLAYERS) return ack?.({ ok: false, error: 'That game is for up to 8 players, and it’s full.' });
     if (room.game === 'blackout' && room.players.length >= Blackout.MAX_PLAYERS) return ack?.({ ok: false, error: 'blackout is for up to 6 players, and that game is full.' });
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
@@ -2136,6 +2203,15 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       sureStart(room);
+      return broadcast(room);
+    }
+    if (PASSING[room.game]) {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length < Pass.MIN_PLAYERS || here.length > Pass.MAX_PLAYERS) return;
+      room.players = here;
+      for (const p of room.players) p.score = 0;
+      room.passNo = (room.passNo ?? 0) + 1;
+      passStart(room, mode);
       return broadcast(room);
     }
     if (room.game === 'blackout') {
@@ -2559,6 +2635,54 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- consequences and exquisite corpse -----
+  const passCtx = (phase) => {
+    const { room, player } = ctx();
+    return room?.pass && PASSING[room.game] && room.phase === phase ? { room, player, g: room.pass } : {};
+  };
+  // Each line is sent as it's finished, so a refresh, or the clock, loses nothing. `turn` is the one it was drawn on.
+  on('pass-line', ({ line, turn } = {}) => {
+    const { room, player, g } = passCtx('pass-make');
+    if (!room || g.kind !== 'draw' || turn !== g.turn + 1 || g.done[player.token]) return;
+    if (Pass.draw(g, player.token, line)) room.slowSave ??= setTimeout(() => { room.slowSave = null; scheduleSave(room); }, 4000);
+  });
+  on('pass-done', ({ turn, text, done } = {}) => {
+    const { room, player, g } = passCtx('pass-make');
+    if (!room || turn !== g.turn + 1 || Pass.pageOf(g, player.token) < 0) return;
+    if (!done) delete g.done[player.token];
+    else {
+      if (g.kind === 'write') {
+        const clean = cleanText(text, Pass.MAX_SENTENCE);
+        if (!clean) return;
+        Pass.write(g, player.token, clean);
+      }
+      g.done[player.token] = true;
+    }
+    passCheck(room);
+    broadcast(room);
+  });
+  // The game master moves everyone on without whoever is still writing.
+  on('pass-close', ({ turn } = {}) => {
+    const { room, player, g } = passCtx('pass-make');
+    if (!room || room.gm !== player.token || turn !== g.turn + 1 || !Object.keys(g.done).length) return;
+    passOn(room);
+    broadcast(room);
+  });
+  on('pass-show', ({ at } = {}) => {
+    const { room, player, g } = passCtx('pass-show');
+    if (!room || room.gm !== player.token || !Number.isInteger(at) || at < 0 || at >= Pass.finished(g).length) return;
+    g.at = at;
+    broadcast(room);
+  });
+  on('pass-again', () => {
+    const { room, player, g } = passCtx('pass-show');
+    const count = room ? peopleHere(room).length : 0;
+    if (!room || room.gm !== player.token || count < Pass.MIN_PLAYERS || count > Pass.MAX_PLAYERS) return;
+    room.passNo = (room.passNo ?? 0) + 1;
+    passStart(room, g.mode);
+    broadcast(room);
+  });
+
   // ----- nom de plume -----
   const plumeCtx = (phase) => {
     const { room, player } = ctx();
@@ -2733,7 +2857,7 @@ io.on('connection', (socket) => {
 
   on('playAgain', () => {
     const { room, player } = ctx();
-    if (!room || room.gm !== player.token || !['over', 'bo-reveal'].includes(room.phase)) return;
+    if (!room || room.gm !== player.token || !['over', 'bo-reveal', 'pass-show'].includes(room.phase)) return;
     resetGame(room);
     broadcast(room);
   });
@@ -2863,6 +2987,8 @@ function afterDeparture(room) {
     sureCheckChallenge(room);
   }
   if (room.game === 'blackout' && room.blackout) blackoutCheck(room);
+  // Pages can't go around one person: show what there is.
+  if (room.pass && room.phase === 'pass-make') { if (connected.length < 2) passShow(room); else passCheck(room); }
   if (room.game === 'plume' && room.plume) {
     // Nobody waits on a player who's gone: a departed guesser passes the turn.
     plumeCheckPrompts(room);
