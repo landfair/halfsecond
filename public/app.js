@@ -1031,6 +1031,7 @@
           ${mine.swaps ? `<button class="link" id="bo-swap">Give me a different page (${mine.swaps} left)</button>` : ''}`;
       }
       if (me.isGM && !solo && Object.values(bo.done).some(Boolean) && left.length) stage += `<button class="link" id="bo-close">Call time (unfinished pages are collected as they are)</button>`;
+      stage += boInvitation();
     } else if (state.phase === 'bo-write') {
       stage = '<p class="big">Everyone is writing…</p><p class="sub">You\'ll get a page next round.</p>';
     } else if (state.phase === 'bo-vote') {
@@ -1044,6 +1045,7 @@
       const voted = poems.some((p) => p.votes);
       const won = poems.filter((p) => p.won);
       stage = `<p class="big">${voted ? `${won.map((p) => esc(p.by)).join(' and ')} ${won.length > 1 ? 'tie' : 'wins'} the vote!` : solo ? 'Your poem' : 'The poems'}</p>
+        ${boInvitation()}
         ${poems.map((p) => `<div class="bo-entry ${p.won ? 'won' : ''}">${boPage(p.page, p.kept)}
           <div class="bo-by"><span>${p.won ? `${I.trophy} ` : ''}${solo ? '' : `<b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}`}${voted ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}</span>
             <button type="button" class="link" data-bo-save="${p.id}">Save as a picture</button></div></div>`).join('')}
@@ -1058,6 +1060,7 @@
     document.getElementById('leave').onclick = leave;
     const click = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
     if (document.getElementById('bo-edit')) boSetUpPage();
+    wireInvitation();
     const all = () => Array.from({ length: boWork.total }, (_, i) => i);
     click('bo-all', () => { boWork.kept = new Set(); boPaint(); boSend(); });
     click('bo-clear', () => { boWork.kept = new Set(all()); boPaint(); boSend(); });
@@ -1138,7 +1141,91 @@
     return `<div class="bo-show" style="--lines:${p.page.lines.length};--poem:${boLines(p.page, p.kept).length || 1}">${boPage(p.page, p.kept)}
       <div class="bo-read"><p class="bo-poem">${boLines(p.page, p.kept).map(esc).join('<br>')}</p>
         <p class="bo-credit">${p.by ? `${p.won ? `${I.trophy} ` : ''}<b>${esc(p.by)}</b>${poems.some((x) => x.votes) ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}<br>` : ''}from <em>${esc(p.page.title)}</em></p></div></div>
-      <p class="screen-say">${poems.length > 1 ? `Poem ${at + 1} of ${poems.length}. ` : ''}${state.phase === 'bo-vote' ? `Vote on your phone! ${boWaitText(left)}` : ''}</p>`;
+      <p class="screen-say">${poems.length > 1 ? `Poem ${at + 1} of ${poems.length}. ` : ''}${state.phase === 'bo-vote' ? `Vote on your phone! ${boWaitText(left)}` : 'You can put yours in the anthology from your phone.'}</p>`;
+  }
+
+  // ---------- the anthology: shared blackout poems anyone can read and heart ----------
+  let antho = null; // { sort, poems, next, total }, or { error }
+  async function loadAnthology(sort, from = 0) {
+    const res = await new Promise((r) => socket.timeout(15000).emit('anthology', { sort, from, device }, (err, x) => r(err ? { ok: false } : x)));
+    const before = from && antho?.poems ? antho.poems : [];
+    antho = res.ok ? { sort, next: res.next, total: res.total, poems: [...before, ...res.poems.filter((p) => !before.some((q) => q.id === p.id))] } : { sort, error: true };
+    if (!state && homeView() === 'anthology') render();
+  }
+
+  const heartLabel = (p) => `${p.hearts === 1 ? '1 heart' : `${p.hearts} hearts`}${p.mine ? '' : p.hearted ? '. Take back your heart' : '. Give this poem a heart'}`;
+  const heartInside = (p) => `${p.hearted || p.mine ? I.heart : I.heartless}<span>${p.hearts}</span>`;
+
+  function renderAnthology() {
+    if (!antho) { antho = { sort: 'new', loading: true }; loadAnthology('new'); }
+    const { poems, sort, next, total } = antho;
+    const list = antho.error ? '<p class="sub">The anthology wouldn\'t open. <button type="button" class="link" id="antho-again">Try again</button></p>'
+      : !poems ? '<p class="sub">Opening the anthology…</p>'
+      : !poems.length ? '<p class="sub">No poems yet. Yours could be the first.</p>'
+      : `<div class="antho">${poems.map((p) => `<article class="bo-entry" data-poem="${esc(p.id)}">${boPage(p.page, p.kept)}
+          <div class="bo-by"><span>${p.by ? `${esc(p.by)}, after` : 'after'} ${esc(p.page.author)}${p.mine ? ' (yours)' : ''}</span>
+            ${p.mine ? `<span class="antho-heart" role="img" aria-label="${heartLabel(p)}">${heartInside(p)}</span>`
+              : `<button type="button" class="antho-heart" data-heart aria-pressed="${p.hearted}" aria-label="${heartLabel(p)}">${heartInside(p)}</button>`}</div>
+          <button type="button" class="link antho-small" ${p.mine ? 'data-take-out>Take it out' : 'data-flag>Report this poem'}</button></article>`).join('')}</div>
+        ${next === null ? '' : '<button type="button" class="secondary" id="antho-more">Show more poems</button>'}`;
+    app.innerHTML = `
+      <a class="back" href="#">← All games</a>
+      <header class="setup-head"><span class="tile-icon">${I.page}</span>
+        <div><h2>the anthology</h2><p class="sub">Poems made by blacking out pages of classics${total ? `. ${total === 1 ? '1 so far' : `${total} so far`}` : ''}.</p></div></header>
+      ${poems?.length ? `<div class="antho-sort" role="group" aria-label="Order">${[['new', 'Newest'], ['loved', 'Most hearts']].map(([key, text]) => `<button type="button" class="secondary" data-sort="${key}" aria-pressed="${sort === key}">${text}</button>`).join('')}</div>` : ''}
+      ${list}
+      <a class="antho-make" href="#blackout">Make a poem of your own</a>
+      ${reportLink()}`;
+    const click = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+    click('antho-again', () => { antho = null; render(); });
+    click('antho-more', (e) => { e.currentTarget.disabled = true; loadAnthology(sort, next); });
+    app.querySelectorAll('[data-sort]').forEach((b) => (b.onclick = () => loadAnthology(b.dataset.sort)));
+    const poemAt = (el) => antho.poems.find((p) => p.id === el.closest('[data-poem]').dataset.poem);
+    const drop = (p) => { antho.poems = antho.poems.filter((x) => x !== p); antho.total--; render(); };
+    app.querySelectorAll('[data-heart]').forEach((b) => (b.onclick = () => {
+      const p = poemAt(b);
+      const show = () => { b.innerHTML = heartInside(p); b.setAttribute('aria-pressed', p.hearted); b.setAttribute('aria-label', heartLabel(p)); };
+      p.hearted = !p.hearted;
+      p.hearts += p.hearted ? 1 : -1;
+      show();
+      socket.emit('anthology-heart', { id: p.id, device, on: p.hearted }, (res) => {
+        if (res.ok) p.hearts = res.hearts;
+        else { p.hearted = !p.hearted; p.hearts += p.hearted ? 1 : -1; toast("That heart didn't go through."); }
+        if (b.isConnected) show();
+      });
+    }));
+    app.querySelectorAll('[data-flag]').forEach((b) => (b.onclick = () => {
+      if (!confirm("Report this poem because it doesn't belong on a page for all ages? You won't see it again, and if others report it too, nobody will.")) return;
+      const p = poemAt(b);
+      socket.emit('anthology-report', { id: p.id, device }, (res) => { if (!res.ok) return toast("That report didn't go through."); drop(p); toast('Thank you. You won\'t see that poem again.'); });
+    }));
+    app.querySelectorAll('[data-take-out]').forEach((b) => (b.onclick = () => {
+      if (!confirm('Take your poem out of the anthology? Its hearts will be lost.')) return;
+      const p = poemAt(b);
+      socket.emit('anthology-remove', { id: p.id, device }, (res) => (res.ok ? drop(p) : toast("That didn't work. Try again.")));
+    }));
+  }
+
+  /** In a game of blackout: the invitation to put your poem in the anthology. */
+  function boInvitation() {
+    const { share } = state.blackout;
+    if (!share) return '';
+    const read = '<a href="/#anthology" target="_blank" rel="noopener">Read the anthology</a>';
+    if (state.phase === 'bo-write') return share.id ? '' : `<button type="button" class="link" data-share ${share.busy ? 'disabled' : ''}>${share.busy ? 'Adding your last poem…' : 'Put my last poem in the anthology'}</button>`;
+    return `<div class="card bo-share">${share.id ? `<p><b>Your poem is in the anthology.</b></p><p class="sub">${read} <button type="button" class="link" data-unshare>Take it out</button></p>`
+      : `<p><b>Put your poem in the anthology?</b></p><p class="sub">Anyone who visits xandyland can read it and give it a heart. ${share.initial ? `It's signed with only your first initial, ${esc(share.initial)}` : "It won't be signed."}</p>
+        <button type="button" data-share ${share.busy ? 'disabled' : ''}>${share.busy ? 'Adding it…' : 'Add my poem'}</button><p class="sub">${read}</p>`}</div>`;
+  }
+  function wireInvitation() {
+    const send = (b, on) => {
+      b.disabled = true;
+      socket.emit('bo-share', { on, device }, (res) => {
+        if (!res.ok) { toast(res.error ?? "That didn't work. Try again."); return render(); }
+        if (on) toast('Your poem is in the anthology.');
+      });
+    };
+    app.querySelectorAll('[data-share]').forEach((b) => (b.onclick = () => send(b, true)));
+    app.querySelectorAll('[data-unshare]').forEach((b) => (b.onclick = () => { if (confirm('Take your poem out of the anthology?')) send(b, false); }));
   }
 
   // ---------- nom de plume (by Aaron, Alexander & Rowan) ----------
@@ -2292,7 +2379,9 @@
     const ewp = currentTheme() === 'ewp';
     document.body.classList.toggle('ewp', ewp);
     // nom de plume has its own look, from the printed rules: gray and white, typewriter type, blue headings.
-    const game = state ? state.game : homeView();
+    const place = state ? state.game : homeView();
+    document.body.classList.toggle('anthology', place === 'anthology');
+    const game = place === 'anthology' ? 'blackout' : place;
     document.body.classList.toggle('landing', game === 'landing');
     document.body.classList.toggle('plume', !ewp && game === 'plume');
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
@@ -2443,11 +2532,12 @@
   function homeView() {
     const hash = ({ buzzer: 'trivia', halfright: 'sure' })[location.hash.slice(1)] ?? location.hash.slice(1); // Buzzer's id is still "trivia", Half Right's "sure"
     if (GAMES[hash] && !GAMES[hash].soon) return hash;
+    if (hash === 'anthology') return 'anthology';
     if (hash === 'join' || params0.get('code')) return 'join';
     return 'landing';
   }
   let chosenGame = 'trivia';
-  window.addEventListener('hashchange', () => { if (homeNews?.hash !== location.hash) homeNews = null; if (!state) { homeError = ''; render(); window.scrollTo(0, 0); } });
+  window.addEventListener('hashchange', () => { antho = null; if (homeNews?.hash !== location.hash) homeNews = null; if (!state) { homeError = ''; render(); window.scrollTo(0, 0); } });
 
   /** Draws the board's trail: a winding line through every stop, cut into colored spaces. */
   const TRAIL = ['#d8315b', '#f2b632', '#3a9d5d', '#2f7fc1', '#7a4fb5', '#ee7b30'];
@@ -2559,6 +2649,7 @@
       <nav class="trail" aria-label="Games"><svg aria-hidden="true"></svg>${Object.entries(GAMES).filter(([, g]) => !g.soon).map(([key, g]) =>
         `<a class="stop" href="#${({ trivia: 'buzzer', sure: 'halfright' })[key] ?? key}"><span class="stop-icon" aria-hidden="true">${g.icon}</span>
           <span class="stop-text"><b>${g.name}</b><small>${g.how}</small><i>${g.players}${g.open ? ', friends or anyone online' : ''}</i>${g.open ? `<em class="waiting-now" data-waiting="${key}">${waitingText(key)}</em>` : ''}</span></a>`).join('')}</nav>
+      <p class="antho-link">${I.heart} <a href="#anthology">Read the anthology</a> of poems made in blackout.</p>
       <p class="sub small-note">Hosting a room? Pick a game, then choose <b>${I.tv} Host on a big screen</b> on a laptop or TV.</p>
       ${reportLink()}`;
     trailWatcher.disconnect();
@@ -2581,6 +2672,7 @@
   function renderHome() {
     const view = homeView();
     if (view === 'landing') return renderLanding();
+    if (view === 'anthology') return renderAnthology();
     const joining = view === 'join';
     if (!joining) chosenGame = view;
     const g = GAMES[chosenGame];
@@ -2611,6 +2703,7 @@
         <p class="sub">Friends join with the code you'll get.</p>`}
       </form>
       <p class="error">${esc(homeError)}</p>
+      ${!joining && chosenGame === 'blackout' ? '<p class="antho-link"><a href="#anthology">Read the anthology</a> of poems people have shared.</p>' : ''}
       ${joining ? '' : `<div class="card screen-offer">
         <button type="button" class="secondary" id="screen-btn">${I.tv} Host ${g.name} on a big screen</button>
         <p class="sub">Open this on a laptop or TV everyone can see. It shows the game code, the leaderboard and what's happening. Players join on their phones, and the first one in is the game master.</p>

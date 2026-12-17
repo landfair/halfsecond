@@ -933,7 +933,7 @@
   .bo-tools { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; } .bo-tools button { font-size: 15px; padding: 10px 6px; }
   .bo-entry { display: grid; gap: 10px; margin: 8px 0 18px; }
   .bo-entry.picked .bo-page, .bo-entry.won .bo-page { outline: 4px solid #e0473b; outline-offset: 4px; }
-  .bo-by { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .bo-by { color: var(--on, inherit); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .bo-by .link { width: auto; }
   .bo-rules ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; text-align: left; }
   .bo-show { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px; align-items: center; width: 100%; text-align: left; }
@@ -950,6 +950,21 @@
   body.blackout .bo-stage button.secondary { background: none; color: var(--on); border-color: var(--on); }
   body.blackout .setup-head h2, body.blackout .screen-logo { background: #000; padding: 0 12px; width: max-content; }
   body.blackout .waiting-now { color: inherit; }
+  .bo-share { gap: 8px; text-align: center; } .bo-share p { margin: 0; } .bo-share .link { width: auto; }
+  body .bo-share .link, body.blackout .bo-share .link { color: var(--ink-soft); font-size: inherit; margin-left: 10px; }
+  body.blackout #toast { background: #f6f0e1; color: #1b1a18; }
+  .bo-share a, .antho-link a { color: inherit; }
+  .antho-link { margin: 4px 0; text-align: center; font-size: 17px; }
+  body.anthology main { max-width: 1012px; }
+  .antho { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 34px 28px; align-items: start; }
+  .antho .bo-entry { margin: 0; gap: 6px; } .antho .bo-by { align-items: center; flex-wrap: nowrap; margin-top: 4px; }
+  .antho-sort { display: flex; gap: 10px; justify-content: center; } .antho-sort button { width: auto; padding: 8px 18px; font-size: 16px; }
+  body .antho-sort button[aria-pressed="false"] { background: none; color: var(--on, inherit); border-color: currentColor; }
+  body .antho-heart { width: auto; flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; background: none; color: inherit; border: 0; box-shadow: none; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .antho-heart .ic { font-size: 26px; }
+  .antho-small.link { width: auto; justify-self: start; padding: 2px 0; font-size: 15px; opacity: .8; }
+  .antho-make { align-self: center; padding: 12px 22px; background: var(--btn, #57068c); color: var(--btn-ink, #fff); font-weight: 700; text-decoration: none; border-radius: var(--radius); }
+  #antho-more { align-self: center; width: auto; }
 
   /* Buzzer: a letterpress fight poster. Black and red wood type on newsprint. */
   body.trivia {

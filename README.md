@@ -125,6 +125,12 @@ Erasure poems for 1–6 players. Everyone gets a page of about 200 words from a 
 
 The 105 pages, from 32 books published before 1930, are in `classics.json`, taken from [Standard Ebooks](https://standardebooks.org)' editions. `blackout.js` sets their line breaks, so a poem keeps its shape on every screen.
 
+### The anthology
+
+After each round, everyone is invited to put their poem in the anthology (`#anthology`), where any visitor can read it and give it a heart (one per browser, and not your own). Poems are signed with a first initial, never a name. Claude reads each poem before it goes in, and sees only the poem. Readers can report one, which hides it from them and, after three reports, from everyone. Poets can take theirs out.
+
+`anthology.js` has the rules. Poems are kept in the `anthology` collection in Firestore. To remove one, delete its record; to bring back one that was reported unfairly, add the field `approved: true`.
+
 ## Playing with anyone
 
 Any Four, Anthill, Prisoner's Dilemma and Simpatico can be played with other visitors: *Find players online* puts you in a waiting room. It starts by itself when it's full (2 for Prisoner's Dilemma, 4 for the others). Any Four and Anthill also start 20 seconds after a second player arrives. There's no game master. These games need no typing, and strangers see only animal names, never typed names or drawings. Each move has a 60-second limit; someone who runs out loses their seat, and the game ends if only one player is left. Simpatico uses the personality deck and moves to the next turn by itself.

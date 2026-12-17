@@ -53,10 +53,11 @@ function drawPage(bo) {
   return id;
 }
 
-const create = () => ({ roundNo: 0, used: [], pages: {}, kept: {}, done: {}, swaps: {}, poems: [], votes: {} });
+const create = () => ({ roundNo: 0, used: [], pages: {}, kept: {}, done: {}, swaps: {}, poems: [], past: [], votes: {} });
 
 function newRound(bo, tokens) {
-  Object.assign(bo, { roundNo: bo.roundNo + 1, pages: {}, kept: {}, done: {}, swaps: {}, poems: [], votes: {} });
+  // Last round's poems stay a while, so a quick game master doesn't cost anyone the chance to share theirs.
+  Object.assign(bo, { roundNo: bo.roundNo + 1, pages: {}, kept: {}, done: {}, swaps: {}, past: bo.poems, poems: [], votes: {} });
   for (const t of tokens) bo.pages[t] = drawPage(bo);
 }
 
@@ -86,6 +87,9 @@ function collect(bo) {
   bo.votes = {};
 }
 
+/** The poem this player could put in the anthology: the one just revealed, or last round's while they write the next. */
+const shareable = (bo, token, phase) => ({ 'bo-reveal': bo.poems, 'bo-write': bo.past ?? [] }[phase] ?? []).find((p) => p.by === token);
+
 const canVote = (bo, token) => bo.poems.some((p) => p.by !== token);
 const votesFor = (bo, id) => Object.values(bo.votes).filter((v) => v === id).length;
 /** The poem or poems with the most votes (none if nobody voted). */
@@ -94,4 +98,4 @@ function winners(bo) {
   return most ? bo.poems.filter((p) => votesFor(bo, p.id) === most).map((p) => p.id) : [];
 }
 
-module.exports = { MAX_PLAYERS, MAX_SWAPS, MIN_POEMS_TO_VOTE, LINE_EM, pages, countWords, create, newRound, cleanKept, isPoem, swap, collect, canVote, votesFor, winners };
+module.exports = { MAX_PLAYERS, MAX_SWAPS, MIN_POEMS_TO_VOTE, LINE_EM, pages, countWords, create, newRound, cleanKept, isPoem, swap, collect, shareable, canVote, votesFor, winners };

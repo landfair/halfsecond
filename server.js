@@ -10,6 +10,7 @@ const { Server } = require('socket.io');
 const { analyzeCircle } = require('./circle');
 const { newPuzzle, isHuman } = require('./human');
 const Blackout = require('./blackout');
+const Anthology = require('./anthology');
 const Anthill = require('./anthill');
 const Simpatico = require('./simpatico');
 const Sure = require('./sure');
@@ -95,6 +96,8 @@ function limiter(max, windowMs) {
 const roomLimit = limiter(MAX_ROOMS_PER_ADDRESS, 10 * 60 * 1000);
 const REPORT_EMAIL = process.env.REPORT_EMAIL ?? ''; // set on the server only: it must never be in the repo or the page
 const reportTries = limiter(Number(process.env.MAX_REPORT_TRIES ?? 20), 10 * 60 * 1000); // per address
+const poemLimit = limiter(Number(process.env.MAX_POEMS_PER_ADDRESS ?? 120), 10 * 60 * 1000); // poems shared, per address
+const heartLimit = limiter(Number(process.env.MAX_HEARTS_PER_ADDRESS ?? 600), 10 * 60 * 1000); // hearts and reports, per address
 const wrongCodes = limiter(MAX_WRONG_CODES, 60 * 1000);
 const wrongCodesFrom = limiter(MAX_WRONG_CODES_PER_ADDRESS, 60 * 1000);
 const socketsFrom = new Map(); // address -> open connections
@@ -1038,6 +1041,7 @@ function blackoutView(room, token) {
   if (!bo) return null;
   const reveal = room.phase === 'bo-reveal';
   const top = reveal ? Blackout.winners(bo) : [];
+  const own = token && Blackout.shareable(bo, token, room.phase);
   const flags = (of) => Object.fromEntries(room.players.map((p) => [p.name, p.token in of]));
   return {
     roundNo: bo.roundNo,
@@ -1052,6 +1056,7 @@ function blackoutView(room, token) {
       id: p.id, page: Blackout.pages[p.page], kept: p.kept, mine: !!token && p.by === token,
       by: reveal ? nameOf(room, p.by) : null, votes: reveal ? Blackout.votesFor(bo, p.id) : null, won: top.includes(p.id),
     })) : [],
+    share: own ? { id: own.shared ?? null, busy: !!own.sharing, initial: Anthology.initialOf(nameOf(room, token)) } : null, // the invitation to the anthology
     myVote: token ? bo.votes[token] ?? null : null,
     canVote: room.phase === 'bo-vote' && !!token && Blackout.canVote(bo, token),
   };
@@ -1639,6 +1644,7 @@ function removeWords(room, token) {
   if (bo) {
     const gone = bo.poems.filter((p) => p.by === token).map((p) => p.id);
     bo.poems = bo.poems.filter((p) => p.by !== token);
+    bo.past = (bo.past ?? []).filter((p) => p.by !== token);
     for (const [t, id] of Object.entries(bo.votes)) if (gone.includes(id)) delete bo.votes[t];
     for (const part of ['pages', 'kept', 'done', 'swaps']) delete bo[part][token];
   }
@@ -2526,6 +2532,26 @@ io.on('connection', (socket) => {
     else return;
     broadcast(room);
   });
+  // Put your own poem in the anthology, or take it back out.
+  on('bo-share', async ({ on: wanted, device } = {}, ack) => {
+    const { room, player } = ctx();
+    const poem = room?.blackout && Blackout.shareable(room.blackout, player.token, room.phase);
+    if (!poem || !validToken(device) || poem.sharing || !!poem.shared === !!wanted) return ack?.({ ok: false });
+    if (!wanted) {
+      if (!(await Anthology.remove(poem.shared, device))) return ack?.({ ok: false, error: 'Only the browser that shared it can take it out.' });
+      delete poem.shared;
+    } else {
+      if (poemLimit.over(address)) return ack?.({ ok: false, error: 'That’s a lot of poems. Try again in a few minutes.' });
+      poemLimit.hit(address);
+      Object.defineProperty(poem, 'sharing', { value: true, configurable: true }); // while Claude reads it; not saved with the game
+      broadcast(room);
+      const res = await Anthology.share({ page: Blackout.pages[poem.page], kept: poem.kept, name: player.name, device }).finally(() => { delete poem.sharing; broadcast(room); });
+      if (!res.id) return ack?.({ ok: false, error: res.error });
+      poem.shared = res.id;
+    }
+    ack?.({ ok: true });
+    broadcast(room);
+  });
   on('bo-next', () => {
     const { room, player } = boCtx('bo-reveal');
     if (!room || room.gm !== player.token) return;
@@ -2744,6 +2770,21 @@ io.on('connection', (socket) => {
     if (REPORT_EMAIL && puzzle && isHuman(puzzle, points)) ack?.({ ok: true, email: REPORT_EMAIL });
     else puzzleFor(ack);
   });
+
+  // ----- the anthology (read without joining a game) -----
+  on('anthology', async ({ sort, from, device } = {}, ack) => ack?.({ ok: true, ...await Anthology.read({ sort, from, device: validToken(device) ? device : null }) }));
+  on('anthology-heart', async ({ id, device, on: wanted } = {}, ack) => {
+    if (!validToken(device) || heartLimit.over(address)) return ack?.({ ok: false });
+    heartLimit.hit(address);
+    const hearts = await Anthology.heart(id, device, !!wanted);
+    ack?.(hearts === null ? { ok: false } : { ok: true, hearts });
+  });
+  on('anthology-report', async ({ id, device } = {}, ack) => {
+    if (!validToken(device) || heartLimit.over(address)) return ack?.({ ok: false });
+    heartLimit.hit(address);
+    ack?.({ ok: await Anthology.report(id, device) });
+  });
+  on('anthology-remove', async ({ id, device } = {}, ack) => ack?.({ ok: validToken(device) && await Anthology.remove(id, device) }));
 
   on('leave', () => leaveRoom());
   function leaveRoom() {
