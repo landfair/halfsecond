@@ -2,7 +2,7 @@
 // The rules engine and question deck, kept free of networking so they can be tested on their own.
 //
 // Everyone starts with 15 tokens in their own color. Each turn one of three activities is picked
-// at random (the printed game rolls a die), and players who are "in sync" exchange tokens: each gives the other one of
+// at random (the printed game rolls a die), or it's always the one the host chose, and players who are "in sync" exchange tokens: each gives the other one of
 // their own. So two players always hold the same number of each other's tokens, and the game is
 // won by a pair: the two players who exchanged the most. It ends when anyone runs out of tokens.
 //
@@ -23,6 +23,10 @@ const ACTIVITIES = {
   reputation: { name: 'Reputation', kind: 'self-perception', icon: 'speech' },
   shoes: { name: "Other's shoes", kind: 'empathy', icon: 'shoe' },
 };
+
+/** The styles of play a host can choose: every activity, picked at random each turn (the printed game), or just one of them. */
+const STYLES = { mix: Object.keys(ACTIVITIES), match: ['match'], reputation: ['reputation'], shoes: ['shoes'] };
+const styleOf = (name) => (Object.hasOwn(STYLES, name) ? name : 'mix');
 
 /** The answer cards, from 0 (strongly disagree) to 5 (strongly agree). */
 const SCALE = ['Strongly disagree', 'Disagree', 'Slightly disagree', 'Slightly agree', 'Agree', 'Strongly agree'];
@@ -433,4 +437,4 @@ function friendships(got) {
   return out.sort((p, q) => q.n - p.n);
 }
 
-module.exports = { TOKENS, ACTIVITIES, SCALE, QUESTIONS, DECKS, shuffle, exchanges, exchange, friendships };
+module.exports = { TOKENS, ACTIVITIES, STYLES, styleOf, SCALE, QUESTIONS, DECKS, shuffle, exchanges, exchange, friendships };

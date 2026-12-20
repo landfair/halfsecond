@@ -903,13 +903,14 @@ function resetGame(room) {
 const SIM_COLORS = ['#e4572e', '#f3a712', '#2fa84f', '#2e86ab', '#a23b72', '#6c4ab6'];
 const simDealer = (room) => room.sim.order[room.sim.dealer];
 
-function simStart(room, deck) {
+function simStart(room, deck, style) {
   const order = room.players.map((p) => p.token);
   room.sim = {
     order,
     colors: Object.fromEntries(order.map((t, i) => [t, SIM_COLORS[i]])),
     tokens: Object.fromEntries(order.map((t) => [t, Simpatico.TOKENS])),
     got: Object.fromEntries(order.map((t) => [t, {}])),
+    style: Simpatico.styleOf(style),
     deckName: Simpatico.DECKS[deck] ? deck : 'personality',
     deck: Simpatico.shuffle(Simpatico.DECKS[Simpatico.DECKS[deck] ? deck : 'personality'].cards),
     dealer: 0,
@@ -930,11 +931,11 @@ function simAnswerers(room) {
   return room.players.filter((p) => p.connected && !(room.sim.activity === 'reputation' && p.token === dealer));
 }
 
-/** A new turn: pick the activity at random (each equally likely) and draw a card. */
+/** A new turn: pick the activity at random (each in this style of play equally likely) and draw a card. */
 function simBeginTurn(room) {
   const sim = room.sim;
   if (!sim.deck.length) sim.deck = Simpatico.shuffle(Simpatico.DECKS[sim.deckName].cards); // reshuffle
-  const kinds = Object.keys(Simpatico.ACTIVITIES);
+  const kinds = Simpatico.STYLES[Simpatico.styleOf(sim.style)];
   sim.activity = kinds[Math.floor(Math.random() * kinds.length)];
   sim.card = sim.deck.shift();
   sim.rollId += 1; // screens spin the wheel once per turn
@@ -989,6 +990,7 @@ function simView(room, token) {
   const needed = room.phase === 'answer' ? simAnswerers(room).map((p) => p.token) : [];
   return {
     scale: Simpatico.SCALE,
+    style: Simpatico.styleOf(sim.style),
     activities: Simpatico.ACTIVITIES,
     dealerName: nameOf(room, dealer),
     isDealer: token === dealer,
@@ -2236,7 +2238,7 @@ io.on('connection', (socket) => {
       if (here.length < 4 || here.length > 6) return;
       room.players = here;
       for (const p of room.players) p.score = 0;
-      simStart(room, deck);
+      simStart(room, deck, mode);
       return broadcast(room);
     }
     if (room.game === 'anthill') {

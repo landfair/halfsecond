@@ -816,8 +816,8 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   [...extra, eleventh].forEach((p) => p.s.close());
   console.log(`Any Four works: clears, chains, a full board after ${turns} drops (${f3Result}), Together mode won and lost, 10 players.`);
 
-  // Simpatico: 4–6 players; roll, answer (and predict), exchange tokens until someone runs out.
-  {
+  // Simpatico: 4–6 players; roll, answer (and predict), exchange tokens until someone runs out. Every style of play.
+  for (const style of [undefined, 'match', 'reputation', 'shoes', 'constructor']) {
     const names = ['Sam', 'Sid', 'Sue', 'Sol', 'Sky'];
     const SP = names.map((n) => Object.assign(player(n), { autoNext: false }));
     const sc = (await SP[0].call('create', { name: 'Sam', game: 'simpatico' })).code;
@@ -832,7 +832,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     assert.equal((await extra[1].call('join', { code: sc, name: 'Sev' })).ok, false, 'six players at most');
     extra.forEach((p) => p.s.close());
     await SP[0].until((s) => s.players.filter((p) => p.connected).length === 5);
-    SP[0].s.emit('start', { deck: 'values' });
+    SP[0].s.emit('start', { deck: 'values', mode: style });
     for (const p of SP) await p.until(phase('sim-first'));
     SP[1].s.emit('sim-first', { name: 'Sue' }); // only the host picks
     await new Promise((r) => setTimeout(r, 80));
@@ -851,6 +851,9 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
       await sync((s) => s.phase === 'answer' && s.sim.rollId === turns + 1); // the activity is picked for you
       const act = SP[0].state.sim.activity;
       seenActs.add(act);
+      const only = ['match', 'reputation', 'shoes'].includes(style) ? style : null;
+      assert.equal(SP[0].state.sim.style, only ?? 'mix', 'an unknown style means the wheel');
+      if (only) assert.equal(act, only, 'just the activity the host chose');
       assert.ok(SP[0].state.sim.card, 'a card is drawn');
       assert.equal(dealer.state.sim.mustAnswer, act !== 'reputation', 'in Reputation the dealer predicts instead of answering');
       // Answers mostly bunch up, so there are exchanges.
@@ -880,7 +883,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
     const end = SP[0].state.sim;
     assert.ok(end.outName.length && end.outName.every((n) => end.tokens[n] === 0), 'over when someone is out of tokens');
     assert.ok(end.best.length && end.best.every((b) => b.n === end.friends[0].n), 'the closest pair wins');
-    console.log(`Simpatico works: ${turns} turns (${[...seenActs].join(', ')}); ${end.best.map((b) => `${b.a} & ${b.b}`).join(', ')} exchanged ${end.best[0].n} times.`);
+    console.log(`Simpatico works (${style ?? 'mix'}): ${turns} turns (${[...seenActs].join(', ')}); ${end.best.map((b) => `${b.a} & ${b.b}`).join(', ')} exchanged ${end.best[0].n} times.`);
     SP.forEach((p) => p.s.close());
   }
 

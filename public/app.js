@@ -1731,27 +1731,33 @@
   // ---------- Simpatico (by Alexander and Rowan) ----------
   const SIM_SHORT = ['Strongly\ndisagree', 'Disagree', 'Slightly\ndisagree', 'Slightly\nagree', 'Agree', 'Strongly\nagree'];
   let simDeck = sessionStorage.getItem('simDeck') || 'personality';
+  let simStyle = sessionStorage.getItem('simStyle') || 'mix';
   let simPred = {}; // the dealer's predictions in progress (Reputation)
   let simPredFor = 0; // the roll they're for
   let simRoll = { id: 0, start: 0, seen: null };
 
   function simLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
-    setTimeout(() => app.querySelectorAll('[data-sim-deck]').forEach((b) => (b.onclick = () => { simDeck = b.dataset.simDeck; sessionStorage.setItem('simDeck', simDeck); render(); })));
+    setTimeout(() => {
+      app.querySelectorAll('[data-sim-deck]').forEach((b) => (b.onclick = () => { simDeck = b.dataset.simDeck; sessionStorage.setItem('simDeck', simDeck); render(); }));
+      app.querySelectorAll('[data-sim-style]').forEach((b) => (b.onclick = () => { simStyle = b.dataset.simStyle; sessionStorage.setItem('simStyle', simStyle); render(); }));
+    });
+    const styles = { mix: [I.die, 'A bit of everything', 'Each turn, a wheel picks one of the three below.'],
+      match: [I.mirror, 'Match up', 'Everyone answers for themselves. Everyone who matches exchanges tokens.'],
+      reputation: [I.speech, 'Reputation', 'Everyone answers about the dealer. The dealer predicts what each player said, and exchanges with each one they get right.'],
+      shoes: [I.shoe, "Other's shoes", 'The dealer answers for themselves and everyone else predicts it. The dealer exchanges with each one who gets it.'] };
+    const pick = (kind, on, options) => `<div class="styles">${Object.entries(options).map(([k, [icon, name, how]]) =>
+      `<button type="button" class="style-opt ${on === k ? 'on' : ''}" data-sim-${kind}="${k}" aria-pressed="${on === k}"><span class="style-icon">${icon}</span><b>${name}</b><small>${how}</small></button>`).join('')}</div>`;
     const decks = { personality: [I.mirror, 'Personality', 'Inspired by the Myers-Briggs personality test: “I act on whims.” “I hide my feelings easily.” (199 cards)'],
       values: [I.scales, 'Values & opinions', 'Inspired by Gallup polls: society, morals, politics and old sayings. (129 cards)'],
       both: [I.cards, 'Everything', 'Both decks shuffled together. (317 cards)'] };
     return `<div class="card"><label>${I.fists} simpatico · by Alexander and Rowan</label>
         <p class="sub" style="text-align:left"><i>Find out who your real friends are!</i> Everyone starts with 15 tokens in their own color.
-        Each turn a wheel picks one of three activities and a statement is drawn, and everyone answers on a scale from <b>strongly disagree</b> to <b>strongly agree</b>:</p>
-        <ul class="sim-how">
-          <li><b>${I.mirror} match up</b>: everyone answers for themselves. Everyone who matches exchanges tokens.</li>
-          <li><b>${I.speech} reputation</b>: everyone answers <i>about the dealer</i>. The dealer predicts what each player said and exchanges with each one they get right.</li>
-          <li><b>${I.shoe} other's shoes</b>: the dealer answers for themselves, everyone else predicts it, and the dealer exchanges with each one who gets it.</li></ul>
+        Each turn a statement is drawn, and you answer on a scale from <b>strongly disagree</b> to <b>strongly agree</b>.</p>
         <p class="sub" style="text-align:left">In an exchange, you each give the other one of your tokens. The game ends when someone runs out, and
         <b>the two players who've exchanged the most</b> win together.</p></div>
-      <div class="card"><label>Question cards</label><div class="styles">${Object.entries(decks).map(([k, [icon, name, how]]) =>
-        `<button type="button" class="style-opt ${simDeck === k ? 'on' : ''}" data-sim-deck="${k}"><span class="style-icon">${icon}</span><b>${name}</b><small>${how}</small></button>`).join('')}</div>
+      <div class="card"><label>Style of play</label>${pick('style', simStyle, styles)}</div>
+      <div class="card"><label>Question cards</label>${pick('deck', simDeck, decks)}
         <p class="sub" style="text-align:left;font-size:13px">simpatico isn't affiliated with or endorsed by Myers-Briggs or Gallup.</p></div>
       <button id="start" ${count < 4 || count > 6 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 4 ? `simpatico is for 4–6 players: ${plural(4 - count, 'more player')} to go.` : count > 6 ? 'simpatico is for up to 6 players.' : `${count} players, 15 tokens each.`}</p>`;
@@ -1772,10 +1778,12 @@
     return { at: SIM_ORDER[i % 3], landed: elapsed >= end + 300 };
   }
   /** Is the wheel still going for this turn? (A turn that was already picked when the page loaded isn't replayed.) */
-  const simSpinning = () => simRoll.id === state.sim.rollId && !simWheelAt(performance.now() - simRoll.start, state.sim.activity).landed;
+  // (With one activity there's nothing to spin.)
+  const simSpinning = () => state.sim.style === 'mix' && simRoll.id === state.sim.rollId && !simWheelAt(performance.now() - simRoll.start, state.sim.activity).landed;
   function simWheelHtml() {
     const sm = state.sim;
     if (!sm.activity) return '';
+    if (sm.style !== 'mix') { const a = simAct(sm.activity); return `<p class="sim-only">${I[a.icon]} <b>${a.name}</b></p>`; }
     const spin = simRoll.id === sm.rollId ? simWheelAt(performance.now() - simRoll.start, sm.activity) : { at: sm.activity, landed: true };
     const landed = spin.landed;
     return `<div class="sim-wheel ${landed ? 'landed' : ''}">${SIM_ORDER.map((k) => {
@@ -3154,7 +3162,7 @@
         : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : state.game === 'corpse' ? passMode : fourMode, level: antLevel, deck: simDeck }));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : state.game === 'corpse' ? passMode : state.game === 'simpatico' ? simStyle : fourMode, level: antLevel, deck: simDeck }));
     wireStylePicker();
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
