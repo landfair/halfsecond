@@ -866,7 +866,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
         const preds = Object.fromEntries(dealer.state.sim.predictFor.map((n) => [n, pick()]));
         dealer.s.emit('sim-predict', { predictions: preds });
       }
-      await sync((s) => ['reveal', 'over'].includes(s.phase) && s.sim.last?.turn === turns + 1);
+      await sync((s) => s.phase === 'reveal' && s.sim.last?.turn === turns + 1);
       const sm = SP[0].state.sim;
       assert.equal(typeof sm.last.card, 'string', 'the reveal shows the card itself');
       // Tokens: whatever you've given is in someone else's hands, and exchanges are always two-way.
@@ -877,8 +877,13 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
       for (const p of SP[0].state.players) assert.equal(p.score, Math.max(0, ...sm.friends.filter((f) => f.a === p.name || f.b === p.name).map((f) => f.n)), 'score = best friendship');
       turns++;
       assert.ok(turns < 300, 'the game ends');
-      if (SP[0].state.phase === 'reveal') { SP[2].s.emit('sim-next'); await new Promise((r) => setTimeout(r, 30)); } // not the dealer or host: ignored
-      if (SP[0].state.phase === 'reveal') { assert.equal(SP[0].state.phase, 'reveal'); dealer.s.emit('sim-next'); await sync((s) => s.phase === 'answer' && s.sim.rollId === turns + 1); }
+      const bystander = SP.slice(1).find((p) => p !== dealer); // not the dealer or host: ignored
+      bystander.s.emit('sim-next'); await new Promise((r) => setTimeout(r, 30));
+      assert.equal(SP[0].state.phase, 'reveal', 'every round, the last one too, shows its results');
+      if (sm.final) { // someone ran out: the last round's results, then the final results when the dealer (or host) says
+        assert.ok(sm.outName.length && sm.best === null, "the last round's results come before the final results");
+        dealer.s.emit('sim-next'); await sync(phase('over'));
+      } else { dealer.s.emit('sim-next'); await sync((s) => s.phase === 'answer' && s.sim.rollId === turns + 1); }
     }
     const end = SP[0].state.sim;
     assert.ok(end.outName.length && end.outName.every((n) => end.tokens[n] === 0), 'over when someone is out of tokens');

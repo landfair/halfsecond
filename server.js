@@ -954,6 +954,12 @@ function simNextDealer(room) {
   simBeginTurn(room);
 }
 
+/** After a round's results: the next turn, or after the last round, the final results. */
+function simNext(room) {
+  if (room.sim.final) room.phase = 'over';
+  else simNextDealer(room);
+}
+
 function simCheckAnswers(room) {
   if (room.phase !== 'answer') return;
   if (!simAnswerers(room).every((p) => p.token in room.sim.answers)) return;
@@ -978,7 +984,9 @@ function simResolve(room) {
     predictions: byName(sim.predictions),
     exchanges: done.map(([a, b]) => [nameOf(room, a), nameOf(room, b)]),
   };
-  room.phase = room.players.some((p) => sim.tokens[p.token] <= 0) ? 'over' : 'reveal';
+  // When someone has run out, this was the last round: its results show like any other, then the final results.
+  sim.final = room.players.some((p) => sim.tokens[p.token] <= 0);
+  room.phase = 'reveal';
 }
 
 function simView(room, token) {
@@ -1009,8 +1017,9 @@ function simView(room, token) {
     colors: Object.fromEntries(sim.order.map((t) => [nameOf(room, t), sim.colors[t]])),
     friends,
     last: ['reveal', 'over'].includes(room.phase) ? sim.last : null,
+    final: !!sim.final, // the last round: next come the final results
     best: room.phase === 'over' ? friends.filter((f) => f.n === friends[0]?.n) : null,
-    outName: room.phase === 'over' ? names(sim.order.filter((t) => sim.tokens[t] <= 0)) : [],
+    outName: sim.final ? names(sim.order.filter((t) => sim.tokens[t] <= 0)) : [],
   };
 }
 
@@ -1857,7 +1866,7 @@ function openTick(room) {
 /** Whoever the game was waiting for gives up their seat, and the others play on. */
 function openTimeUp(room) {
   room.openTimer = null;
-  if (room.phase === 'reveal') { simNextDealer(room); return broadcast(room); }
+  if (room.phase === 'reveal') { simNext(room); return broadcast(room); }
   for (const token of openWaitingOn(room)) {
     const p = find(room, token);
     const s = io.sockets.sockets.get(p.socketId);
@@ -2789,7 +2798,7 @@ io.on('connection', (socket) => {
   on('sim-next', () => {
     const { room, player } = simCtx('reveal');
     if (!room || (simDealer(room) !== player.token && room.gm !== player.token)) return;
-    simNextDealer(room);
+    simNext(room);
     broadcast(room);
   });
 

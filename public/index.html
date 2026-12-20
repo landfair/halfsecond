@@ -839,7 +839,14 @@
   .sim-tray .sim-tok[data-new] { animation: sim-pop .5s cubic-bezier(.2, .9, .3, 1.6) both; }
   .players.unranked li::before { display: none !important; }
   .players.unranked li { flex-wrap: wrap; }
-  .sim-final-trays { max-width: 900px; margin: 18px auto; text-align: left; } .sim-final-trays .players { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  /* The final results */
+  .sim-out { margin-top: 14px; } body.screen .sim-reveal label .sim-out { margin-left: auto; background: var(--ink); color: #fff; padding: 3px 12px; border-radius: 99px; font-size: 18px; font-weight: 700; text-transform: none; animation: sim-pop .5s both; }
+  .sim-best { text-align: center; background: #fff7dc; } .sim-best .sub { margin: 6px 0 0; }
+  .sim-best-pair { font-size: 26px; margin: 6px 0; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .sim-best-pair b { color: var(--ink); } .sim-best-pair span { color: var(--ink-soft); font-weight: 400; } .sim-best-pair .sim-tok { width: 22px; height: 22px; }
+  .sim-friends li.win { background: #fff1c2; border-radius: 6px; padding: 2px 6px; margin: 0 -6px; font-weight: 700; }
+  body.screen .sim-best, body.screen .sim-best + .card { width: 720px; max-width: 100%; box-sizing: border-box; margin-left: auto; margin-right: auto; }
+  body.screen .sim-best-pair { font-size: 54px; } body.screen .sim-best-pair .sim-tok { width: 40px; height: 40px; } body.screen .sim-best .sub { font-size: 22px; }
   body.screen .sim-tok { width: 22px; height: 22px; } body.screen .players li .sim-tray { gap: 4px; padding-left: 52px; }
   body.screen .sim-friends { font-size: 20px; }
   .sim-hall li { display: flex; justify-content: space-between; gap: 10px; }
