@@ -806,6 +806,27 @@
   .sim-said { margin-left: auto; text-align: right; display: grid; }
   .sim-said small { color: var(--ink-soft); font-size: 12px; }
   .sim-hit { font-size: 20px; }
+  /* The reveal: a face-down answer shakes through its drum roll, turns over, and friends in sync light up. */
+  .sim-answers li { transition: background .3s; border-radius: 8px; padding: 2px 4px; } .sim-answers li.hit { background: rgba(255, 200, 60, .3); }
+  .sim-hidden { display: inline-grid; place-items: center; min-width: 76px; padding: 1px 10px; border: 2px dashed var(--ink-soft); border-radius: 8px; color: var(--ink-soft); font-weight: 700; justify-self: end; }
+  .sim-hidden.drum { border-style: solid; color: var(--ink); background: var(--sunny, #ffd166); animation: sim-drum .07s linear infinite alternate; }
+  @keyframes sim-drum { from { transform: translateY(-1px) rotate(-4deg); } to { transform: translateY(1px) rotate(4deg); } }
+  .sim-flip { display: inline-block; animation: sim-flip .5s cubic-bezier(.2, .9, .3, 1.4) both; }
+  @keyframes sim-flip { from { transform: perspective(300px) rotateX(90deg) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sim-pair, .sim-hit { animation: sim-pop .45s cubic-bezier(.2, .9, .3, 1.6) both; }
+  @keyframes sim-pop { from { transform: scale(0); } to { transform: none; } }
+  [data-still] { animation: none !important; }
+  .sim-skip { margin-left: auto; font-size: 13px; text-transform: none; }
+  .sim-reveal label { display: flex; align-items: center; gap: 6px; }
+  .sim-drumline { display: flex; justify-content: center; gap: 14px; font-size: 34px; margin: 6px 0; }
+  .sim-drumline svg { animation: sim-drum .07s linear infinite alternate; } .sim-drumline svg:nth-child(2) { animation-delay: -.03s; }
+  .sim-suspense { font-style: italic; }
+  .sim-confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+  .sim-confetti i { position: absolute; top: -20px; left: var(--x); width: 10px; height: 16px; background: var(--c); transform: rotate(var(--r)); animation: sim-fall 2.8s cubic-bezier(.3, .2, .6, 1) both; }
+  @keyframes sim-fall { from { transform: translateY(0) rotate(var(--r)); } to { transform: translateY(110vh) rotate(calc(var(--r) + 540deg)); opacity: .9; } }
+  #sim-sound { font-size: 20px; padding: 0 4px; text-decoration: none; }
+  body.screen .sim-answers { font-size: 28px; gap: 10px; } body.screen .sim-hidden { min-width: 160px; } body.screen .sim-said small { font-size: 20px; }
+  @media (prefers-reduced-motion: reduce) { .sim-hidden.drum, .sim-drumline svg { animation: none; } .sim-confetti { display: none; } }
   .sim-exchanges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
   .sim-pair { background: var(--sunny); border: 2px solid var(--ink); border-radius: 999px; padding: 4px 10px; font-weight: 700; display: inline-flex; align-items: center; }
   .sim-friends, .sim-hall { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; text-align: left; }

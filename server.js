@@ -1602,6 +1602,7 @@ function viewFor(room, token) {
     sure: sureView(room, token),
     boot: bootView(room, token),
     open: openView(room),
+    screens: room.displays.size > 0, // a big screen is watching (it plays the sounds)
     ai: SureAI.enabled, // Half Right's checks and the nom de plume bot
     me: me && {
       name: me.name,
@@ -1792,7 +1793,7 @@ const OPEN_SEATS = { dilemma: 2, anthill: 4, four: 4, simpatico: 4 }; // a full 
 const OPEN_MIN = { dilemma: 2, anthill: 2, four: 2, simpatico: 4 }; // enough to start the countdown
 const OPEN_WAIT_MS = Number(process.env.OPEN_WAIT_MS ?? 20000); // from the second player's arrival, for more to come
 const OPEN_MOVE_MS = Number(process.env.OPEN_MOVE_MS ?? 60000);
-const OPEN_REVEAL_MS = Number(process.env.OPEN_REVEAL_MS ?? 20000); // Simpatico: time to look over a turn's answers
+const OPEN_REVEAL_MS = Number(process.env.OPEN_REVEAL_MS ?? 30000); // Simpatico: time for a turn's reveal, and to look it over
 const OPEN_LOBBY_GRACE_MS = 5000; // a dropped connection keeps its place in the waiting room this long
 const ANIMALS = ['Otter', 'Badger', 'Heron', 'Fox', 'Lynx', 'Magpie', 'Newt', 'Puffin', 'Tortoise', 'Walrus', 'Camel', 'Dolphin', 'Gecko', 'Ibis', 'Koala', 'Raven'];
 

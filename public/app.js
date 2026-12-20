@@ -1830,22 +1830,122 @@
   const simScale = (chosen) => `<div class="sim-scale">${state.sim.scale.map((label, i) =>
     `<button type="button" class="sim-ans s${i} ${chosen === i ? 'on' : ''}" data-ans="${i}">${esc(label)}</button>`).join('')}</div>`;
 
-  /** The revealed turn: everyone's answers (and the dealer's predictions), and who exchanged. */
+  // ----- the reveal, like a game show -----
+  // Answers turn over one at a time around the table from the dealer's left, each after a drum roll, and the dealer's comes last.
+  // Every screen in the room runs the same timeline from the moment the turn ends, so they all stay together. Until it's over,
+  // the tokens, friendships and scores stay as they were, so nothing gives the answers away.
+  let simShow = null; // { key, start, live, plan }
+  let simShowSeen = null; // the room this page has watched a turn being played in (a page opened mid-reveal shows it all at once)
+  let simShowTimer = null;
+  let simCuesDone = 0;
+  const SIM_FINALE = { ask: 1400, names: 4200 }; // after the last turn's reveal: "…ran out of tokens", then the drum roll, then the winners
+
+  /** When each answer is drummed and turned over, when each exchange lands, and the sounds. Times in ms from the start. */
+  function simPlan(L, seats, over) {
+    const d = L.dealerName, i = seats.indexOf(d);
+    const ring = [...seats.slice(i + 1), ...seats.slice(0, i + 1)].filter((n) => n in L.answers);
+    const rows = {}, cues = [];
+    let t = 600;
+    if (L.activity === 'shoes') { // everyone's guess, quickly; then the dealer's own answer, with the long roll
+      for (const n of ring) if (n !== d) { rows[n] = { drum: t, show: t }; cues.push({ at: t, name: 'tick' }); t += 650; }
+      if (d in L.answers) { t += 300; rows[d] = { drum: t, show: t + 2400 }; cues.push({ at: t, name: 'drum', dur: 2.4 }, { at: t + 2400, name: 'crash' }); t += 3300; }
+    } else {
+      for (const n of ring) {
+        const guess = L.activity === 'reputation' ? t : null; // first what the dealer guessed, then what they really said
+        const drum = t + (guess === null ? 0 : 700);
+        rows[n] = { guess, drum, show: drum + 900 };
+        cues.push({ at: drum, name: 'drum', dur: 0.9 }, { at: drum + 900, name: 'crash' });
+        t = drum + 1500;
+      }
+    }
+    const pairs = L.exchanges.map(([a, b]) => ({ a, b, at: Math.max(rows[a]?.show ?? 0, rows[b]?.show ?? 0) + 250 }));
+    for (const at of new Set(pairs.map((p) => p.at))) cues.push({ at, name: 'chime' });
+    const end = t + 300;
+    if (!pairs.length) cues.push({ at: end - 200, name: 'aww' });
+    if (over) cues.push({ at: end + SIM_FINALE.ask, name: 'drum', dur: (SIM_FINALE.names - SIM_FINALE.ask) / 1000 }, { at: end + SIM_FINALE.names, name: 'fanfare' });
+    cues.sort((x, y) => x.at - y.at);
+    const marks = [...new Set([...Object.values(rows).flatMap((r) => [r.guess, r.drum, r.show]), ...pairs.map((p) => p.at), end,
+      ...(over ? [end + SIM_FINALE.ask, end + SIM_FINALE.names] : [])].filter((m) => m !== null))].sort((x, y) => x - y);
+    return { ring, rows, pairs, cues, marks, end, over };
+  }
+
+  function simShowSync(s) {
+    if (['sim-first', 'answer', 'predict'].includes(s.phase)) simShowSeen = s.code;
+    const L = s.sim?.last;
+    if (!L || !['reveal', 'over'].includes(s.phase)) return;
+    const key = `${s.code}-${L.turn}-${L.card}-${L.dealerName}`; // a rematch starts again at turn 1
+    if (simShow?.key === key) return;
+    simShow = { key, start: performance.now(), live: simShowSeen === s.code, plan: simPlan(L, Object.keys(s.sim.colors), s.phase === 'over') };
+    simCuesDone = 0;
+  }
+  const simT = () => (simShow?.live ? performance.now() - simShow.start : Infinity);
+  const simShowDone = () => !simShow || simT() >= simShow.plan.end;
+  const simFinaleDone = () => !simShow || simT() >= simShow.plan.end + SIM_FINALE.names;
+  /** Animate something that appeared at `ms`, from where it has got to (so a redraw doesn't start it over). */
+  const simAt = (ms) => (Number.isFinite(simT()) ? `style="animation-delay:${Math.round(ms - simT())}ms"` : 'data-still');
+
+  /** The game as it was before this turn's exchanges, while the reveal is still getting to them. */
+  function simHeld(s) {
+    const tokens = { ...s.sim.tokens };
+    const friends = s.sim.friends.map((f) => ({ ...f }));
+    for (const [a, b] of s.sim.last.exchanges) {
+      tokens[a] += 1; tokens[b] += 1;
+      const f = friends.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+      if (f) f.n -= 1;
+    }
+    const kept = friends.filter((f) => f.n > 0).sort((p, q) => q.n - p.n);
+    const best = (n) => Math.max(0, ...kept.filter((f) => f.a === n || f.b === n).map((f) => f.n));
+    return { ...s, phase: 'reveal', players: s.players.map((p) => ({ ...p, score: best(p.name) })), sim: { ...s.sim, tokens, friends: kept, best: null } };
+  }
+
+  // Sound: the big screen once it's turned on, or else the game master's phone (it can be switched off there).
+  const simPhoneSound = () => !!state?.me?.isGM && !state.screens && localStorage.getItem('simSound') !== 'off';
+  document.addEventListener('click', (e) => { if (e.target.closest?.('[data-sim-skip]')) simSkip(); });
+  document.addEventListener('pointerdown', () => { // phones may only make sound after a tap
+    if (state?.game !== 'simpatico' || !simPhoneSound()) return;
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+  }, true);
+  function simCue({ name, dur }) {
+    if (name === 'crash' && state?.me) navigator.vibrate?.(25);
+    if (audio && (displayCode ? soundOn : simPhoneSound())) SOUNDS[name]?.(dur);
+  }
+
+  /** Redraw at the next moment in the reveal, and play the sounds for moments just reached. */
+  function simShowDrive() {
+    clearTimeout(simShowTimer);
+    if (!simShow?.live) return;
+    const { cues, marks } = simShow.plan, t = simT();
+    while (simCuesDone < cues.length && cues[simCuesDone].at <= t) { const c = cues[simCuesDone++]; if (t - c.at < 500) simCue(c); }
+    const next = marks.find((m) => m > t);
+    if (next !== undefined) simShowTimer = setTimeout(render, next - t + 8);
+  }
+  function simSkip() { if (simShow) { simShow.live = false; simCuesDone = simShow.plan.cues.length; } render(); }
+
+  function simConfetti() {
+    const colors = Object.values(state.sim.colors);
+    return `<div class="sim-confetti" aria-hidden="true">${Array.from({ length: 48 }, (_, i) =>
+      `<i style="--x:${(i * 37) % 100}vw;--c:${colors[i % colors.length]};--r:${(i * 53) % 360}deg;animation-delay:${Math.round(((i * 71) % 900) + simShow.plan.end + SIM_FINALE.names - simT())}ms"></i>`).join('')}</div>`;
+  }
+
+  /** The revealed turn: everyone's answers (and the dealer's predictions), turned over one by one, and who exchanged. */
   function simReveal() {
     const L = state.sim.last;
-    if (!L) return '';
-    const a = simAct(L.activity);
-    const rows = Object.entries(L.answers).map(([n, v]) => {
-      const pred = L.activity === 'reputation' && n in L.predictions ? L.predictions[n] : null;
-      const hit = L.exchanges.some((p) => p.includes(n));
-      return `<li>${simDot(n)}<b>${esc(n)}</b>${n === L.dealerName ? ' <small>(dealer)</small>' : ''}
-        <span class="sim-said">${esc(simAns(v))}${pred !== null ? `<small>${L.dealerName === n ? '' : `${esc(L.dealerName)} guessed: ${esc(simAns(pred))} ${pred === v ? I.check : I.cross}`}</small>` : ''}</span>
-        ${hit ? `<span class="sim-hit">${I.together}</span>` : ''}</li>`;
+    if (!L || !simShow) return '';
+    const a = simAct(L.activity), P = simShow.plan, t = simT();
+    const rows = P.ring.map((n) => {
+      const r = P.rows[n], v = L.answers[n], shown = t >= r.show;
+      const pred = L.activity === 'reputation' && n in L.predictions && r.guess !== null && t >= r.guess ? L.predictions[n] : null;
+      const hit = P.pairs.find((p) => (p.a === n || p.b === n) && t >= p.at);
+      const said = shown ? `<b class="sim-flip" ${simAt(r.show)}>${esc(simAns(v))}</b>` : `<span class="sim-hidden ${t >= r.drum ? 'drum' : ''}">?</span>`;
+      return `<li class="${hit ? 'hit' : ''}">${simDot(n)}<b>${esc(n)}</b>${n === L.dealerName ? ' <small>(dealer)</small>' : ''}
+        <span class="sim-said">${said}${pred !== null ? `<small>${esc(L.dealerName)} guessed: ${esc(simAns(pred))} ${shown ? (pred === v ? I.check : I.cross) : ''}</small>` : ''}</span>
+        ${hit ? `<span class="sim-hit" ${simAt(hit.at)}>${I.together}</span>` : ''}</li>`;
     }).join('');
-    const ex = L.exchanges.length
-      ? L.exchanges.map(([x, y]) => `<span class="sim-pair">${simDot(x)}${esc(x)} ${I.together} ${simDot(y)}${esc(y)}</span>`).join('')
-      : '<small>Nobody was in sync this time.</small>';
-    return `<div class="card sim-reveal"><label>${I[a.icon]} ${a.name} · ${esc(L.dealerName)} dealt</label>${simCard(L.card)}
+    const landed = P.pairs.filter((p) => t >= p.at);
+    const ex = landed.length ? landed.map((p) => `<span class="sim-pair" ${simAt(p.at)}>${simDot(p.a)}${esc(p.a)} ${I.together} ${simDot(p.b)}${esc(p.b)}</span>`).join('')
+      : t >= P.end ? '<small>Nobody was in sync this time.</small>' : '';
+    return `<div class="card sim-reveal"><label>${I[a.icon]} ${a.name} · ${esc(L.dealerName)} dealt${simShowDone() ? '' : ' <button type="button" class="link sim-skip" data-sim-skip>skip ahead</button>'}</label>${simCard(L.card)}
       <ul class="sim-answers">${rows}</ul><div class="sim-exchanges">${ex}</div></div>`;
   }
 
@@ -1888,10 +1988,10 @@
       }
     } else if (state.phase === 'reveal') {
       const canNext = sm.isDealer || state.me.isGM;
-      stage = `${simReveal()}${canNext ? '<button id="sim-next">Next turn ➜</button>' : state.open ? `<p class="sub">Next turn in <b data-countdown>${openSeconds()}</b> seconds.</p>` : `<p class="sub">Talk it over! ${d} starts the next turn when you're ready.</p>`}`;
+      stage = `${simReveal()}${!simShowDone() ? '' : canNext ? '<button id="sim-next">Next turn ➜</button>' : state.open ? `<p class="sub">Next turn in <b data-countdown>${openSeconds()}</b> seconds.</p>` : `<p class="sub">Talk it over! ${d} starts the next turn when you're ready.</p>`}`;
     }
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.fists} simpatico${sm.activity ? ` · ${esc(sm.dealerName)} deals` : ''}</span></span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.fists} simpatico${sm.activity ? ` · ${esc(sm.dealerName)} deals` : ''}</span></span>${state.me.isGM && !state.screens ? `<button type="button" class="link" id="sim-sound" aria-label="${simPhoneSound() ? 'Turn off the drum roll' : 'Turn on the drum roll'}" title="Sounds play on your phone, since there's no big screen">${simPhoneSound() ? I.sound : I.mute}</button>` : ''}</div>
       <section class="stage sim-stage">${stage}</section>
       ${playerList({ showProgress: true })}
       ${simFriends()}
@@ -1902,6 +2002,7 @@
     app.querySelectorAll('[data-pred]').forEach((b) => (b.onclick = () => { simPred[b.dataset.pred] = Number(b.dataset.i); render(); }));
     document.getElementById('sim-predict')?.addEventListener('click', () => socket.emit('sim-predict', { predictions: simPred }));
     document.getElementById('sim-next')?.addEventListener('click', () => socket.emit('sim-next'));
+    document.getElementById('sim-sound')?.addEventListener('click', () => { localStorage.setItem('simSound', simPhoneSound() ? 'off' : 'on'); render(); });
     simAnimate();
   }
 
@@ -1934,21 +2035,29 @@
   const simHallCard = () => `<div class="card"><label>${I.trophy} Hall of Fame (this device)</label><ul class="sim-hall">${simHall().slice(0, 10).map((h) =>
     `<li><b>${esc(h.names)}</b><span>${h.n} · ${esc(h.date)}</span></li>`).join('')}</ul></div>`;
 
+  const simList = (names) => esc(new Intl.ListFormat('en', { type: 'conjunction' }).format(names)); // Ann, Bo and Cy
   function simOverHtml(big = false) {
     const sm = state.sim;
+    if (!simFinaleDone()) { // someone's out: a drum roll, then the winners
+      const out = simList(sm.outName);
+      return `<p class="${big ? 'screen-big' : 'big'}">${out} ${sm.outName.length > 1 ? 'are' : 'is'} out of tokens!</p>
+        ${simT() >= simShow.plan.end + SIM_FINALE.ask ? `<p class="${big ? 'screen-say' : 'big'} sim-suspense">And the real friends are…</p><p class="sim-drumline" aria-hidden="true">${I.coin}${I.coin}${I.coin}</p>` : ''}
+        <p class="sub"><button type="button" class="link" data-sim-skip>skip ahead</button></p>`;
+    }
     simRecordHall();
     const best = sm.best ?? [];
     const head = best.length ? best.map((b) => `${esc(b.a)} ${I.fists} ${esc(b.b)}`).join('<br>') : 'Nobody exchanged!';
-    return `<p class="${big ? 'screen-big' : 'big'}">${best.length > 1 ? 'simpatico, all of you!' : 'simpatico!'}</p>
-      <p class="${big ? 'screen-say' : 'big'} sim-winners">${head}</p>
-      <p class="sub">${best.length ? `${best.length > 1 ? 'Each pair' : 'They'} exchanged ${plural(best[0].n, 'time')}. ` : ''}${sm.outName.map(esc).join(' and ')} ran out of tokens, so the game is over.</p>
+    return `${simShow?.plan.over && Number.isFinite(simT()) && simT() < simShow.plan.end + SIM_FINALE.names + 4000 ? simConfetti() : ''}<p class="${big ? 'screen-big' : 'big'}">${best.length > 1 ? 'simpatico, all of you!' : 'simpatico!'}</p>
+      <p class="${big ? 'screen-say' : 'big'} sim-winners sim-flip" ${simAt(simShow ? simShow.plan.end + SIM_FINALE.names : 0)}>${head}</p>
+      <p class="sub">${best.length ? `${best.length > 1 ? 'Each pair' : 'They'} exchanged ${plural(best[0].n, 'time')}. ` : ''}${simList(sm.outName)} ran out of tokens, so the game is over.</p>
       ${simReveal()}${simFriends({ title: 'Every friendship' })}${simHallCard()}`;
   }
 
   function renderSimOver() {
+    const done = simFinaleDone();
     app.innerHTML = `${simOverHtml()}
-      <div class="card">${playerList()}</div>
-      ${againControls()}
+      ${done ? `<div class="card">${playerList()}</div>
+      ${againControls()}` : ''}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -2560,8 +2669,31 @@
     miss: () => tone(196, 0, 0.4, 'triangle', 0.1),
     void: () => tone(262, 0, 0.2, 'sine', 0.08),
     fanfare: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.13, i === 6 ? 0.6 : 0.2, 'square', 0.06)),
+    // simpatico's reveal: a snare roll that builds, a crash as the card turns, a chime for friends in sync, and a sad trombone.
+    drum: (dur = 1) => noise(dur, { freq: 1700, gain: 0.55, roll: 18 }),
+    crash: () => { noise(0.5, { freq: 6000, gain: 0.35, decay: true, type: 'highpass' }); tone(90, 0, 0.25, 'sine', 0.25); },
+    tick: () => tone(1320, 0, 0.06, 'square', 0.03),
+    chime: () => [784, 1175, 1568].forEach((f, i) => tone(f, i * 0.07, 0.35, 'sine', 0.09)),
+    aww: () => [392, 370, 349, 311].forEach((f, i) => tone(f, i * 0.32, i === 3 ? 0.9 : 0.3, 'sawtooth', 0.045)),
   };
   function play(name) { if (soundOn && audio) SOUNDS[name]?.(); }
+  /** Filtered noise: a crash that dies away, or a roll of quick strokes getting louder. */
+  function noise(dur, { freq, gain, roll = 0, decay = false, type = 'bandpass' }) {
+    const rate = audio.sampleRate, n = Math.max(1, Math.floor(rate * dur));
+    const buf = audio.createBuffer(1, n, rate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      const env = roll ? Math.exp(-((t * roll) % 1) * 7) * (0.3 + 0.7 * t / dur) : decay ? Math.exp(-t * 7) : 1;
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), amp = audio.createGain();
+    src.buffer = buf;
+    Object.assign(filter, { type });
+    filter.frequency.value = freq;
+    amp.gain.value = gain;
+    src.connect(filter).connect(amp).connect(audio.destination);
+    src.start();
+  }
   function toggleSound() {
     // Browsers only allow sound after a click, so the big screen starts muted.
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
@@ -2572,6 +2704,7 @@
 
   /** Sounds for what just happened, worked out by comparing the old and new game state. */
   function playCues(prev, next) {
+    if (next.game === 'simpatico') return; // its reveal has its own sounds (simCue)
     if (!prev || prev.phase === next.phase && JSON.stringify(prev.lastResult) === JSON.stringify(next.lastResult)) return;
     if (next.phase === 'armed' && prev.phase !== 'armed') return play('open');
     if ((next.phase === 'reveal' || next.phase === 'voting') && prev.phase === 'armed') return play('buzz');
@@ -2833,6 +2966,15 @@
     }
   }
   function renderNow() {
+    const real = state;
+    if (real?.game === 'simpatico' && real.sim) {
+      simShowSync(real);
+      if (real.sim.last && ['reveal', 'over'].includes(real.phase) && !simShowDone()) state = simHeld(real);
+    }
+    try { renderScreen(); } finally { state = real; }
+    if (real?.game === 'simpatico') simShowDrive();
+  }
+  function renderScreen() {
     applyTheme();
     if (displayCode && state && !state.me) { renderDisplay(); return animateScores(); }
     document.body.classList.remove('screen');
