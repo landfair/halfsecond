@@ -741,10 +741,12 @@
   function sureResults(L, big = false) {
     if (!L) return '';
     return `<div class="sure-card"><span class="sure-qno"><span>Q ${L.no} · answer</span><span>from: ${esc(L.author)}</span></span><p>${esc(L.q)}</p>
-      <div class="sure-key ${L.cancelled ? 'struck' : ''}">${esc(L.a)}</div></div>
-      ${L.cancelled ? `<div class="sure-bonus miss">${L.cancelled === 'conceded' ? `${esc(L.author)} admits the answer was wrong` : 'Challenge upheld: the answer was wrong'}. All chips go back. ${esc(L.author)} <b>−${-L.bonus}</b></div>` : `<div class="sure-bonus ${L.bonus > 0 ? 'hit' : L.bonus < 0 ? 'miss' : ''}">${L.rightCount} of ${L.results.length} got it · ${L.bonus > 0 ? `${esc(L.author)} hit the sweet spot: <b>+${L.bonus}</b>`
+      <div class="sure-key ${L.cancelled ? 'struck' : ''}">${stShown('key') ? `<span class="sim-flip" ${stAt('key')}>${esc(L.a)}</span>` : stHidden('key')}</div></div>
+      ${!stShown('bonus') ? '' : L.cancelled ? `<div class="sure-bonus miss">${L.cancelled === 'conceded' ? `${esc(L.author)} admits the answer was wrong` : 'Challenge upheld: the answer was wrong'}. All chips go back. ${esc(L.author)} <b>−${-L.bonus}</b></div>` : `<div class="sure-bonus ${L.bonus > 0 ? 'hit' : L.bonus < 0 ? 'miss' : ''}">${L.rightCount} of ${L.results.length} got it · ${L.bonus > 0 ? `${esc(L.author)} hit the sweet spot: <b>+${L.bonus}</b>`
         : L.bonus < 0 ? `${L.rightCount ? 'too easy' : 'too hard'}! ${esc(L.author)} <b>−${-L.bonus}</b>` : `nothing for ${esc(L.author)}`}</div>`}
-      <ul class="sure-results ${big ? 'big' : ''}">${L.results.map((r) => `<li class="${L.cancelled ? 'back' : r.right ? 'right' : 'wrong'}">
+      <ul class="sure-results ${big ? 'big' : ''}">${L.results.map((r, i) => !stShown(`r${i}`)
+        ? `<li class="pending">${sureChip('?', '#bbb')}<span><b>${esc(r.name)}</b><small>…</small></span>${stHidden(`r${i}`)}</li>`
+        : `<li class="${L.cancelled ? 'back' : r.right ? 'right' : 'wrong'} st-in" ${stAt(`r${i}`)}>
         ${sureChip(r.chip, sureColor(r.name), r.right || L.cancelled ? '' : 'lost')}<span><b>${esc(r.name)}</b><small>${esc(r.text)}</small></span>
         <em>${L.cancelled ? 'BACK' : r.right ? `+${r.chip}` : 'NO'}</em></li>`).join('')}</ul>`;
   }
@@ -810,7 +812,7 @@
         : `${sureQ(sm)}<p class="big">${esc(sm.authorName)} is checking the answers…</p>
            ${sm.myAnswer ? `<p class="sub">You said “${esc(sm.myAnswer.text)}” and bet ${sm.myAnswer.chip}.</p>` : ''}${sureRack()}`;
     } else if (state.phase === 'sure-reveal') {
-      stage = `${sureResults(sm.last)}
+      stage = !simShowDone() ? `${sureResults(sm.last)}${stSkip()}` : `${sureResults(sm.last)}
         ${sureChallengeCard(sm)}
         ${sm.challenge?.open ? '' : sm.canNext ? `<button id="sure-next">${sm.no >= sm.of ? 'Final scores' : 'Next question ➜'}</button>` : `<p class="sub">${esc(sm.authorName)} moves on when you're ready.</p>`}
         ${sureRack()}`;
@@ -855,7 +857,7 @@
     }
     if (state.phase === 'sure-answer') return `${sureQ(sm)}<p class="screen-say">Answer and bet a chip! ${sm.waitingOn.length ? `Waiting on ${sm.waitingOn.map(esc).join(', ')}.` : ''}</p>`;
     if (state.phase === 'sure-judge') return `${sureQ(sm)}<p class="screen-say">${esc(sm.authorName)} is checking the answers…</p>`;
-    const news = sureChallengeNews(sm);
+    const news = simShowDone() && sureChallengeNews(sm);
     return `${sureResults(sm.last, true)}${news ? `<p class="screen-say">${news}</p>` : ''}`;
   }
 
@@ -867,10 +869,11 @@
   }
 
   function sureOverHtml(big = false) {
+    if (!simFinaleDone()) return `<div class="sure-title ${big ? 'big' : ''}">half right</div>${stSuspense(big)}`;
     const top = Math.max(...state.players.map((p) => p.score));
     const winners = state.players.filter((p) => p.score === top).map((p) => esc(p.name));
-    return `<div class="sure-title ${big ? 'big' : ''}">half right</div>
-      <p class="${big ? 'screen-big' : 'big'}">${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}!</p>
+    return `${stConfetti()}<div class="sure-title ${big ? 'big' : ''}">half right</div>
+      <p class="${big ? 'screen-big' : 'big'} sim-flip" ${simAt(simShow?.plan.names ?? 0)}>${winners.join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'}!</p>
       <p class="sub">${plural(top, 'point')}${winners.length > 1 ? ' each' : ''}.</p>
       <div class="card"><label>Chips kept, plus points as a writer</label>${sureStandings()}</div>
       ${big ? '' : sureResults(state.sure.last)}`;
@@ -878,7 +881,7 @@
 
   function renderSureOver() {
     app.innerHTML = `${sureOverHtml()}
-      ${againControls()}
+      ${simFinaleDone() ? againControls() : ''}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -1610,7 +1613,8 @@
       return `<li class="${c.by && !reveal ? 'named' : ''} ${c.mine ? 'mine' : ''} ${on ? 'on' : ''}">
         ${can ? `<button type="button" class="plume-resp" data-resp="${c.id}">` : '<div class="plume-resp">'}
           <p>${esc(c.text)}</p>
-          <span class="plume-by">${c.by ? `— ${esc(c.by)}${reveal ? '' : ' ✓'}` : c.mine ? '(yours)' : ''}${c.wrong.length && !c.by ? `<s>${c.wrong.map(esc).join(', ')}</s>` : ''}</span>
+          <span class="plume-by">${c.by && reveal && simShow?.plan.at?.[`c${c.id}`] && !c.mine ? (stShown(`c${c.id}`) ? `<span class="sim-flip" ${stAt(`c${c.id}`)}>— ${esc(c.by)}</span>` : stHidden(`c${c.id}`))
+            : c.by ? `— ${esc(c.by)}${reveal ? '' : ' ✓'}` : c.mine ? '(yours)' : ''}${c.wrong.length && !c.by ? `<s>${c.wrong.map(esc).join(', ')}</s>` : ''}</span>
         ${can ? '</button>' : '</div>'}
         ${on ? `<div class="plume-names">${pl.suspects.filter((n) => n !== state.me?.name && !c.wrong.includes(n)).map((n) =>
           `<button type="button" class="secondary" data-author="${esc(n)}">${avatar(n)}${esc(n)}</button>`).join('')}</div>` : ''}
@@ -1664,9 +1668,9 @@
           : `<p class="big">${esc(pl.guesserName)} is guessing…</p>${pl.identified.includes(me.name) ? '<p class="sub">You\'ve been identified, so you sit out the rest of this round.</p>' : ''}`}
         ${plumeResponses({ pick: pl.myGuess })}${plumeLog()}`;
     } else if (state.phase === 'plume-reveal') {
-      stage = `${plumeCard(pl.prompt)}<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>
+      stage = `${plumeCard(pl.prompt)}${simShowDone() ? `<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>` : `<p class="sub">Who wrote the rest?</p>${stSkip()}`}
         ${plumeResponses({ reveal: true })}
-        ${pl.isDealer || me.isGM ? '<button id="plume-next">Next round ➜</button>' : `<p class="sub">${state.players.find((p) => p.name === pl.dealerName)?.bot ? `${I.crown} ${esc(state.host?.name ?? 'The game master')}` : d} deals the next round when you're ready.</p>`}`;
+        ${!simShowDone() ? '' : pl.isDealer || me.isGM ? '<button id="plume-next">Next round ➜</button>' : `<p class="sub">${state.players.find((p) => p.name === pl.dealerName)?.bot ? `${I.crown} ${esc(state.host?.name ?? 'The game master')}` : d} deals the next round when you're ready.</p>`}`;
     }
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">nom de plume${pl.roundNo ? ` · round ${pl.roundNo}` : ''}</span></span><span title="First to ${pl.target} paperclips wins">${I.finish} ${clips(pl.target)}</span></div>
@@ -1694,7 +1698,7 @@
       <p class="screen-say">${pl.roundNo ? 'Out of prompts! ' : ''}Everyone, invent a prompt on your phone. ${left('wrotePrompt').length ? `Waiting on ${left('wrotePrompt').join(', ')}.` : ''}</p>`;
     if (state.phase === 'plume-write') return `${plumeCard(pl.prompt)}<p class="screen-say">It's ${d}'s prompt, so ${d} deals. Everyone, write a response. ${left('answered').length ? `Waiting on ${left('answered').join(', ')}.` : ''}</p>`;
     if (state.phase === 'plume-guess') return `${plumeCard(pl.prompt)}<p class="screen-say">${esc(pl.guesserName)} is guessing…</p>${plumeResponses()}${plumeLog()}`;
-    return `${plumeCard(pl.prompt)}<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>${plumeResponses({ reveal: true })}`;
+    return `${plumeCard(pl.prompt)}${simShowDone() ? `<div class="banner good">Round ${pl.roundNo}<small>${plumeRoundSummary()}</small></div>` : '<p class="screen-say">Who wrote the rest?</p>'}${plumeResponses({ reveal: true })}`;
   }
 
   // A Hall of Fame on each device, like the table in the rules: name, score, date.
@@ -1711,18 +1715,21 @@
     <tbody>${plumeHall().slice(0, 10).map((h) => `<tr><td>${esc(h.name)}</td><td>${h.score}</td><td>${esc(h.date)}</td></tr>`).join('')}</tbody></table></div>`;
 
   function plumeOverHtml(big = false) {
-    plumeRecordHall();
     const pl = state.plume;
-    return `<div class="plume-title ${big ? 'big' : ''}"><span>nom de plume</span><small>Who's behind the words?</small></div>
-      <p class="${big ? 'screen-big' : 'big'}">${esc(pl.winnerName ?? 'Nobody')} wins!</p>
+    const title = `<div class="plume-title ${big ? 'big' : ''}"><span>nom de plume</span><small>Who's behind the words?</small></div>`;
+    if (!simFinaleDone()) { // the last round's authors, then a drum roll for the winner
+      return `${title}${simT() >= simShow.plan.go ? stSuspense(big) : `${stSkip()}`}${pl.prompt ? `${plumeCard(pl.prompt)}${plumeResponses({ reveal: true })}` : ''}`;
+    }
+    plumeRecordHall();
+    return `${stConfetti()}${title}
+      <p class="${big ? 'screen-big' : 'big'} sim-flip" ${simAt(simShow?.plan.names ?? 0)}>${esc(pl.winnerName ?? 'Nobody')} wins!</p>
       <p class="sub">First to ${clips(pl.target)}, after ${plural(pl.roundNo, 'round')}.</p>
       ${pl.prompt ? `${plumeCard(pl.prompt)}${plumeResponses({ reveal: true })}` : ''}${plumeHallCard()}`;
   }
 
   function renderPlumeOver() {
     app.innerHTML = `${plumeOverHtml()}
-      <div class="card">${playerList()}</div>
-      ${againControls()}
+      ${simFinaleDone() ? `<div class="card">${playerList()}</div>${againControls()}` : ''}
       <button class="link" id="leave">Leave game</button>`;
     document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
     document.getElementById('leave').onclick = leave;
@@ -1877,7 +1884,7 @@
       // The final results are a show of their own: a drum roll, then the most simpatico, with a fanfare.
       const N = SIM_FINALE.names;
       simShow = { key, start: performance.now(), live: simShowSeen === s.code, plan: final
-        ? { final, ring: [], rows: {}, pairs: [], end: 0, marks: [N, N + 4500], cues: [{ at: 0, name: 'drum', dur: N / 1000 }, { at: N, name: 'crash' }, { at: N + 100, name: 'fanfare' }] }
+        ? { final, names: N, ring: [], rows: {}, pairs: [], end: 0, marks: [N, N + 4500], cues: [{ at: 0, name: 'drum', dur: N / 1000 }, { at: N, name: 'crash' }, { at: N + 100, name: 'fanfare' }] }
         : simPlan(L, Object.keys(s.sim.colors)) };
       simCuesDone = 0;
     }
@@ -1885,7 +1892,7 @@
   }
   const simT = () => (simShow?.live ? performance.now() - simShow.start : Infinity);
   const simShowDone = () => !simShow || simT() >= simShow.plan.end;
-  const simFinaleDone = () => !simShow?.plan.final || simT() >= SIM_FINALE.names;
+  const simFinaleDone = () => !simShow?.plan.final || simT() >= simShow.plan.names;
   /** Animate something that appeared at `ms`, from where it has got to (so a redraw doesn't start it over). */
   const simAt = (ms) => (Number.isFinite(simT()) ? `style="animation-delay:${Math.round(ms - simT())}ms"` : 'data-still');
 
@@ -1913,7 +1920,7 @@
   }, true);
   function simCue({ name, dur }) {
     if (name === 'crash' && state?.me) navigator.vibrate?.(25);
-    if (audio && (displayCode ? soundOn : simPhoneSound())) SOUNDS[name]?.(dur);
+    if (audio && (displayCode ? soundOn : state?.game === 'simpatico' && simPhoneSound())) SOUNDS[name]?.(dur);
   }
 
   /** Redraw at the next moment in the reveal, and play the sounds for moments just reached. */
@@ -1927,10 +1934,95 @@
   }
   function simSkip() { if (simShow) { simShow.live = false; simCuesDone = simShow.plan.cues.length; } render(); }
 
+  // ----- staged reveals in the other games, on the same timeline as simpatico's -----
+  // library, nom de plume and half right turn their results over one at a time, with drum rolls; and at the end of
+  // those games and the buzzer, a drum roll comes before the winner. Until a reveal is over, the scores stay as they were.
+  const STAGED = { // the phases while a round is being played (a page that saw one gets the show; one opened later sees it all)
+    library: ['writing', 'showing', 'guessing'],
+    plume: ['plume-write', 'plume-guess'],
+    sure: ['sure-answer', 'sure-judge'],
+    trivia: ['ready', 'armed', 'reveal', 'voting', 'tiebreak', 'spending', 'pricing', 'roundover'],
+  };
+  let stageScores = {};
+
+  /** A show from steps, one after another: each is drummed (for `drum` ms, if any) and turned over with a sound. Then, if `finale`, the winner. */
+  function stagePlan(steps, { finale = false, after = null } = {}) {
+    const at = {}, cues = [];
+    let t = 500;
+    for (const st of steps) {
+      if (st.drum) cues.push({ at: t, name: 'drum', dur: st.drum / 1000 });
+      const show = t + (st.drum || 0);
+      cues.push({ at: show, name: st.sound ?? (st.drum ? 'crash' : 'tick') });
+      at[st.id] = { drum: t, show };
+      t = show + (st.gap ?? 700);
+    }
+    const end = steps.length ? t - 400 : 0;
+    if (after && steps.length) cues.push({ at: end, name: after });
+    const plan = { at, cues, end, marks: [...Object.values(at).flatMap((a) => [a.drum, a.show]), end] };
+    if (finale) {
+      const go = end + (steps.length ? 900 : 0), names = go + SIM_FINALE.names;
+      Object.assign(plan, { final: true, go, names });
+      cues.push({ at: go, name: 'drum', dur: SIM_FINALE.names / 1000 }, { at: names, name: 'crash' }, { at: names + 100, name: 'fanfare' });
+      plan.marks.push(go, names, names + 4500);
+    }
+    cues.sort((a, b) => a.at - b.at);
+    plan.marks = [...new Set(plan.marks)].sort((a, b) => a - b);
+    return plan;
+  }
+
+  /** library: the fakes, least-voted first, then the real answer with the long roll. */
+  function libPlan(lib) {
+    const fakes = lib.entries.filter((e) => !e.isKey).sort((a, b) => a.votes.length - b.votes.length || a.n - b.n);
+    const key = lib.entries.find((e) => e.isKey);
+    const steps = fakes.map((e) => (e.votes.length ? { id: `e${e.id}`, drum: 900, gap: 800 } : { id: `e${e.id}`, gap: 500 }));
+    if (key) steps.push({ id: `e${key.id}`, drum: 2200 });
+    return stagePlan(steps, { after: key?.votes.length ? 'chime' : 'aww' });
+  }
+  /** nom de plume: who wrote each response nobody found. */
+  function plumePlan(pl, finale) {
+    const found = new Set((pl.log ?? []).filter((g) => g.right).map((g) => g.id));
+    return stagePlan((pl.cards ?? []).filter((c) => c.by && !found.has(c.id)).map((c) => ({ id: `c${c.id}`, drum: 1100 })), { finale, after: 'chime' });
+  }
+  /** half right: the answer, then each bet, then how the writer did. */
+  function surePlan(L) {
+    return stagePlan([{ id: 'key', drum: 1800 },
+      ...L.results.map((r, i) => ({ id: `r${i}`, drum: 700, gap: 500, sound: L.cancelled ? 'tick' : r.right ? 'right' : 'wrong' })),
+      { id: 'bonus', gap: 300, sound: L.cancelled ? 'tick' : L.bonus > 0 ? 'chime' : L.bonus < 0 ? 'aww' : 'tick' }]);
+  }
+
+  function stageShowFor(s) {
+    if (s.game === 'library' && s.phase === 'reveal') return { key: `lib-${s.lib.roundNo}`, plan: () => libPlan(s.lib) };
+    if (s.game === 'plume' && ['plume-reveal', 'over'].includes(s.phase)) return { key: `plume-${s.plume.roundNo}-${s.phase}`, plan: () => plumePlan(s.plume, s.phase === 'over') };
+    if (s.game === 'sure' && s.phase === 'sure-reveal' && s.sure.last) return { key: `sure-${s.sure.last.no}`, plan: () => surePlan(s.sure.last) };
+    if (s.phase === 'over' && ['library', 'sure', 'trivia'].includes(s.game)) return { key: `${s.game}-over`, plan: () => stagePlan([], { finale: true }) };
+    return null;
+  }
+  function stageSync(s) {
+    if (STAGED[s.game].includes(s.phase)) { // a round is being played: remember the scores, for while the next reveal runs
+      simShowSeen = s.code; simShow = null;
+      stageScores = Object.fromEntries(s.players.map((p) => [p.name, p.score]));
+      return;
+    }
+    const show = stageShowFor(s);
+    const key = show && `${s.code}-${show.key}`;
+    if (!show || simShow?.key === key) return;
+    simShow = { key, start: performance.now(), live: simShowSeen === s.code, plan: show.plan() };
+    simCuesDone = 0;
+  }
+  const stageHeld = (s) => ({ ...s, players: s.players.map((p) => ({ ...p, score: stageScores[p.name] ?? p.score })) });
+  /** Whether a step has been turned over (true if there's no such step, as in a page opened afterwards). */
+  const stShown = (id) => { const a = simShow?.plan.at?.[id]; return !a || simT() >= a.show; };
+  const stAt = (id) => simAt(simShow?.plan.at?.[id]?.show ?? 0);
+  const stHidden = (id) => { const a = simShow?.plan.at?.[id], t = simT(); return `<span class="sim-hidden ${a && t >= a.drum ? 'drum' : ''}">?</span>`; };
+  const stSkip = () => (simShowDone() ? '' : '<p class="sub"><button type="button" class="link" data-sim-skip>skip ahead</button></p>');
+  const stSuspense = (big = false, text = 'And the winner is…') => `<p class="${big ? 'screen-big' : 'big'} sim-suspense">${text}</p>
+    <p class="sim-drumline" aria-hidden="true">${I.coin}${I.coin}${I.coin}</p><p class="sub"><button type="button" class="link" data-sim-skip>skip ahead</button></p>`;
+  const stConfetti = () => (simShow?.plan.final && Number.isFinite(simT()) && simT() < simShow.plan.names + 4500 ? simConfetti() : '');
+
   function simConfetti() {
-    const colors = Object.values(state.sim.colors);
+    const colors = state.sim ? Object.values(state.sim.colors) : ['#e63946', '#f4a261', '#e9c46a', '#2a9d8f', '#457b9d', '#8ab17d'];
     return `<div class="sim-confetti" aria-hidden="true">${Array.from({ length: 48 }, (_, i) =>
-      `<i style="--x:${(i * 37) % 100}vw;--c:${colors[i % colors.length]};--r:${(i * 53) % 360}deg;animation-delay:${Math.round(((i * 71) % 900) + SIM_FINALE.names - simT())}ms"></i>`).join('')}</div>`;
+      `<i style="--x:${(i * 37) % 100}vw;--c:${colors[i % colors.length]};--r:${(i * 53) % 360}deg;animation-delay:${Math.round(((i * 71) % 900) + simShow.plan.names - simT())}ms"></i>`).join('')}</div>`;
   }
 
   /** The revealed turn: everyone's answers (and the dealer's predictions), turned over one by one, and who exchanged. */
@@ -2553,13 +2645,15 @@
   /** The answers, numbered. Players can pick one (to guess, or to like); after the reveal, who wrote what. */
   function answerList({ pick = null, reveal = false, showKey = false } = {}) {
     const lib = state.lib;
-    return `<ol class="answers">${lib.entries.map((e) => {
+    return `<ol class="answers ${lib.entries.length > 4 ? 'many' : ''}">${lib.entries.map((e) => {
       const chosen = pick === 'guess' ? lib.myGuess === e.id : pick === 'fav' ? lib.myFav === e.id : false;
-      const key = (reveal || showKey) && e.isKey;
+      const shown = !reveal || stShown(`e${e.id}`); // turned over yet, in the reveal
+      const key = e.isKey && (reveal ? shown : showKey);
       let by = '';
-      if (reveal) {
+      if (reveal && !shown) by = `<p class="by">${stHidden(`e${e.id}`)}</p>`;
+      else if (reveal) {
         const who = e.votes.length ? ` · ${e.isKey ? 'found by' : 'fooled'} ${e.votes.map(esc).join(', ')}` : '';
-        by = `<p class="by">${e.isKey ? `${I.check} The real answer, from ${esc(e.author)}` : `Fake by ${esc(e.author)}`}${who}</p>`;
+        by = `<p class="by"><span class="sim-flip" ${stAt(`e${e.id}`)}>${e.isKey ? `${I.check} The real answer, from ${esc(e.author)}` : `Fake by ${esc(e.author)}`}${who}</span></p>`;
       } else if (e.mine) by = '<p class="by">Yours</p>';
       else if (key) by = `<p class="by">${I.check} The real one (only you can see this)</p>`;
       const button = pick && !e.mine
@@ -2623,8 +2717,8 @@
           ${lib.myGuess ? `<p class="sub">You can change your pick until everyone's in. Waiting on ${plural(left('guessed'), 'player')}…</p>` : ''}`;
       }
     } else if (phase === 'reveal') {
-      stage = `${promptCard()}${libResultsBanner()}${answerList({ reveal: true, pick: 'fav' })}<p class="sub">Tap ${I.heart} on your favorite.</p>
-        ${me.isGM ? `<button id="lib-continue">${lib.roundNo >= lib.rounds ? 'Final results' : 'Next round'}</button>` : ''}`;
+      stage = `${promptCard()}${simShowDone() ? libResultsBanner() : stSkip()}${answerList({ reveal: true, pick: 'fav' })}<p class="sub">Tap ${I.heart} on your favorite.</p>
+        ${me.isGM && simShowDone() ? `<button id="lib-continue">${lib.roundNo >= lib.rounds ? 'Final results' : 'Next round'}</button>` : ''}`;
     }
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.books} Round ${lib.roundNo} of ${lib.rounds}</span></span>
@@ -2668,7 +2762,7 @@
       case 'guessing':
         return `${prompt}${answerList()}<p class="screen-say">Which one is real? Vote on your phone. Waiting on <b>${left('guessed')}</b>…</p>`;
       case 'reveal':
-        return `${prompt}${libResultsBanner()}${answerList({ reveal: true })}<p class="screen-say">${I.heart} your favorite on your phone.</p>`;
+        return `${prompt}${simShowDone() ? libResultsBanner() : ''}${answerList({ reveal: true })}<p class="screen-say">${simShowDone() ? `${I.heart} your favorite on your phone.` : 'Which ones fooled you?'}</p>`;
       default:
         return '';
     }
@@ -2737,6 +2831,7 @@
     if (next.phase === 'armed' && prev.phase !== 'armed') return play('open');
     if ((next.phase === 'reveal' || next.phase === 'voting') && prev.phase === 'armed') return play('buzz');
     if (next.phase === 'spending' && prev.phase !== 'spending') return play('right');
+    if (next.phase === 'over' && STAGED[next.game]) return; // its finale has its own drum roll and fanfare
     if (next.phase === 'roundover' || next.phase === 'over') return play('fanfare');
     const kind = next.lastResult?.kind;
     if (kind && JSON.stringify(prev.lastResult) !== JSON.stringify(next.lastResult)) play({ wrong: 'wrong', miss: 'miss', void: 'void' }[kind]);
@@ -2827,8 +2922,9 @@
           <div class="ant-board-wrap big">${antBoardSvg()}</div>${antScoredCard()}`;
         if (s.ant?.instant) return `<p class="screen-big">${I.ant} ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div><div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
+        if (STAGED[s.game] && !simFinaleDone()) return stSuspense(true);
         const order = [1, 0, 2].filter((i) => top[i]);
-        return `<p class="screen-big">${I.trophy} ${esc(top[0]?.name ?? '')} wins!</p>
+        return `${stConfetti()}<p class="screen-big sim-flip" ${simAt(simShow?.plan.names ?? 0)}>${I.trophy} ${esc(top[0]?.name ?? '')} wins!</p>
           <div class="podium-row">${order.map((i) => `<div class="step step-${i + 1}">${avatar(top[i].name, true)}
             <span class="step-name">${esc(top[i].name)}</span><span class="step-score">${fmt(top[i].score)}</span><div class="block">${i + 1}</div></div>`).join('')}</div>
           <div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
@@ -2999,8 +3095,12 @@
       simShowSync(real);
       if (real.sim.last && ['reveal', 'over'].includes(real.phase) && !simShowDone()) state = simHeld(real);
     }
+    else if (real && STAGED[real.game]) {
+      stageSync(real);
+      if (!simShowDone()) state = stageHeld(real);
+    }
     try { renderScreen(); } finally { state = real; }
-    if (real?.game === 'simpatico') simShowDrive();
+    if (real?.game === 'simpatico' || STAGED[real?.game]) simShowDrive();
   }
   function renderScreen() {
     applyTheme();
@@ -3577,13 +3677,18 @@
     if (state.game === 'sure') return renderSureOver();
     if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
+    if (STAGED[state.game] && !simFinaleDone()) { // a drum roll, then the winner
+      app.innerHTML = `${stSuspense()}<button class="link" id="leave">Leave game</button>`;
+      document.getElementById('leave').onclick = leave;
+      return;
+    }
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
     const instant = state.ant?.instant;
     const top = instant ? state.players.find((p) => p.name === state.ant.winner) : ranked[0];
     const tied = instant ? [top] : ranked.filter((p) => p.score === top.score);
-    app.innerHTML = `
+    app.innerHTML = `${stConfetti()}
       ${tied.length > 1 ? `<p class="podium">${I.trophy}</p>` : avatar(top.name, true)}
-      <p class="big">${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
+      <p class="big sim-flip" ${simAt(simShow?.plan.names ?? 0)}>${tied.length > 1 ? `It's a tie between ${tied.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top.name)} wins!`}</p>
       ${badSportBanners()}${resultBanner()}
       ${state.game === 'four' ? fourOverBoard() : ''}
       ${state.game === 'dilemma' ? `<p class="sub">The game lasted <b>${state.dil.rounds} rounds</b>.</p>${dilHistory()}` : ''}

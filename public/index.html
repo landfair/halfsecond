@@ -477,6 +477,7 @@
   body.screen .answer-flash.huge { font-size: 46px; padding: 32px 40px; animation: drop-in .35s ease-out; }
   body.screen .answer-flash.huge .num { width: 96px; height: 96px; font-size: 48px; }
   body.screen .answers { font-size: 24px; }
+  body.screen .answers.many { display: grid; grid-template-columns: 1fr 1fr; } /* two columns, so every answer (and the real one) stays on a TV */
   body.screen .answer .num { width: 44px; height: 44px; font-size: 22px; }
   body.screen .answer .by { font-size: 18px; }
   body.ewp .answer { border: 1.5px solid #e4e4e4; border-radius: 10px; box-shadow: none; }
@@ -815,6 +816,11 @@
   @keyframes sim-flip { from { transform: perspective(300px) rotateX(90deg) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
   .sim-pair, .sim-hit { animation: sim-pop .45s cubic-bezier(.2, .9, .3, 1.6) both; }
   @keyframes sim-pop { from { transform: scale(0); } to { transform: none; } }
+  /* staged reveals in library, nom de plume and half right */
+  .st-in { animation: sim-pop .45s cubic-bezier(.2, .9, .3, 1.4) both; }
+  .answer .by .sim-hidden, .plume-by .sim-hidden { min-width: 48px; padding: 0 8px; font-style: normal; }
+  .sure-results li.pending { color: var(--ink-soft); } .sure-results li .sim-hidden { min-width: 56px; }
+  .sure-key .sim-hidden { min-width: 120px; } body.screen .sure-key .sim-hidden { min-width: 240px; }
   [data-still] { animation: none !important; }
   .sim-skip { margin-left: auto; font-size: 13px; text-transform: none; }
   .sim-reveal label { display: flex; align-items: center; gap: 6px; }
