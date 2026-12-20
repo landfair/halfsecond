@@ -560,6 +560,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   await AT[0].until((s) => s.players.length === 2);
   AT[0].s.emit('start', {});
   st = await AT[1].until(phase('turn'));
+  await AT[0].until(phase('turn')); // both phones have the game before anyone moves
   assert.equal(st.ant.myHand.length, 7, 'two players get 7 blocks each');
   assert.equal(st.ant.bag, 60 - 14);
   const total = (s) => s.ant.bag + s.players.reduce((n, p) => n + p.handCount, 0)

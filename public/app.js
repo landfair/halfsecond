@@ -1045,11 +1045,13 @@
         ${bo.poems.map((p) => `<div class="bo-entry ${bo.myVote === p.id ? 'picked' : ''}">${boPage(p.page, p.kept)}
           ${p.mine ? '<p class="sub">This one is yours.</p>' : bo.canVote ? `<button type="button" class="${bo.myVote === p.id ? '' : 'secondary'}" data-bo-vote="${p.id}">${bo.myVote === p.id ? `${I.check} My favorite` : 'Vote for this one'}</button>` : ''}</div>`).join('')}
         ${me.isGM && boWaiting(bo.voted).length ? '<button class="link" id="bo-close">Close the vote</button>' : ''}`;
+    } else if (state.phase === 'bo-reveal' && !simFinaleDone()) {
+      stage = stSuspense(false, 'And the favorite is…');
     } else if (state.phase === 'bo-reveal') {
       const poems = [...bo.poems].sort((a, b) => b.votes - a.votes);
       const voted = poems.some((p) => p.votes);
       const won = poems.filter((p) => p.won);
-      stage = `<p class="big">${voted ? `${won.map((p) => esc(p.by)).join(' and ')} ${won.length > 1 ? 'tie' : 'wins'} the vote!` : solo ? 'Your poem' : 'The poems'}</p>
+      stage = `${stConfetti()}<p class="big sim-flip" ${stWinner()}>${voted ? `${won.map((p) => esc(p.by)).join(' and ')} ${won.length > 1 ? 'tie' : 'wins'} the vote!` : solo ? 'Your poem' : 'The poems'}</p>
         ${boInvitation()}
         ${poems.map((p) => `<div class="bo-entry ${p.won ? 'won' : ''}">${boPage(p.page, p.kept)}
           <div class="bo-by"><span>${p.won ? `${I.trophy} ` : ''}${solo ? '' : `<b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}`}${voted ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}</span>
@@ -1144,11 +1146,12 @@
       const left = boWaiting(bo.done);
       return `<p class="screen-big">Black out a page.<br>Leave a poem.</p><p class="screen-say">${left.length === state.players.length ? 'Touch a word on your phone, or swipe along a line.' : boWaitText(left)}</p>`;
     }
+    if (state.phase === 'bo-reveal' && !simFinaleDone()) return stSuspense(true, 'And the favorite is…');
     const poems = state.phase === 'bo-reveal' ? [...bo.poems].sort((a, b) => b.votes - a.votes) : bo.poems;
     if (!poems.length) return '<p class="screen-say">No poems this time.</p>';
     const at = boTurn % poems.length, p = poems[at];
     const left = state.phase === 'bo-vote' ? boWaiting(bo.voted) : [];
-    return `<div class="bo-show" style="--lines:${p.page.lines.length};--poem:${boLines(p.page, p.kept).length || 1}">${boPage(p.page, p.kept)}
+    return `${state.phase === 'bo-reveal' ? stConfetti() : ''}<div class="bo-show" style="--lines:${p.page.lines.length};--poem:${boLines(p.page, p.kept).length || 1}">${boPage(p.page, p.kept)}
       <div class="bo-read"><p class="bo-poem">${boLines(p.page, p.kept).map(esc).join('<br>')}</p>
         <p class="bo-credit">${p.by ? `${p.won ? `${I.trophy} ` : ''}<b>${esc(p.by)}</b>${poems.some((x) => x.votes) ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}<br>` : ''}from <em>${esc(p.page.title)}</em></p></div></div>
       <p class="screen-say">${poems.length > 1 ? `Poem ${at + 1} of ${poems.length}. ` : ''}${state.phase === 'bo-vote' ? `Vote on your phone! ${boWaitText(left)}` : 'You can put yours in the anthology from your phone.'}</p>`;
@@ -1546,8 +1549,19 @@
     return draws ? `<div class="pass-window"><div class="pass-paper" id="pass-roll">${passPicture(parts)}</div></div>${say}` : `${passStory(parts)}${say}`;
   }
   /** On the big screen the drawing is bigger than the window, so the view follows the edge down, then draws back to show it all. */
+  let passCueKey = null, passCueTimers = [];
+  /** On the big screen, with sound on: a tick as each part unrolls, and a chime when it's all there. */
+  function passCues(parts) {
+    if (passCueKey === passShown?.key) return;
+    passCueKey = passShown?.key;
+    passCueTimers.forEach(clearTimeout);
+    const since = passSince(), play = (name) => () => { if (audio && soundOn && passCueKey === passShown?.key) SOUNDS[name](); };
+    passCueTimers = [...parts.map((_, i) => [i * PASS_SPEED, 'tick']), [parts.length * PASS_SPEED, 'chime']]
+      .filter(([at]) => at >= since - 200).map(([at, name]) => setTimeout(play(name), Math.max(0, at - since)));
+  }
   function passPlayScreen(parts) {
     passPlay(parts);
+    if (!passStill()) passCues(parts);
     const roll = document.getElementById('pass-roll');
     // A long story gets smaller letters, so all of it shows.
     const story = document.querySelector('.pass-letter.whole');
@@ -1942,11 +1956,18 @@
     plume: ['plume-write', 'plume-guess'],
     sure: ['sure-answer', 'sure-judge'],
     trivia: ['ready', 'armed', 'reveal', 'voting', 'tiebreak', 'spending', 'pricing', 'roundover'],
+    dilemma: ['choosing'],
+    blackout: ['bo-write', 'bo-vote'],
+    anthill: ['turn', 'choose'],
+    four: ['turn'],
   };
+  const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
+  /** A team game that the team lost: the finale ends with a sad trombone, not a fanfare and confetti. */
+  const teamLost = (s) => (s.game === 'four' && s.four?.mode === 'together' && s.four.result !== 'won') || (s.game === 'anthill' && s.ant?.mode === 'team' && s.ant.result !== 'won');
   let stageScores = {};
 
   /** A show from steps, one after another: each is drummed (for `drum` ms, if any) and turned over with a sound. Then, if `finale`, the winner. */
-  function stagePlan(steps, { finale = false, after = null } = {}) {
+  function stagePlan(steps, { finale = false, after = null, sad = false } = {}) {
     const at = {}, cues = [];
     let t = 500;
     for (const st of steps) {
@@ -1961,8 +1982,8 @@
     const plan = { at, cues, end, marks: [...Object.values(at).flatMap((a) => [a.drum, a.show]), end] };
     if (finale) {
       const go = end + (steps.length ? 900 : 0), names = go + SIM_FINALE.names;
-      Object.assign(plan, { final: true, go, names });
-      cues.push({ at: go, name: 'drum', dur: SIM_FINALE.names / 1000 }, { at: names, name: 'crash' }, { at: names + 100, name: 'fanfare' });
+      Object.assign(plan, { final: true, go, names, sad });
+      cues.push({ at: go, name: 'drum', dur: SIM_FINALE.names / 1000 }, { at: names, name: 'crash' }, { at: names + 100, name: sad ? 'aww' : 'fanfare' });
       plan.marks.push(go, names, names + 4500);
     }
     cues.sort((a, b) => a.at - b.at);
@@ -1990,11 +2011,19 @@
       { id: 'bonus', gap: 300, sound: L.cancelled ? 'tick' : L.bonus > 0 ? 'chime' : L.bonus < 0 ? 'aww' : 'tick' }]);
   }
 
+  /** prisoner's dilemma: both choices face down, a drum roll, then both at once. */
+  function dilPlan(r) {
+    const [x, y] = Object.values(r.picks);
+    return stagePlan([{ id: 'picks', drum: 1300 }], { after: x === 'C' && y === 'C' ? 'chime' : x === 'D' && y === 'D' ? 'aww' : null });
+  }
+
   function stageShowFor(s) {
+    if (s.game === 'dilemma' && s.phase === 'result' && s.dil.history.length) return { key: `dil-${s.dil.history.length}`, plan: () => dilPlan(s.dil.history.at(-1)) };
+    if (s.game === 'blackout' && s.phase === 'bo-reveal' && s.players.length > 1 && s.blackout.poems.some((p) => p.votes)) return { key: `bo-${s.blackout.roundNo}`, plan: () => { boTurn = 0; return stagePlan([], { finale: true }); } };
     if (s.game === 'library' && s.phase === 'reveal') return { key: `lib-${s.lib.roundNo}`, plan: () => libPlan(s.lib) };
     if (s.game === 'plume' && ['plume-reveal', 'over'].includes(s.phase)) return { key: `plume-${s.plume.roundNo}-${s.phase}`, plan: () => plumePlan(s.plume, s.phase === 'over') };
     if (s.game === 'sure' && s.phase === 'sure-reveal' && s.sure.last) return { key: `sure-${s.sure.last.no}`, plan: () => surePlan(s.sure.last) };
-    if (s.phase === 'over' && ['library', 'sure', 'trivia'].includes(s.game)) return { key: `${s.game}-over`, plan: () => stagePlan([], { finale: true }) };
+    if (s.phase === 'over' && FINALES.includes(s.game)) return { key: `${s.game}-over`, plan: () => stagePlan([], { finale: true, sad: teamLost(s) }) };
     return null;
   }
   function stageSync(s) {
@@ -2017,7 +2046,9 @@
   const stSkip = () => (simShowDone() ? '' : '<p class="sub"><button type="button" class="link" data-sim-skip>skip ahead</button></p>');
   const stSuspense = (big = false, text = 'And the winner is…') => `<p class="${big ? 'screen-big' : 'big'} sim-suspense">${text}</p>
     <p class="sim-drumline" aria-hidden="true">${I.coin}${I.coin}${I.coin}</p><p class="sub"><button type="button" class="link" data-sim-skip>skip ahead</button></p>`;
-  const stConfetti = () => (simShow?.plan.final && Number.isFinite(simT()) && simT() < simShow.plan.names + 4500 ? simConfetti() : '');
+  const stConfetti = () => (simShow?.plan.final && !simShow.plan.sad && Number.isFinite(simT()) && simT() < simShow.plan.names + 4500 ? simConfetti() : '');
+  const stWinner = () => simAt(simShow?.plan.names ?? 0); // the winner's line flips in as the drum roll ends
+  const stFinaleWords = (s) => (teamLost(s) || (s.game === 'four' && s.four?.mode === 'together') || (s.game === 'anthill' && s.ant?.mode === 'team') ? 'How did the team do?' : 'And the winner is…');
 
   function simConfetti() {
     const colors = state.sim ? Object.values(state.sim.colors) : ['#e63946', '#f4a261', '#e9c46a', '#2a9d8f', '#457b9d', '#8ab17d'];
@@ -2235,11 +2266,11 @@
         : `<p class="big">Round ${d.round}</p><p class="sub">Cooperate or defect? ${esc(other)} is deciding too.</p>
            <div class="row dil-choices"><button class="yes" data-pick="C">${DIL.C.icon}<br>Cooperate</button><button class="no" data-pick="D">${DIL.D.icon}<br>Defect</button></div>`;
     } else {
-      const r = d.history.at(-1);
-      stage = `<p class="sub">Round ${r.round}</p><p class="big">${dilOutcome(r, me, other)}</p>
+      const r = d.history.at(-1), shown = stShown('picks');
+      stage = `<p class="sub">Round ${r.round}</p><p class="big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, me, other)}</span>` : `${esc(other)} chose…`}</p>
         <div class="row dil-reveal">
-          <div class="card dil-card ${r.picks[me]}"><label>You</label><span class="dil-icon">${DIL[r.picks[me]].icon}</span><b>${DIL[r.picks[me]].name}</b><span class="dil-pts">+${r.points[me]}</span></div>
-          <div class="card dil-card ${r.picks[other]}"><label>${esc(other)}</label><span class="dil-icon">${DIL[r.picks[other]].icon}</span><b>${DIL[r.picks[other]].name}</b><span class="dil-pts">+${r.points[other]}</span></div>
+          <div class="card dil-card ${r.picks[me]}"><label>You</label><span class="dil-icon">${DIL[r.picks[me]].icon}</span><b>${DIL[r.picks[me]].name}</b>${shown ? `<span class="dil-pts">+${r.points[me]}</span>` : ''}</div>
+          ${dilCard(r, other, esc(other), shown)}
         </div>
         <p class="sub">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>`;
     }
@@ -2253,6 +2284,12 @@
     app.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => socket.emit('dil-pick', { choice: b.dataset.pick })));
   }
 
+  /** A player's choice: face down (drumming) until it's turned over. */
+  function dilCard(r, n, label, shown) {
+    if (!shown) return `<div class="card dil-card"><label>${label}</label><span class="dil-icon">${stHidden('picks')}</span></div>`;
+    return `<div class="card dil-card ${r.picks[n]} st-in" ${stAt('picks')}><label>${label}</label><span class="dil-icon">${DIL[r.picks[n]].icon}</span><b>${DIL[r.picks[n]].name}</b><span class="dil-pts">+${r.points[n]}</span></div>`;
+  }
+
   function screenDilemma() {
     const d = state.dil;
     const [a, b] = state.players.map((p) => p.name);
@@ -2262,10 +2299,9 @@
           <b>${d.picked[n] ? '✓ Locked in' : 'Thinking…'}</b></div>`).join('')}</div>
         <p class="screen-say">Cooperate or defect? Nobody knows how many rounds are left.</p>${dilHistory()}`;
     }
-    const r = d.history.at(-1);
-    return `<p class="screen-say">Round ${r.round}</p><p class="screen-big">${dilOutcome(r, a, b)}</p>
-      <div class="row dil-reveal">${[a, b].map((n) => `<div class="card dil-card ${r.picks[n]}"><label>${esc(n)}</label>
-        <span class="dil-icon">${DIL[r.picks[n]].icon}</span><b>${DIL[r.picks[n]].name}</b><span class="dil-pts">+${r.points[n]}</span></div>`).join('')}</div>
+    const r = d.history.at(-1), shown = stShown('picks');
+    return `<p class="screen-say">Round ${r.round}</p><p class="screen-big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, a, b)}</span>` : 'And they chose…'}</p>
+      <div class="row dil-reveal">${[a, b].map((n) => dilCard(r, n, esc(n), shown)).join('')}</div>
       <p class="screen-say">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>${dilHistory()}`;
   }
 
@@ -2910,21 +2946,21 @@
         return `${resultBanner()}<p class="screen-big">Round ${s.round} of ${s.rounds} is over!</p>
           <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. ${I.crown} ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
+        if (FINALES.includes(s.game) && !simFinaleDone()) return stSuspense(true, stFinaleWords(s));
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
         if (s.game === 'simpatico') return simOverHtml(true);
         if (s.game === 'plume') return plumeOverHtml(true);
         if (s.game === 'sure') return sureOverHtml(true);
-        if (s.game === 'four' && s.four.mode === 'together') return `<p class="screen-big">${s.four.result === 'won' ? `${I.together} You filled the board!` : `${I.heartbreak} Out of hearts!`}</p>${fourOverBoard()}`;
-        if (s.game === 'four') return `<p class="screen-big">${s.four.draw ? "It's a draw!" : `${I.trophy} ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
-        if (s.game === 'dilemma') return `<p class="screen-big">${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
+        if (s.game === 'four' && s.four.mode === 'together') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${s.four.result === 'won' ? `${I.together} You filled the board!` : `${I.heartbreak} Out of hearts!`}</p>${fourOverBoard()}`;
+        if (s.game === 'four') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${s.four.draw ? "It's a draw!" : `${I.trophy} ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
+        if (s.game === 'dilemma') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
           <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
-        if (s.game === 'anthill' && s.ant.mode === 'team') return `<p class="screen-big">${antTeamHeadline()}</p><p class="screen-say">${antTeamSummary()}</p>
+        if (s.game === 'anthill' && s.ant.mode === 'team') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${antTeamHeadline()}</p><p class="screen-say">${antTeamSummary()}</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div>${antScoredCard()}`;
-        if (s.ant?.instant) return `<p class="screen-big">${I.ant} ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
+        if (s.ant?.instant) return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${I.ant} ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div><div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
-        if (STAGED[s.game] && !simFinaleDone()) return stSuspense(true);
         const order = [1, 0, 2].filter((i) => top[i]);
-        return `${stConfetti()}<p class="screen-big sim-flip" ${simAt(simShow?.plan.names ?? 0)}>${I.trophy} ${esc(top[0]?.name ?? '')} wins!</p>
+        return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${I.trophy} ${esc(top[0]?.name ?? '')} wins!</p>
           <div class="podium-row">${order.map((i) => `<div class="step step-${i + 1}">${avatar(top[i].name, true)}
             <span class="step-name">${esc(top[i].name)}</span><span class="step-score">${fmt(top[i].score)}</span><div class="block">${i + 1}</div></div>`).join('')}</div>
           <div class="final-board card"><label>Final standings</label>${playerList()}</div>`;
@@ -3097,7 +3133,7 @@
     }
     else if (real && STAGED[real.game]) {
       stageSync(real);
-      if (!simShowDone()) state = stageHeld(real);
+      if (!simShowDone() || !simFinaleDone()) state = stageHeld(real); // scores move once it's all turned over
     }
     try { renderScreen(); } finally { state = real; }
     if (real?.game === 'simpatico' || STAGED[real?.game]) simShowDrive();
@@ -3659,8 +3695,8 @@
   function renderAntTeamOver() {
     setTimeout(antAnimate);
     app.innerHTML = `
-      <p class="podium">${state.ant.result === 'won' ? I.together : I.ant}</p>
-      <p class="big">${antTeamHeadline()}</p>
+      ${stConfetti()}<p class="podium">${state.ant.result === 'won' ? I.together : I.ant}</p>
+      <p class="big sim-flip" ${stWinner()}>${antTeamHeadline()}</p>
       <p class="sub">${antTeamSummary()}</p>
       <div class="ant-board-wrap" style="max-width:420px;margin:0 auto;width:100%">${antBoardSvg()}</div>
       ${antScoredCard()}
@@ -3672,16 +3708,16 @@
   }
 
   function renderOver() {
+    if (FINALES.includes(state.game) && !simFinaleDone()) { // a drum roll, then the winner
+      app.innerHTML = `${stSuspense(false, stFinaleWords(state))}<button class="link" id="leave">Leave game</button>`;
+      document.getElementById('leave').onclick = leave;
+      return;
+    }
     if (state.game === 'simpatico') return renderSimOver();
     if (state.game === 'plume') return renderPlumeOver();
     if (state.game === 'sure') return renderSureOver();
     if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
-    if (STAGED[state.game] && !simFinaleDone()) { // a drum roll, then the winner
-      app.innerHTML = `${stSuspense()}<button class="link" id="leave">Leave game</button>`;
-      document.getElementById('leave').onclick = leave;
-      return;
-    }
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
     const instant = state.ant?.instant;
     const top = instant ? state.players.find((p) => p.name === state.ant.winner) : ranked[0];
@@ -3705,8 +3741,8 @@
   function renderFourTogetherOver() {
     const won = state.four.result === 'won';
     app.innerHTML = `
-      <p class="podium">${won ? I.together : I.heartbreak}</p>
-      <p class="big">${won ? 'Everyone wins!' : 'Out of hearts!'}</p>
+      ${stConfetti()}<p class="podium">${won ? I.together : I.heartbreak}</p>
+      <p class="big sim-flip" ${stWinner()}>${won ? 'Everyone wins!' : 'Out of hearts!'}</p>
       ${fourOverBoard()}
       <div class="card">${playerList()}</div>
       ${againControls()}
