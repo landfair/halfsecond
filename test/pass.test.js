@@ -138,11 +138,19 @@ const line = (pts, c = 0) => ({ c, p: Pass.pack(pts) });
   assert.equal(P[0].g().show.of, 1);
 
   // ----- exquisite corpse -----
+  // Sentences are on a clock too: whoever hasn't sent one is skipped.
+  await restart({ WRITE_MS: 500 });
+  P = await table('corpse', 2);
+  P[0].s.emit('pass-done', { turn: 1, text: 'A cat sat.', done: true });
+  await turn(P, 2);
+  assert.deepEqual(P[1].g().mine.before, ['A cat sat.'], 'what was sent goes on');
+  assert.deepEqual(P[0].g().mine.before, [], 'a blank page stays blank');
+  P.forEach((p) => p.s.close());
   await restart();
   for (const mode of ['last', 'all']) for (const n of [2, 4, 5]) {
     P = await table('corpse', n, mode);
     const { turns } = P[0].g();
-    assert.equal(P[0].g().msLeft, null, 'no clock');
+    assert.ok(P[0].g().msLeft > 50000 && P[0].g().drawMs === 60000, 'a minute on the clock');
     for (let t = 1; t <= turns; t++) {
       await turn(P, t);
       for (const p of P) {

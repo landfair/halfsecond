@@ -6,6 +6,7 @@
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 8;
 const DRAW_MS = Number(process.env.DRAW_MS ?? 60000);
+const WRITE_MS = Number(process.env.WRITE_MS ?? 60000); // a sentence in exquisite corpse
 const READY_MS = Number(process.env.DRAW_READY_MS ?? 3000); // to look at the strip before the clock starts
 const LATE_MS = Number(process.env.DRAW_LATE_MS ?? 1500); // for the last line to arrive after time's up
 const MAX_SENTENCE = 240;
@@ -108,4 +109,4 @@ function forget(g, token) {
   g.at = Math.min(g.at, Math.max(0, finished(g).length - 1));
 }
 
-module.exports = { MIN_PLAYERS, MAX_PLAYERS, DRAW_MS, READY_MS, LATE_MS, MAX_SENTENCE, W, H, STRIP, MAX_POINTS, pack, unpack, strip, cleanLine, turnsFor, create, pageOf, before, mine, draw, write, next, finished, forget };
+module.exports = { MIN_PLAYERS, MAX_PLAYERS, DRAW_MS, WRITE_MS, READY_MS, LATE_MS, MAX_SENTENCE, W, H, STRIP, MAX_POINTS, pack, unpack, strip, cleanLine, turnsFor, create, pageOf, before, mine, draw, write, next, finished, forget };

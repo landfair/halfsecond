@@ -1307,7 +1307,7 @@
       if (cover.textContent !== text) cover.textContent = text;
       cover.hidden = !text;
     }
-    if (left <= 0) passPenUp?.();
+    if (left <= 0) { passPenUp?.(); passTimeUp?.(); }
   }
   setInterval(passTick, 100);
 
@@ -1416,25 +1416,40 @@
   }
 
   // ----- writing -----
+  let passTimeUp = null; // sends whatever's written when the clock runs out
+  let passDraft = { key: null, text: '' }; // what's typed so far this turn, kept through redraws
+  const passDraftKey = () => `${state.code} ${state.pass.id} ${state.pass.turn}`;
   function passWriteStage() {
     const g = state.pass, { before, done, part } = g.mine;
     const last = g.turn === g.turns;
     const story = before.length ? `<div class="pass-letter">${g.mode === 'last' && g.turn > 2 ? '<p class="pass-hidden">…</p>' : ''}${before.map((s) => `<p>${esc(s)}</p>`).join('')}</div>` : '';
     const close = state.me.isGM && Object.values(g.done).some(Boolean) && boWaiting(Object.fromEntries(state.players.map((p) => [p.name, g.done[p.name] ?? true]))).length
       ? '<button class="link" id="pass-close">Move on without them</button>' : '';
-    if (done) return `<p class="big">Passed on</p>${story}<div class="pass-letter mine"><p>${esc(part)}</p></div><p class="sub">${passWaiting()}</p><button type="button" class="secondary" id="pass-edit">Change my sentence</button>${close}`;
-    return `<p class="big">${!before.length ? 'Start a story' : last ? 'Write the ending' : 'What happens next?'}</p>
+    if (done) return `<div class="pass-top"><p class="big">Passed on</p>${passWriteClock()}</div>${story}<div class="pass-letter mine"><p>${esc(part)}</p></div><p class="sub">${passWaiting()}</p><button type="button" class="secondary" id="pass-edit">Change my sentence</button>${close}`;
+    return `<div class="pass-top"><p class="big">${!before.length ? 'Start a story' : last ? 'Write the ending' : 'What happens next?'}</p>${passWriteClock()}</div>
       ${before.length && g.mode === 'last' ? '<p class="sub">You can see only the last line.</p>' : ''}${story}
       <form id="pass-form"><label for="pass-text-${g.turn}">${!before.length ? 'Your first sentence' : 'Your sentence'}</label>
-        <textarea id="pass-text-${g.turn}" rows="3" maxlength="240" placeholder="${!before.length ? 'One sentence to set it off' : 'One sentence'}">${esc(part ?? '')}</textarea>
+        <textarea id="pass-text-${g.turn}" rows="3" maxlength="240" placeholder="${!before.length ? 'One sentence to set it off' : 'One sentence'}">${esc(part ?? (passDraft.key === passDraftKey() ? passDraft.text : ''))}</textarea>
         <button type="submit">${last ? 'Finish the story' : 'Pass it on'}</button></form>${close}`;
+  }
+  /** The clock, beside the heading. */
+  function passWriteClock() {
+    return '<span class="pass-clock" role="timer" aria-label="Seconds left"><span data-pass-clock></span></span>';
   }
   function passWireWrite() {
     const { turn } = state.pass;
     const form = document.getElementById('pass-form'), box = form?.querySelector('textarea');
     const send = () => { const text = box.value.trim(); if (!text) return box.focus(); socket.emit('pass-done', { turn, text, done: true }); window.scrollTo(0, 0); };
+    let sent = false;
+    passTimeUp = () => { // time's up: what's in the box goes on as it is
+      if (sent || !box?.isConnected || state.pass?.turn !== turn) return;
+      sent = true;
+      const text = box.value.trim();
+      if (text) socket.emit('pass-done', { turn, text, done: true });
+    };
     if (form) {
       form.onsubmit = (e) => { e.preventDefault(); send(); };
+      box.oninput = () => { passDraft = { key: passDraftKey(), text: box.value }; };
       box.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } }; // one sentence, so Enter sends it
     }
     const click = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
@@ -1540,7 +1555,7 @@
     const g = state.pass, draws = g.kind === 'draw';
     if (state.phase === 'pass-make') {
       return `<p class="screen-big">${draws ? 'Draw.<br>Pass it on.' : 'One sentence.<br>Pass it on.'}</p>
-        ${draws ? '<p class="pass-clock big"><span data-pass-clock></span></p>' : ''}<p class="screen-say">Part ${g.turn} of ${g.turns}. ${Object.values(g.done).some(Boolean) ? passWaiting() : ''}</p>`;
+        <p class="pass-clock huge"><span data-pass-clock></span></p><p class="screen-say">Part ${g.turn} of ${g.turns}. ${Object.values(g.done).some(Boolean) ? passWaiting() : ''}</p>`;
     }
     const { at, of, parts } = g.show;
     if (!of) return '<p class="screen-say">Nothing to show this time.</p>';

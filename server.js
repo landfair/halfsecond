@@ -1082,14 +1082,15 @@ function passStart(room, mode) {
   const here = shuffle(room.players.filter((p) => p.connected)).map((p) => p.token);
   room.pass = Pass.create(PASSING[room.game], here, mode);
   room.phase = 'pass-make';
-  passClock(room, Pass.READY_MS + Pass.DRAW_MS);
+  passClock(room, passTurnMs(room.pass));
 }
+/** A turn's time: drawings get a moment to look at the strip first. */
+const passTurnMs = (g) => (g.kind === 'draw' ? Pass.READY_MS + Pass.DRAW_MS : Pass.WRITE_MS);
 
-/** Drawings are on a clock; sentences aren't. */
+/** Every turn is on a clock. When it runs out, the pages go on, finished or not. */
 function passClock(room, ms) {
   clearTimeout(room.timer);
   const g = room.pass;
-  if (g.kind !== 'draw') return;
   g.endsAt = Date.now() + ms;
   room.timer = setTimeout(() => {
     if (room.pass !== g || room.phase !== 'pass-make') return;
@@ -1101,7 +1102,7 @@ function passClock(room, ms) {
 }
 
 function passOn(room) {
-  if (Pass.next(room.pass)) return passClock(room, Pass.READY_MS + Pass.DRAW_MS);
+  if (Pass.next(room.pass)) return passClock(room, passTurnMs(room.pass));
   passShow(room);
 }
 function passShow(room) {
@@ -1128,7 +1129,7 @@ function passView(room, token) {
     kind: g.kind, mode: g.mode, turn: g.turn + 1, turns: g.turns,
     id: room.passNo ?? 0, // tells one game's pages from the next's
     msLeft: making && g.endsAt ? Math.max(0, g.endsAt - Date.now()) : null,
-    drawMs: Pass.DRAW_MS,
+    drawMs: g.kind === 'draw' ? Pass.DRAW_MS : Pass.WRITE_MS, // the clock's full time
     size: { w: Pass.W, h: Pass.H, strip: Pass.STRIP, points: Pass.MAX_POINTS },
     mine: has ? { before: Pass.before(g, token), part: Pass.mine(g, token), done: !!g.done[token] } : null,
     done: Object.fromEntries(room.players.filter((p) => Pass.pageOf(g, p.token) >= 0).map((p) => [p.name, !!g.done[p.token]])),

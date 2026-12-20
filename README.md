@@ -142,7 +142,7 @@ After each round, everyone is invited to put their poem in the anthology (`#anth
 Two games for 2–8 players where pages go around the table. Everyone starts one, and they all move on together, so nobody waits for a turn. `pass.js` has the rules for both.
 
 - **consequences** is for drawing. You have 60 seconds, three colors and no eraser, and you see only the bottom tenth of the part before yours. Drawings have 3 to 6 parts. At the end each one unrolls, and can be saved as a picture.
-- **exquisite corpse** is for stories, one sentence at a time. The host chooses whether you see everything so far or only the last line. Everyone writes equally often, and the game master can move on without someone slow.
+- **exquisite corpse** is for stories, one sentence at a time. The host chooses whether you see everything so far or only the last line. Everyone writes equally often. Each sentence gets 60 seconds: when time's up, whatever's typed goes on as it is, and a blank page stays blank. The game master can also move on without someone slow.
 
 The server sends each phone only what that player may see: it cuts the strip out of the drawing itself. Both are for friends with a code, not for strangers.
 
