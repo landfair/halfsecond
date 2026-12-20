@@ -1,10 +1,10 @@
 // Simpatico: a party game by Alexander and Rowan (4–6 players). "Find out who your real friends are!"
 // The rules engine and question deck, kept free of networking so they can be tested on their own.
 //
-// Everyone starts with 15 tokens in their own color. Each turn one of three activities is picked
+// Everyone starts with 10 tokens in their own color. Each turn one of three activities is picked
 // at random (the printed game rolls a die), or it's always the one the host chose, and players who are "in sync" exchange tokens: each gives the other one of
 // their own. So two players always hold the same number of each other's tokens, and the game is
-// won by a pair: the two players who exchanged the most. It ends when anyone runs out of tokens.
+// won by a pair: the two players holding the most of each other's tokens. It ends when anyone runs out of tokens.
 //
 //  - Match up (self-reflection): everyone answers for themselves; every two players who give the
 //    same answer exchange.
@@ -17,7 +17,7 @@
 // each player's six answer cards are a scale from strongly disagree to strongly agree (no middle,
 // so nobody can sit on the fence).
 
-const TOKENS = 15;
+const TOKENS = 10; // the printed game has 15; 10 makes for a shorter game
 const ACTIVITIES = {
   match: { name: 'Match up', kind: 'self-reflection', icon: 'mirror' },
   reputation: { name: 'Reputation', kind: 'self-perception', icon: 'speech' },

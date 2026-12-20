@@ -1752,15 +1752,15 @@
       values: [I.scales, 'Values & opinions', 'Inspired by Gallup polls: society, morals, politics and old sayings. (129 cards)'],
       both: [I.cards, 'Everything', 'Both decks shuffled together. (317 cards)'] };
     return `<div class="card"><label>${I.fists} simpatico · by Alexander and Rowan</label>
-        <p class="sub" style="text-align:left"><i>Find out who your real friends are!</i> Everyone starts with 15 tokens in their own color.
+        <p class="sub" style="text-align:left"><i>Find out who your real friends are!</i> Everyone starts with 10 tokens in their own color.
         Each turn a statement is drawn, and you answer on a scale from <b>strongly disagree</b> to <b>strongly agree</b>.</p>
         <p class="sub" style="text-align:left">In an exchange, you each give the other one of your tokens. The game ends when someone runs out, and
-        <b>the two players who've exchanged the most</b> win together.</p></div>
+        <b>the two players holding the most of each other's tokens</b> win together.</p></div>
       <div class="card"><label>Style of play</label>${pick('style', simStyle, styles)}</div>
       <div class="card"><label>Question cards</label>${pick('deck', simDeck, decks)}
         <p class="sub" style="text-align:left;font-size:13px">simpatico isn't affiliated with or endorsed by Myers-Briggs or Gallup.</p></div>
       <button id="start" ${count < 4 || count > 6 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 4 ? `simpatico is for 4–6 players: ${plural(4 - count, 'more player')} to go.` : count > 6 ? 'simpatico is for up to 6 players.' : `${count} players, 15 tokens each.`}</p>`;
+      <p class="sub">${count < 4 ? `simpatico is for 4–6 players: ${plural(4 - count, 'more player')} to go.` : count > 6 ? 'simpatico is for up to 6 players.' : `${count} players, 10 tokens each.`}</p>`;
   }
 
   const simDot = (name) => `<span class="sim-dot" style="--c:${state.sim.colors[name] ?? '#999'}"></span>`;
@@ -1949,14 +1949,32 @@
       <ul class="sim-answers">${rows}</ul><div class="sim-exchanges">${ex}</div></div>`;
   }
 
-  /** Who has exchanged with whom: the friendships, closest first. */
-  function simFriends({ title = 'Friendships' } = {}) {
-    const f = state.sim.friends;
-    const top = f[0]?.n;
-    return `<div class="card"><label>${title}</label>${f.length ? `<ul class="sim-friends">${f.map((x) =>
-      `<li class="${x.n === top ? 'top' : ''}">${simDot(x.a)}${esc(x.a)} <span>&amp;</span> ${simDot(x.b)}${esc(x.b)}<b>${I.coin.repeat(Math.min(x.n, 8))}${x.n > 8 ? '…' : ''} ${x.n}</b></li>`).join('')}</ul>`
-      : '<p class="sub">No exchanges yet.</p>'}</div>`;
+  /** Whose tokens each player holds, from the friendships (an exchange is one token each way). */
+  const simHeldBy = (name) => state.sim.friends.filter((f) => f.a === name || f.b === name).map((f) => ({ by: f.a === name ? f.b : f.a, n: f.n })).sort((x, y) => y.n - x.n);
+  const simCoin = (name, extra = '') => `<i class="sim-tok" style="--c:${state.sim.colors[name] ?? '#999'}" ${extra}></i>`;
+
+  /** A player's tray, as on the table: their own tokens left, then everyone else's they've collected. Always 10 in all. */
+  function simTray(name) {
+    const sm = state.sim, mine = sm.tokens[name] ?? 0, held = simHeldBy(name);
+    // Tokens that arrived this turn pop in as the reveal ends (while it plays, the trays show the turn before).
+    const fresh = {};
+    if (sm.last && simShow?.live && simShowDone() && simT() < simShow.plan.end + 2000) for (const pair of sm.last.exchanges) if (pair.includes(name)) { const from = pair[0] === name ? pair[1] : pair[0]; fresh[from] = (fresh[from] ?? 0) + 1; }
+    const label = [`${mine} of ${name}'s own`, ...held.map((h) => `${h.n} of ${h.by}'s`)].join(', ');
+    return `<span class="sim-tray" role="img" aria-label="${esc(`${name} holds ${label}`)}">${simCoin(name).repeat(mine)}${held.map((h) =>
+      Array.from({ length: h.n }, (_, k) => simCoin(h.by, k >= h.n - (fresh[h.by] ?? 0) ? `data-new ${simAt(simShow.plan.end)}` : '')).join('')).join('')}</span>`;
   }
+
+  /** Who holds the most of each player's tokens. The pair holding the most of each other's wins. */
+  function simFriends({ title = 'Who has whose tokens' } = {}) {
+    const sm = state.sim;
+    return `<div class="card"><label>${title}</label><ul class="sim-friends">${Object.keys(sm.colors).filter((n) => n in sm.tokens).map((n) => {
+      const held = simHeldBy(n), top = held[0]?.n, lead = held.filter((h) => h.n === top);
+      return `<li>${simCoin(n)}<span>Most of <b>${esc(n)}'s</b>:</span>${lead.length
+        ? `<b class="sim-lead">${lead.map((h) => `${simCoin(h.by)}${esc(h.by)}`).join(' &amp; ')} <small>(${top})</small></b>`
+        : '<small class="sim-lead">nobody yet</small>'}</li>`;
+    }).join('')}</ul></div>`;
+  }
+
 
   function renderSimpatico() {
     simSyncRoll();
@@ -2049,8 +2067,8 @@
     const head = best.length ? best.map((b) => `${esc(b.a)} ${I.fists} ${esc(b.b)}`).join('<br>') : 'Nobody exchanged!';
     return `${simShow?.plan.over && Number.isFinite(simT()) && simT() < simShow.plan.end + SIM_FINALE.names + 4000 ? simConfetti() : ''}<p class="${big ? 'screen-big' : 'big'}">${best.length > 1 ? 'simpatico, all of you!' : 'simpatico!'}</p>
       <p class="${big ? 'screen-say' : 'big'} sim-winners sim-flip" ${simAt(simShow ? simShow.plan.end + SIM_FINALE.names : 0)}>${head}</p>
-      <p class="sub">${best.length ? `${best.length > 1 ? 'Each pair' : 'They'} exchanged ${plural(best[0].n, 'time')}. ` : ''}${simList(sm.outName)} ran out of tokens, so the game is over.</p>
-      ${simReveal()}${simFriends({ title: 'Every friendship' })}${simHallCard()}`;
+      <p class="sub">${best.length ? `${best.length > 1 ? 'Each pair holds' : 'They hold'} ${best[0].n} of each other's tokens. ` : ''}${simList(sm.outName)} ran out of tokens, so the game is over.</p>
+      ${simReveal()}${simFriends({ title: 'Who ended up with whose tokens' })}${simHallCard()}`;
   }
 
   function renderSimOver() {
@@ -2788,7 +2806,7 @@
           <p class="screen-say">${noChips() ? `${s.questionsPerRound} more questions.` : 'Fresh chips for everyone.'} Scores carry over. ${I.crown} ${esc(s.host?.name ?? '')} is picking how to buzz in for round ${s.round + 1}…</p>`;
       case 'over': {
         const top = [...s.players].sort((a, b) => b.score - a.score).slice(0, 3);
-        if (s.game === 'simpatico') return simOverHtml(true);
+        if (s.game === 'simpatico') return simOverHtml(true) + (simFinaleDone() ? `<div class="card sim-final-trays"><label>Everyone's tokens</label>${playerList()}</div>` : '');
         if (s.game === 'plume') return plumeOverHtml(true);
         if (s.game === 'sure') return sureOverHtml(true);
         if (s.game === 'four' && s.four.mode === 'together') return `<p class="screen-big">${s.four.result === 'won' ? `${I.together} You filled the board!` : `${I.heartbreak} Out of hearts!`}</p>${fourOverBoard()}`;
@@ -2816,7 +2834,7 @@
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
     const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? 'Players · best friendship' : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Votes' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? "Everyone's tokens" : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Votes' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
@@ -3226,8 +3244,9 @@
   }
 
   function playerList({ showProgress = false, handoff = false } = {}) {
-    const players = state.phase === 'lobby' ? state.players : [...state.players].sort((a, b) => b.score - a.score);
-    return `<ul class="players">${players.map((p) => {
+    // (simpatico keeps the seating order: everyone's tray of tokens is the score.)
+    const players = state.phase === 'lobby' || state.game === 'simpatico' ? state.players : [...state.players].sort((a, b) => b.score - a.score);
+    return `<ul class="players ${state.game === 'simpatico' ? 'unranked' : ''}">${players.map((p) => {
       let tag = '';
       if (showProgress && !p.isBuzzer && p.connected) {
         const done = state.phase === 'voting' ? p.voted : ['spending', 'pricing'].includes(state.phase) ? p.spent : null;
@@ -3274,7 +3293,7 @@
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? `<span class="chips" title="Tokens left">${I.coin} ${state.sim?.tokens[p.name] ?? ''}</span>` : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }

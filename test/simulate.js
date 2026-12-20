@@ -872,7 +872,7 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
       // Tokens: whatever you've given is in someone else's hands, and exchanges are always two-way.
       for (const n of names) {
         const given = sm.friends.filter((f) => f.a === n || f.b === n).reduce((t, f) => t + f.n, 0);
-        assert.equal(sm.tokens[n] + given, 15, `${n}'s tokens add up`);
+        assert.equal(sm.tokens[n] + given, 10, `${n}'s tokens add up`);
       }
       for (const p of SP[0].state.players) assert.equal(p.score, Math.max(0, ...sm.friends.filter((f) => f.a === p.name || f.b === p.name).map((f) => f.n)), 'score = best friendship');
       turns++;
