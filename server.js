@@ -144,6 +144,7 @@ function createRoom(code = newCode()) {
     game: 'trivia', // trivia (the buzzer game) | library (write fake answers, find the real one) | anthill (the building game)
     ant: null, // Anthill state for the current game
     dil: null, // Prisoner's Dilemma state for the current game
+    com: null, // strategy of the commons
     four: null, // Any Four state for the current game
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
@@ -393,7 +394,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'];
 const PASSING = { consequences: 'draw', corpse: 'write' }; // games where pages go around the table
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
@@ -767,6 +768,83 @@ function dilView(room, token) {
   };
 }
 
+// ---------- strategy of the commons (2–8 players) ----------
+// Everyone shares a pasture that feeds one cow each, and starts with one 1000 lb cow. Each year everyone secretly
+// adds a cow, does nothing, or fertilizes (the pasture feeds one more cow), and the choices are revealed together.
+// Every cow weighs the same: 1000 lb, less 100 lb for each cow over what the pasture feeds (so it comes back as the
+// pasture catches up). Grazing counts heads, not pounds. If the cows' weight reaches 0, the pasture is ruined and
+// nobody wins. Otherwise, after a secret 8–13 years, the most cow-pounds wins.
+const COM_MIN_YEARS = 8;
+const COM_MAX_YEARS = 13;
+const COM_MAX_PLAYERS = 8;
+const COW_LB = 1000;
+const COW_LOSS = 100; // lb off every cow, for each cow over what the pasture feeds
+const COM_RESULT_MS = Number(process.env.COM_RESULT_MS ?? 7000); // how long each year's result shows
+const COM_CHOICES = ['add', 'wait', 'fertilize'];
+const comWeight = (cows, feeds) => Math.max(0, COW_LB - COW_LOSS * Math.max(0, cows - feeds));
+const comCows = (com) => Object.values(com.herd).reduce((n, c) => n + c, 0);
+
+function comStart(room) {
+  const herd = Object.fromEntries(room.players.map((p) => [p.token, 1]));
+  room.com = {
+    years: COM_MIN_YEARS + Math.floor(Math.random() * (COM_MAX_YEARS - COM_MIN_YEARS + 1)), // secret
+    year: 1, feeds: room.players.length, herd, picks: {}, history: [], ruined: false,
+  };
+  for (const p of room.players) p.score = COW_LB;
+  room.phase = 'com-choose';
+}
+
+/** The year is in when everyone still here has chosen. Anyone gone does nothing this year. */
+function comCheck(room) {
+  const com = room.com;
+  if (room.phase !== 'com-choose') return;
+  const here = room.players.filter((p) => p.connected && !p.booted);
+  if (!here.length || here.some((p) => !(p.token in com.picks))) return;
+  const before = { feeds: com.feeds, cows: comCows(com), weight: comWeight(comCows(com), com.feeds) };
+  const picks = {};
+  for (const p of room.players.filter((x) => !x.booted && x.token in com.herd)) {
+    const c = com.picks[p.token] ?? 'wait';
+    picks[p.name] = c;
+    if (c === 'add') com.herd[p.token] += 1;
+    if (c === 'fertilize') com.feeds += 1;
+  }
+  const after = { feeds: com.feeds, cows: comCows(com), weight: comWeight(comCows(com), com.feeds) };
+  com.ruined = after.weight === 0;
+  for (const p of room.players) p.score = (com.herd[p.token] ?? 0) * after.weight;
+  com.history.push({ year: com.year, picks, herds: Object.fromEntries(room.players.filter((p) => p.token in com.herd).map((p) => [p.name, com.herd[p.token]])), before, after });
+  room.phase = 'com-year';
+  clearTimeout(room.timer);
+  room.timer = setTimeout(() => comAdvance(room), COM_RESULT_MS);
+}
+
+function comAdvance(room) {
+  if (room.phase !== 'com-year') return;
+  if (room.com.ruined || room.com.year >= room.com.years) room.phase = 'over';
+  else {
+    Object.assign(room.com, { year: room.com.year + 1, picks: {} });
+    room.phase = 'com-choose';
+  }
+  broadcast(room);
+}
+
+function comView(room, token) {
+  const com = room.com;
+  if (!com) return null;
+  const over = room.phase === 'over', cows = comCows(com);
+  return {
+    year: com.year,
+    years: over ? com.years : null, // never sent before the end
+    feeds: com.feeds, cows, weight: comWeight(cows, com.feeds),
+    herds: Object.fromEntries(room.players.filter((p) => !p.booted && p.token in com.herd).map((p) => [p.name, com.herd[p.token]])),
+    history: com.history,
+    myPick: token ? com.picks[token] ?? null : null,
+    picked: Object.fromEntries(room.players.map((p) => [p.name, p.token in com.picks])),
+    ruined: com.ruined,
+    lastYear: room.phase === 'com-year' && (com.ruined || com.year >= com.years),
+    cowLb: COW_LB, loss: COW_LOSS,
+  };
+}
+
 // ---------- Any Four (2–10 players) ----------
 // Connect Four where everyone can drop any of the game's colors: as many colors as players.
 // Whoever drops the disc that completes four in a row of that color (across, up and down, or
@@ -899,6 +977,7 @@ function resetGame(room) {
   room.lib = null;
   room.ant = null;
   room.dil = null;
+  room.com = null;
   room.four = null;
   room.sim = null;
   room.plume = null;
@@ -1644,6 +1723,7 @@ function viewFor(room, token) {
     lib: libView(room, token),
     ant: antView(room, token),
     dil: dilView(room, token),
+    com: comView(room, token),
     four: fourView(room, token),
     sim: simView(room, token),
     plume: plumeView(room, token),
@@ -1759,6 +1839,7 @@ function renameIn(value, from, to) {
 function removeWords(room, token) {
   const { lib, plume: pl, sure: su, blackout: bo } = room;
   if (room.pass) Pass.forget(room.pass, token);
+  if (room.com) { delete room.com.herd[token]; delete room.com.picks[token]; } // their cows leave the pasture
   if (bo) {
     const gone = bo.poems.filter((p) => p.by === token).map((p) => p.id);
     // The poem everyone's on stays put: poems before it that go move it up one.
@@ -1990,6 +2071,7 @@ function resumeTimers(room) {
   if (room.phase === 'pass-make' && room.pass) passClock(room, Math.max(room.pass.endsAt - Date.now(), 15000)); // time to get back in
   if (room.phase === 'showing' && room.lib) libGuessing(room); // skip the rest of the slideshow
   if (room.phase === 'result' && room.dil) room.timer = setTimeout(() => dilAdvance(room), DIL_RESULT_MS);
+  if (room.phase === 'com-year' && room.com) room.timer = setTimeout(() => comAdvance(room), COM_RESULT_MS);
 }
 
 /** A game the server doesn't have in memory (say, after a restart): load it from storage. */
@@ -2226,6 +2308,7 @@ io.on('connection', (socket) => {
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Any Four is for up to 10 players, and that game is full.' });
+    if (room.game === 'commons' && room.players.length >= COM_MAX_PLAYERS) return ack?.({ ok: false, error: 'strategy of the commons is for up to 8 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= (room.open ? OPEN_SEATS.dilemma : DIL_MAX_PLAYERS)) return ack?.({ ok: false, error: room.open ? 'That game is full.' : "Prisoner's Dilemma is for up to 8 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
@@ -2245,6 +2328,13 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       fourStart(room, mode);
+      return broadcast(room);
+    }
+    if (room.game === 'commons') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length < 2 || here.length > COM_MAX_PLAYERS) return;
+      room.players = here;
+      comStart(room);
       return broadcast(room);
     }
     if (room.game === 'dilemma') {
@@ -2476,6 +2566,16 @@ io.on('connection', (socket) => {
     if (!room || room.game !== 'dilemma' || room.phase !== 'choosing' || !['C', 'D'].includes(choice) || player.booted) return;
     room.dil.picks[player.token] = choice;
     dilCheck(room);
+    broadcast(room);
+  });
+
+  // ----- strategy of the commons -----
+  // A choice can be changed until everyone's in.
+  on('com-pick', ({ choice } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'commons' || room.phase !== 'com-choose' || !COM_CHOICES.includes(choice) || player.booted || !(player.token in room.com.herd)) return;
+    room.com.picks[player.token] = choice;
+    comCheck(room);
     broadcast(room);
   });
 
@@ -3049,6 +3149,7 @@ function afterDeparture(room) {
   }
   if (room.game === 'blackout' && room.blackout) blackoutCheck(room);
   if (room.game === 'dilemma' && room.dil) dilCheck(room);
+  if (room.game === 'commons' && room.com) comCheck(room);
   // Pages can't go around one person: show what there is.
   if (room.pass && room.phase === 'pass-make') { if (connected.length < 2) passShow(room); else passCheck(room); }
   if (room.game === 'plume' && room.plume) {

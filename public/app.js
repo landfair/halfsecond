@@ -2034,11 +2034,12 @@
     sure: ['sure-answer', 'sure-judge'],
     trivia: ['ready', 'armed', 'reveal', 'voting', 'tiebreak', 'spending', 'pricing', 'roundover'],
     dilemma: ['choosing'],
+    commons: ['com-choose'],
     blackout: ['bo-write', 'bo-vote'],
     anthill: ['turn', 'choose'],
     four: ['turn'],
   };
-  const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
+  const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'commons', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
   /** A team game that the team lost: the finale ends with a sad trombone, not a fanfare and confetti. */
   const teamLost = (s) => (s.game === 'four' && s.four?.mode === 'together' && s.four.result !== 'won') || (s.game === 'anthill' && s.ant?.mode === 'team' && s.ant.result !== 'won');
   let stageScores = {};
@@ -2095,12 +2096,13 @@
   }
 
   function stageShowFor(s) {
+    if (s.game === 'commons' && s.phase === 'com-year' && s.com.history.length) return { key: `com-${s.com.history.length}`, plan: () => comPlan(s.com.history.at(-1), s.com.ruined) };
     if (s.game === 'dilemma' && s.phase === 'result' && s.dil.history.length) return { key: `dil-${s.dil.history.length}`, plan: () => dilPlan(s.dil.history.at(-1)) };
     if (s.game === 'blackout' && s.phase === 'bo-reveal' && boJudged(s.blackout)) return { key: `bo-${s.blackout.roundNo}`, plan: () => { boTurn = 0; return boPlan(s.blackout); } };
     if (s.game === 'library' && s.phase === 'reveal') return { key: `lib-${s.lib.roundNo}`, plan: () => libPlan(s.lib) };
     if (s.game === 'plume' && ['plume-reveal', 'over'].includes(s.phase)) return { key: `plume-${s.plume.roundNo}-${s.phase}`, plan: () => plumePlan(s.plume, s.phase === 'over') };
     if (s.game === 'sure' && s.phase === 'sure-reveal' && s.sure.last) return { key: `sure-${s.sure.last.no}`, plan: () => surePlan(s.sure.last) };
-    if (s.phase === 'over' && FINALES.includes(s.game)) return { key: `${s.game}-over`, plan: () => stagePlan([], { finale: true, sad: teamLost(s) }) };
+    if (s.phase === 'over' && FINALES.includes(s.game) && !(s.game === 'commons' && s.com?.ruined)) return { key: `${s.game}-over`, plan: () => stagePlan([], { finale: true, sad: teamLost(s) }) };
     return null;
   }
   function stageSync(s) {
@@ -2319,7 +2321,7 @@
 
   /** Every round so far. On a phone, "you" comes first; on the big screen, join order. */
   function dilHistory() {
-    const h = state.dil.history;
+    const h = state.dil.history.slice(0, state.phase === 'result' && !stShown('picks') ? -1 : undefined);
     if (!h.length) return '';
     const names = dilNames();
     return `<div class="card"><label>${state.phase === 'over' ? 'Every round' : 'Rounds so far'}</label><table class="dil-history">
@@ -2402,6 +2404,151 @@
     return `<p class="screen-say">Round ${r.round}</p><p class="screen-big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, a, many ? null : b)}</span>` : 'And they chose…'}</p>
       <div class="row dil-reveal ${many}">${names.filter((n) => r.picks[n]).map((n) => dilCard(r, n, esc(n), shown)).join('')}</div>
       <p class="screen-say">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>${dilHistory()}`;
+  }
+
+  // ---------- strategy of the commons ----------
+  const COM = {
+    add: { name: 'Add a cow', did: 'added a cow', what: 'One more cow for you', icon: I.cow },
+    wait: { name: 'Do nothing', did: 'did nothing', what: 'Leave things as they are', icon: I.moon },
+    fertilize: { name: 'Fertilize', did: 'fertilized', what: 'The pasture feeds one more cow', icon: I.sprout },
+  };
+  const COM_ORDER = ['add', 'wait', 'fertilize'];
+  const lb = (n) => `${Number(n).toLocaleString('en-US')} lb`;
+  /** Everyone with cows: on a phone, you first; on the big screen, join order. */
+  const comNames = () => {
+    const all = state.players.filter((p) => !p.booted && p.name in state.com.herds).map((p) => p.name);
+    return state.me ? [state.me.name, ...all.filter((n) => n !== state.me.name)].filter((n) => all.includes(n)) : all;
+  };
+  /** While a year is being turned over, nobody's new cows show yet. */
+  const comRevealing = () => state.phase === 'com-year' && !stShown('picks');
+  const comHerd = (n) => {
+    const c = state.com, r = c.history.at(-1);
+    return comRevealing() && r ? (r.herds[n] ?? 0) - (r.picks[n] === 'add' ? 1 : 0) : c.herds[n] ?? 0;
+  };
+
+  /** The pasture: a spot of grass for each cow it feeds, and every cow on it (the ones over are on bare ground). */
+  function comPasture({ feeds, cows, weight }, big = false) {
+    const over = Math.max(0, cows - feeds);
+    const spots = Array.from({ length: Math.max(feeds, cows) }, (_, i) => `<span class="com-spot ${i < feeds ? 'grass' : 'bare'}">${i < cows ? I.cow : ''}</span>`).join('');
+    return `<div class="card com-pasture ${big ? 'wide' : ''}"><label>The pasture</label>
+      <div class="com-field" role="img" aria-label="${cows} cows on a pasture that feeds ${feeds}">${spots}</div>
+      <p class="com-facts">Feeds <b>${feeds}</b> · <b>${cows}</b> cows${over ? ` · <span class="com-over">${over} too many</span>` : ''} · each cow <b>${lb(weight)}</b></p></div>`;
+  }
+
+  /** "Everyone added a cow!", "2 added a cow, 1 fertilized." */
+  function comOutcome(r) {
+    const v = Object.values(r.picks);
+    for (const k of COM_ORDER) if (v.every((x) => x === k)) return k === 'wait' ? 'Everyone did nothing.' : `Everyone ${COM[k].did}!`;
+    return `${COM_ORDER.filter((k) => v.includes(k)).map((k) => `${v.filter((x) => x === k).length} ${COM[k].did}`).join(', ')}.`;
+  }
+  /** What happened to the cows. */
+  function comNews(r) {
+    const c = state.com, { before: b, after: a } = r;
+    const what = c.ruined && r === c.history.at(-1) ? '<b>The pasture is grazed bare. The herd is lost, and nobody wins.</b>'
+      : a.weight < b.weight ? `Too many cows: each one is down to <b>${lb(a.weight)}</b>.`
+      : a.weight > b.weight ? `The grass is catching up: each cow is back up to <b>${lb(a.weight)}</b>.`
+      : `Each cow still weighs <b>${lb(a.weight)}</b>.`;
+    return `${what}${c.ruined ? '' : c.lastYear ? ' <b>That was the last year!</b>' : ' Next year coming up…'}`;
+  }
+
+  /** A player's choice this year: face down (drumming) until it's turned over. */
+  function comCard(r, n, shown, label) {
+    if (!shown) return `<div class="card dil-card com-card"><label>${label}</label><span class="dil-icon">${stHidden('picks')}</span></div>`;
+    const k = r.picks[n];
+    return `<div class="card dil-card com-card ${k} st-in" ${stAt('picks')}><label>${label}</label><span class="dil-icon">${COM[k].icon}</span><b>${COM[k].name}</b><span class="com-herd">${plural(r.herds[n], 'cow')}</span></div>`;
+  }
+  /** The year just played: everyone's choice turned over at once, then the pasture. */
+  function comYearHtml(big) {
+    const c = state.com, r = c.history.at(-1), shown = stShown('picks'), done = stShown('pasture');
+    const names = comNames().filter((n) => n in r.picks);
+    const you = (n) => (state.me && n === state.me.name ? 'You' : esc(n));
+    return `${big ? '' : `<p class="sub">Year ${r.year}</p>`}
+      <p class="${big ? 'screen-big' : 'big'} com-outcome">${shown ? `<span class="sim-flip" ${stAt('picks')}>${comOutcome(r)}</span>` : 'And they chose…'}</p>
+      <div class="row dil-reveal ${names.length > 2 ? 'many' : ''}">${names.map((n) => comCard(r, n, shown, you(n))).join('')}</div>
+      <div class="${done ? 'st-in' : ''}" ${done ? stAt('pasture') : ''}>${comPasture(done ? r.after : r.before, big)}</div>
+      ${done ? `<p class="${big ? 'screen-say' : 'sub'} sim-flip" ${stAt('pasture')}>${comNews(r)}</p>` : stSkip()}`;
+  }
+  function comPlan(r, ruined) {
+    const { before: b, after: a } = r;
+    return stagePlan([{ id: 'picks', drum: 1300 }, { id: 'pasture', gap: 900, sound: ruined ? 'aww' : a.weight < b.weight ? 'wrong' : a.weight > b.weight ? 'right' : 'tick' }]);
+  }
+
+  /** Every year so far (the one being turned over joins once it has been). */
+  function comHistory() {
+    const h = state.com.history.slice(0, state.phase === 'com-year' && !stShown('pasture') ? -1 : undefined);
+    if (!h.length) return '';
+    const n = (r, k) => Object.values(r.picks).filter((x) => x === k).length;
+    return `<div class="card"><label>${state.phase === 'over' ? 'Every year' : 'Years so far'}</label><table class="dil-history com-history">
+      <tr><th>Year</th><th>${I.cow} added</th><th>${I.sprout} fertilized</th><th>Cows / feeds</th><th>Each cow</th></tr>
+      ${h.map((r) => `<tr><td>${r.year}</td><td>${n(r, 'add')}</td><td>${n(r, 'fertilize')}</td><td>${r.after.cows} / ${r.after.feeds}</td><td>${lb(r.after.weight)}</td></tr>`).join('')}
+    </table></div>`;
+  }
+  const comRules = () => `<div class="card com-rules"><label>How it works</label><p class="sub">Every cow weighs the same: ${lb(1000)}, less ${lb(100)} for each cow over what the pasture feeds.
+    If they get down to 0, the pasture is ruined and nobody wins. Otherwise, when the years run out (nobody knows when), the most cow-pounds wins.</p></div>`;
+
+  function comLobbyControls(count) {
+    if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    return `<div class="card"><label>${I.cow} strategy of the commons</label>
+        <p class="sub" style="text-align:left">You share a pasture that feeds one cow for each of you, and you each start with one ${lb(1000)} cow.
+        Each year, everyone secretly chooses: <b>add a cow</b>, <b>do nothing</b>, or <b>fertilize</b> the pasture so it feeds one more cow.
+        Every cow over what the pasture feeds takes ${lb(100)} off every cow. If they get down to 0, the pasture is ruined and nobody wins.
+        Otherwise, after somewhere between 8 and 13 years (nobody knows how many), the most cow-pounds wins.</p></div>
+      <button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 8 ? 'strategy of the commons is for up to 8 players.' : 'Ready when you are. Two to eight can play.'}</p>`;
+  }
+
+  function renderCommons() {
+    const c = state.com, me = state.me.name, mine = comHerd(me);
+    let stage;
+    if (state.phase === 'com-choose') {
+      const waiting = comNames().filter((n) => n !== me && !c.picked[n]);
+      stage = `<p class="big">Year ${c.year}</p>
+        ${comPasture(c)}
+        <p class="com-mine">Your herd: <b>${plural(mine, 'cow')}</b> × ${lb(c.weight)} = <b>${lb(mine * c.weight)}</b></p>
+        <p class="sub">${c.myPick ? `You chose ${COM[c.myPick].icon} <b>${COM[c.myPick].name}</b>. ${waiting.length ? `Waiting for ${waiting.map(esc).join(', ')}… You can still change your mind.` : 'Revealing…'}`
+          : 'What will you do this year? Everyone is deciding at once.'}</p>
+        <div class="com-choices">${COM_ORDER.map((k) => `<button type="button" class="${c.myPick === k ? '' : 'secondary'}" data-com="${k}" aria-pressed="${c.myPick === k}">${COM[k].icon}<b>${COM[k].name}</b><small>${COM[k].what}</small></button>`).join('')}</div>`;
+    } else {
+      stage = comYearHtml(false);
+    }
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.cow} Year ${c.year}</span></span><span>Years: ?</span></div>
+      <section class="stage dil-stage com-stage">${stage}</section>
+      ${playerList({ showProgress: true })}
+      ${comHistory()}${comRules()}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    app.querySelectorAll('[data-com]').forEach((b) => (b.onclick = () => socket.emit('com-pick', { choice: b.dataset.com })));
+  }
+
+  function screenCommons() {
+    const c = state.com;
+    if (state.phase === 'com-choose') {
+      const names = comNames();
+      return `<p class="screen-big">Year ${c.year}</p>
+        ${comPasture(c, true)}
+        <div class="row dil-reveal ${names.length > 2 ? 'many' : ''}">${names.map((n) => `<div class="card dil-card com-card"><label>${esc(n)}</label>${avatar(n, true)}
+          <b>${c.picked[n] ? 'Decided' : 'Thinking…'}</b><span class="com-herd">${plural(c.herds[n], 'cow')}</span></div>`).join('')}</div>
+        <p class="screen-say">Add a cow, do nothing, or fertilize? Nobody knows how many years are left.</p>${comHistory()}`;
+    }
+    return comYearHtml(true); // the history comes back between years
+  }
+
+  /** The end: the most cow-pounds wins, unless the pasture was ruined. */
+  function comOverHtml(big) {
+    const c = state.com, ranked = [...state.players].filter((p) => !p.booted).sort((a, b) => b.score - a.score);
+    const top = ranked.filter((p) => p.score === ranked[0].score);
+    const head = c.ruined ? `${I.heartbreak} The pasture is ruined` : top.length > 1 ? `It's a tie between ${top.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top[0].name)} wins!`;
+    const say = c.ruined ? `It was grazed bare in year ${c.history.at(-1).year}, so nobody wins. The game would have lasted ${c.years} years.`
+      : `The game lasted <b>${c.years} years</b>. ${top.length > 1 ? 'They have' : `${esc(top[0].name)} has`} ${lb(top[0].score)} of cow.`;
+    return `${c.ruined ? '' : stConfetti()}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${head}</p>
+      <p class="${big ? 'screen-say' : 'sub'}">${say}</p>${comPasture(c, big)}
+      <div class="${big ? 'final-board ' : ''}card"><label>Cow-pounds</label>${playerList()}</div>${comHistory()}`;
+  }
+  function renderComOver() {
+    app.innerHTML = `${comOverHtml(false)}${againControls()}<button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
   }
 
   // ---------- Anthill (a building game by Rowan) ----------
@@ -2984,6 +3131,7 @@
     if (s.game === 'library' && !['lobby', 'over'].includes(s.phase)) return screenLibrary();
     if (s.game === 'anthill' && !['lobby', 'over'].includes(s.phase)) return screenAnthill();
     if (s.game === 'dilemma' && !['lobby', 'over'].includes(s.phase)) return screenDilemma();
+    if (s.game === 'commons' && !['lobby', 'over'].includes(s.phase)) return screenCommons();
     if (s.game === 'four' && !['lobby', 'over'].includes(s.phase)) return screenFour();
     if (s.game === 'simpatico' && !['lobby', 'over'].includes(s.phase)) return screenSimpatico();
     if (s.game === 'plume' && !['lobby', 'over'].includes(s.phase)) return screenPlume();
@@ -3052,6 +3200,7 @@
         if (s.game === 'sure') return sureOverHtml(true);
         if (s.game === 'four' && s.four.mode === 'together') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${s.four.result === 'won' ? `${I.together} You filled the board!` : `${I.heartbreak} Out of hearts!`}</p>${fourOverBoard()}`;
         if (s.game === 'four') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${s.four.draw ? "It's a draw!" : `${I.trophy} ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
+        if (s.game === 'commons') return comOverHtml(true);
         if (s.game === 'dilemma') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
           <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
         if (s.game === 'anthill' && s.ant.mode === 'team') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${antTeamHeadline()}</p><p class="screen-say">${antTeamSummary()}</p>
@@ -3074,12 +3223,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
+    const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'commons' ? { icon: I.cow, name: 'strategy of the commons' } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? "Everyone's tokens" : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Points' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.pass ? `${GAMES[state.game].icon} ${GAMES[state.game].name}` : state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.pass ? `${GAMES[state.game].icon} ${GAMES[state.game].name}` : state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'commons' ? `${I.cow} strategy of the commons · year ${state.com?.year ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? `${I.sound} Sound on` : `${I.mute} Turn on sound`}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -3121,7 +3270,7 @@
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
     // The other games (and the join page) share a printed look, each with its own paper, inks and type.
-    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'four', 'simpatico', 'blackout', 'consequences', 'corpse'];
+    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'four', 'simpatico', 'blackout', 'consequences', 'corpse'];
     for (const g of printed) document.body.classList.toggle(g, !ewp && game === g);
     document.body.classList.toggle('print', !ewp && (game === 'join' || printed.includes(game)));
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : getComputedStyle(document.body).getPropertyValue('--page').trim();
@@ -3245,7 +3394,7 @@
     if (state.open && state.phase === 'lobby') return renderWaitingRoom();
     if (state.open?.deserted) return renderDeserted();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout, consequences: renderPass, corpse: renderPass }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, commons: renderCommons, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout, consequences: renderPass, corpse: renderPass }[state.game] ?? renderGame))();
     if (state.open) openClock();
     bootControls();
     animateScores();
@@ -3259,8 +3408,10 @@
       how: 'library / dictionary: write fake answers to a prompt, then find the real one.' },
     anthill: { name: 'anthill', icon: I.ant, players: '2–4 players', open: 4, color: 'var(--mint)',
       how: 'A building game by Rowan. Stack blocks; groups of four score.' },
-    dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2 players', open: 2, color: 'var(--sunny)',
+    dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2–8 players', open: 2, color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
+    commons: { name: 'strategy of the commons', icon: I.cow, players: '2–8 players', color: '#5b7f2a',
+      how: 'Share a pasture. Each year, add a cow, do nothing, or fertilize. Too many cows and they all go thin.' },
     four: { name: 'any four', icon: I.four, players: '2–10 players', open: 4, color: 'var(--tomato)',
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'simpatico', icon: I.fists, players: '4–6 players', open: 4, color: 'var(--grape)',
@@ -3270,7 +3421,7 @@
     plume: { name: 'nom de plume', icon: I.feather, players: '3–10 players', color: '#666',
       how: "By Aaron, Alexander & Rowan. Who's behind the words? Write anonymous answers, then unmask each other." },
     blackout: { name: 'blackout', icon: I.page, players: '1–6 players', color: '#1b1b1b',
-      how: 'Get a page from a classic, like Moby-Dick. Black out words until a poem is left, then vote for a favorite.' },
+      how: 'Get a page from a classic, like Moby-Dick. Black out words until a poem is left, then guess the poets and rate the heat.' },
     consequences: { name: 'consequences', icon: I.fold, players: '2–8 players', color: '#e9aaa0', passes: true,
       how: 'Draw for 60 seconds, then pass it on. The next person sees only the bottom edge, and carries on from there.' },
     corpse: { name: 'exquisite corpse', icon: I.letter, players: '2–8 players', color: '#5a1a26', passes: true,
@@ -3524,6 +3675,7 @@
             ? (sm.answered[p.name] ? '<span class="tag done">answered</span>' : '<span class="tag">thinking…</span>')
             : sm.dealerName === p.name && state.phase !== 'sim-first' ? '<span class="tag done">dealer</span>' : '';
         }
+        if (state.game === 'commons' && state.phase === 'com-choose') tag = state.com.picked[p.name] ? '<span class="tag done">decided</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'dilemma' && state.phase === 'choosing') tag = state.dil.picked[p.name] ? '<span class="tag done">locked in</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'library') {
           const libDone = state.phase === 'writing' ? p.wrote : state.phase === 'guessing' ? p.guessed : null;
@@ -3536,9 +3688,9 @@
       if (p.bot && state.phase === 'lobby') tag = '<span class="tag">bot</span>';
       else if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'commons', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : state.game === 'commons' ? (state.com && p.name in state.com.herds ? `<span class="chips" title="Cows">${I.cow} ${comHerd(p.name)}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -3562,7 +3714,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${GAMES[state.game]?.passes ? passLobbyControls(count) : state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
+      ${GAMES[state.game]?.passes ? passLobbyControls(count) : state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'commons' ? comLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : `You're the game master ${I.crown}: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early.`}</p>`
         : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}
@@ -3815,6 +3967,7 @@
     if (state.game === 'simpatico') return renderSimOver();
     if (state.game === 'plume') return renderPlumeOver();
     if (state.game === 'sure') return renderSureOver();
+    if (state.game === 'commons') return renderComOver();
     if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
     const ranked = [...state.players].sort((a, b) => b.score - a.score);

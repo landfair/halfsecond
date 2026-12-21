@@ -12,6 +12,7 @@ The landing page is a board-game trail with a stop for each game and a box for j
 - **Library / Dictionary:** see below.
 - **Anthill:** a building game by Rowan, for 2–4 players. See below.
 - **Prisoner's Dilemma:** 2–8 players. See below.
+- **strategy of the commons:** 2–8 players. See below.
 - **Simpatico:** 4–6 players. By Alexander and Rowan. See below.
 - **Any Four:** 2–10 players. Connect Four meets Tetris. See below.
 - **Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
@@ -38,6 +39,18 @@ With three or more (after the three-prisoner version on [Cornell's Networks cour
 Two players get the same table as before, since "some, not all" can't happen. Whatever the others do, defecting pays you more, yet everyone cooperating beats everyone defecting. If someone drops out, the rest play on and they sit out the rounds they miss; with three or more, the game master can remove a player.
 
 The game lasts between 5 and 11 rounds. The number is picked at random when the game starts and never sent to anyone's phone or the big screen until the game is over, so the last round arrives without warning. The end screen shows how many rounds it was and every round's choices.
+
+## strategy of the commons
+
+A tragedy of the commons for 2 to 8 players. Everyone shares a pasture that feeds one cow for each player, and starts with one 1000 lb cow. Each year, everyone secretly chooses one of three things (a choice can be changed until everyone's in), and the choices are revealed together:
+
+- **Add a cow** to your herd.
+- **Do nothing.**
+- **Fertilize** the pasture, so it feeds one more cow.
+
+Every cow weighs the same: 1000 lb, less 100 lb for each cow over what the pasture feeds. As the pasture catches up, the weight comes back, up to 1000 lb. New cows weigh what the others weigh, and grazing counts heads, not pounds: if thin cows ate less, the pasture would settle by itself and could never be ruined.
+
+If the cows' weight reaches 0, the pasture is ruined and nobody wins. Otherwise, after 8 to 13 years (picked at random and kept secret, like the rounds in Prisoner's Dilemma), the most cow-pounds (cows × weight) wins. Adding a cow always grows your own herd, and whoever fertilizes falls behind, but someone has to, or everyone loses. Anyone who drops out does nothing in the years they miss; a removed player's cows leave the pasture.
 
 ## Anthill
 
