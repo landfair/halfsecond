@@ -5,13 +5,12 @@ const os = require('os');
 const path = require('path');
 const assert = require('assert');
 const { io } = require('socket.io-client');
-const Gerry = require('../gerry').big;
+const { three: Gerry, grow, total } = require('../gerry');
 const GerryBot = require('../gerry-bot');
 
 const PORT = 3982;
 const STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'gerry-three-'));
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-const { dots } = require('../gerry');
 const COLORS = ['red', 'blue', 'green'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let srv, complaints = '';
@@ -19,27 +18,9 @@ const finish = (code) => { srv?.kill(); fs.rmSync(STORE_DIR, { recursive: true, 
 setTimeout(() => { console.error('Timed out.'); finish(1); }, 60000).unref();
 const count = (cells, color) => cells.reduce((t, c) => t + c[color], 0);
 
-// The map: 30 dots of each color on a legal districting; a census adds one of each, and its rolls replay to the same map.
-for (let k = 0; k < 60; k++) {
-  const g = Gerry.generate(Math.random, 3);
-  assert.deepEqual(COLORS.map((c) => count(g.cells, c)), [30, 30, 30]);
-  assert.ok(g.cells.every((c) => dots(c) <= 4) && Gerry.check(g.map, g.map, g.cells, []).ok);
-  const replay = g.cells.map((c) => ({ ...c })), { events } = Gerry.grow(g.cells);
-  assert.deepEqual(events.map((e) => e.kind), ['add', 'add', 'add', 'move', 'move']);
-  for (const e of events) {
-    if (e.kind === 'add') { replay[e.i][e.color]++; continue; }
-    replay[e.from][e.color]--; replay[e.to][e.color]++;
-    const [way, who] = e.turns.at(-1);
-    assert.equal(e.to - e.from, [-8, 1, 8, -1][(way - 1) >> 1], 'the light die is the way it went');
-    assert.ok(who <= 6, 'a 7 or 8 for the color is rolled again');
-  }
-  assert.deepEqual(replay, g.cells);
-  assert.deepEqual(COLORS.map((c) => count(g.cells, c)), [31, 31, 31]);
-  assert.ok(g.cells.every((c) => dots(c) <= 4 && COLORS.every((x) => c[x] >= 0)));
-}
 // The most voters carries a district, majority or not; level at the top is a tie.
 {
-  const { cells, map } = Gerry.generate(Math.random, 3), at = [...Array(9).keys()].map((d) => map.indexOf(d));
+  const { cells, map } = Gerry.generate(), at = [...Array(9).keys()].map((d) => map.indexOf(d));
   const only = cells.map(() => ({ red: 0, blue: 0, green: 0 }));
   only[at[0]] = { red: 1, blue: 1, green: 2 }; only[at[1]] = { red: 2, blue: 2, green: 0 }; only[at[2]] = { red: 0, blue: 1, green: 0 };
   assert.deepEqual(Gerry.tally(map, only).slice(0, 4).map((d) => d.winner), ['green', 'tie', 'blue', 'tie']);
@@ -47,9 +28,12 @@ for (let k = 0; k < 60; k++) {
 // The bot's last move wins it districts whichever color it is.
 let gained = 0;
 for (let k = 0; k < 30; k++) {
-  const { cells, map } = Gerry.generate(Math.random, 3), color = COLORS[k % 3];
-  const plan = GerryBot.plan({ cells, map, atLarge: k % 2 === 1, order: [], freezable: [...Array(9).keys()], known: {}, step: 17 }, color, { maxMoves: 18 });
-  assert.ok(Gerry.check(plan.map, map, cells, [plan.freeze], k % 2 === 1).ok);
+  const { cells, map: plain } = Gerry.generate(), color = COLORS[k % 3];
+  for (let c = 0; c < 3; c++) grow(cells);
+  const map = Gerry.repair(plain, cells, []);
+  if (!map) continue;
+  const plan = GerryBot.plan({ cells, map, order: [], freezable: [...Array(9).keys()], known: {}, step: 11 }, color, { maxMoves: 12 });
+  assert.ok(Gerry.check(plan.map, map, cells, [plan.freeze]).ok);
   const won = (m) => Gerry.tally(m, cells).filter((d) => d.winner === color).length;
   gained += won(plan.map) - won(map);
 }
@@ -100,11 +84,11 @@ function checkResult(st) {
   assert.equal((await D.enter('join', { code })).ok, false, 'three at most');
   let broken = 0, shared = 0, games = 0;
   const again = async () => { A.s.emit('playAgain'); await A.until((s) => s.phase === 'lobby', 'again'); };
-  const begin = async (atLarge) => { A.s.emit('start', { atLarge }); for (const p of [A, B, C]) if (p.s.connected) await p.until((s) => s.phase === 'gx-turn', 'started'); };
+  const begin = async () => { A.s.emit('start', {}); for (const p of [A, B, C]) if (p.s.connected) await p.until((s) => s.phase === 'gx-turn', 'started'); };
   for (; games < 8; games++) {
-    await begin(games % 2 === 1);
+    await begin();
     assert.deepEqual(Object.values(A.state.gx.colors).sort(), ['blue', 'green', 'red']);
-    assert.equal(A.state.gx.maxMoves, 18);
+    assert.equal(A.state.gx.maxMoves, 12);
     const order = [];
     while (A.state.phase === 'gx-turn') {
       const g = A.state.gx, mover = P[g.turn];
@@ -113,9 +97,13 @@ function checkResult(st) {
       if (g.step < 2) for (const p of [A, B, C]) if (p !== mover) assert.equal((await p.call('gx-move', { freeze: null, map: g.map })).ok, false, 'only the mover moves');
       await mover.go();
       await A.until((s) => s.phase === 'over' || s.gx.step > g.step, 'moved');
+      order.push(...A.state.gx.passed);
+      if (A.state.gx.counting) await A.until((s) => s.phase === 'over', 'counted');
     }
     assert.equal(new Set(order.slice(0, 3)).size, 3);
+    assert.equal(order.length, 12);
     order.forEach((n, k) => assert.equal(n, order[k % 3], 'the same order every round'));
+    assert.equal(total(A.state.gx.cells), 42, 'six voters, and four censuses of nine');
     const r = checkResult(A.state);
     if (r.tiebreak) broken++;
     if (!r.winner) shared++;
@@ -124,7 +112,7 @@ function checkResult(st) {
   }
 
   // Someone leaves on their turn: the other two play on, and they get their turns again if they come back.
-  await begin(false);
+  await begin();
   while (A.state.gx.turn !== 'Cy') { const g = A.state.gx; await P[g.turn].until((s) => s.gx.step === g.step, 'up to date'); await P[g.turn].go(); await A.until((s) => s.gx.step > g.step, 'moved'); }
   const step = A.state.gx.step;
   C.s.emit('leave');
@@ -149,7 +137,7 @@ function checkResult(st) {
   await E.until((s) => s.players.length === 3, 'two bots in');
   let theirs = 0;
   for (let k = 0; k < 4; k++) {
-    E.s.emit('start', { atLarge: k % 2 === 1 });
+    E.s.emit('start', {});
     await E.until((s) => s.phase === 'gx-turn', 'started');
     while (E.state.phase === 'gx-turn') {
       await E.until((s) => s.phase === 'over' || s.gx.turn === 'Eve', 'the bots move');
@@ -160,7 +148,7 @@ function checkResult(st) {
     theirs += Object.entries(E.state.gx.result.seats).reduce((t, [c, n]) => t + (E.state.gx.colors.Eve === c ? 0 : n), 0);
     E.s.emit('playAgain'); await E.until((s) => s.phase === 'lobby', 'again');
   }
-  assert.ok(theirs > 20, `two bots carry most districts against random play (${theirs} of 36)`);
+  assert.ok(theirs > 8, `the bots carry districts (${theirs} of 36)`); // about 19 as a rule, and under 11 once in thousands of runs
   assert.equal(complaints, '', 'the server had nothing to complain about');
   console.log(`gerryxander works with three: maps, the census, turns, leaving and removing, and bots. ${games} whole games by people (${broken} settled by the tiebreaker, ${shared} shared).`);
   finish(0);

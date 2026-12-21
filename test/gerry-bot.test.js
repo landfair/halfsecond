@@ -18,17 +18,17 @@ setTimeout(() => { console.error('Timed out.'); finish(1); }, 60000).unref();
 
 // Its plans: legal, freezing only what may be frozen, and on the last move better for it than the map it was given.
 const lead = (G, map, cells, color) => G.tally(map, cells).reduce((t, d) => t + (d.winner === 'tie' ? 0 : d.winner === color ? 1 : -1), 0);
-for (const [G, maxMoves, least] of [[Gerry.big, 16, 20], [Gerry.small, 8, 15]]) {
+for (const [G, maxMoves, least] of [[Gerry.two, 8, 15], [Gerry.three, 12, 20]]) {
   let gained = 0;
   for (let k = 0; k < 40; k++) {
-    const { cells, map } = G.generate(), atLarge = G === Gerry.big && k % 2 === 1, color = k % 4 < 2 ? 'red' : 'blue';
-    if (G === Gerry.small) for (let c = 0; c < k % 4 && G.repair(map, cells, []); c++) G.grow(cells); // from nearly empty to nearly full
-    const start = G.repair(map, cells, [], { atLarge });
+    const { cells, map } = G.generate(), color = k % 4 < 2 ? 'red' : 'blue';
+    for (let c = 0; c < k % 4 && G.repair(map, cells, []); c++) Gerry.grow(cells); // from nearly empty to nearly full
+    const start = G.repair(map, cells, []);
     if (!start) continue;
-    const gx = { cells, map: start, atLarge, order: [], freezable: [...Array(G.SEATS).keys()], known: {}, step: k % 3 === 0 ? 0 : maxMoves - 1 };
+    const gx = { cells, map: start, order: [], freezable: [...Array(G.SEATS).keys()], known: {}, step: k % 3 === 0 ? 0 : maxMoves - 1 };
     const plan = GerryBot.plan(gx, color, { maxMoves });
     assert.equal(plan.freeze === null, gx.step === 0, 'the first map freezes nothing');
-    const frozen = plan.freeze === null ? [] : [plan.freeze], c = G.check(plan.map, start, cells, frozen, atLarge);
+    const frozen = plan.freeze === null ? [] : [plan.freeze], c = G.check(plan.map, start, cells, frozen);
     assert.ok(c.ok, JSON.stringify(c.errors));
     assert.deepEqual(c.map, plan.map, 'it leaves the frozen squares alone');
     if (gx.step) { const g = lead(G, plan.map, cells, color) - lead(G, start, cells, color); assert.ok(g >= 0); gained += g; }
@@ -69,7 +69,7 @@ for (const [G, maxMoves, least] of [[Gerry.big, 16, 20], [Gerry.small, 8, 15]]) 
   let botMoves = 0;
   const ids = new Set();
   for (let game = 0; game < 6; game++) {
-    s.emit('start', { atLarge: game % 2 === 1 });
+    s.emit('start', {});
     await until((x) => x.phase === 'gx-turn', 'started');
     assert.ok(st.gx.id && !ids.has(st.gx.id), 'a rematch is its own game, so its census dice play');
     ids.add(st.gx.id);

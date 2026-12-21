@@ -1,135 +1,133 @@
-// gerryxander: a districting game played by cut and freeze, on a map of colored voters. There are two boards:
-// - small, for two players: 6×6, up to 2 dots a square (a dot is a voter), 5 districts. It starts with 3 dots of each
-//   color, and every census rolls in 3 more of each, so it fills up as you play. A legal district is within 1 dot of
-//   the average (rounded).
-// - big, for three: 8×8, up to 4 dots a square (a dot is 100 voters), 9 districts. It starts with 90 dots, shared
-//   equally, and a census adds one of each color and moves two. A legal district is within 15% of the average, in
-//   whole dots: 9–11 at the start.
-// Every district is made of orthogonally connected squares. They're numbered from 0 for good: a redrawn district takes
-// one of the numbers that aren't frozen. Any square may be left out of every district (OUT): its voters don't vote.
-// With the at-large rule, one district at a time may be in more than one piece.
+// gerryxander: a districting game played by cut and freeze, on a 6×6 map of colored voters, up to 2 a square. Two
+// players share it out into 5 districts, three into 9. It starts with 6 voters, the same number of each color, and
+// every census rolls in 3 more of each, so it fills up as you play.
+// Every square belongs to a district. A district is all in one piece: its squares touch side to side or corner to
+// corner, but two districts can't cross at the same corner. It holds within 1 voter of the average (rounded).
+// Districts are numbered from 0 for good: a redrawn district takes one of the numbers that aren't frozen. A square can
+// be OUT, in no district, only while someone's drawing.
 const OUT = -1;
 const PARTIES = ['red', 'blue', 'green']; // the first two, with two players
-const colorsOf = (cells) => Object.keys(cells[0]); // a square is { red: 2, blue: 1 }, or with three, { red, blue, green }
+const SIZE = 6, SQUARES = SIZE * SIZE, PER_SQUARE = 2;
+const START = 6; // voters on a new map, in all
+const ADDS = 3; // voters of each color in a census
+const colorsOf = (cells) => Object.keys(cells[0]); // a square is { red: 2, blue: 0 }, or with three, { red, blue, green }
 const dots = (cell) => { let n = 0; for (const color in cell) n += cell[color]; return n; };
 const total = (cells) => cells.reduce((s, c) => s + dots(c), 0);
 const squaresOf = (map, d) => map.map((x, i) => (x === d ? i : -1)).filter((i) => i >= 0);
+/** How many voters a district holds. */
+const population = (map, cells, d) => map.reduce((s, x, i) => s + (x === d ? dots(cells[i]) : 0), 0);
+const voters = (n) => `${n} voter${n === 1 ? '' : 's'}`;
 
-function board({ SIZE, SEATS, PER_SQUARE, START, ADDS, MOVES, range, say }) {
-  const SQUARES = SIZE * SIZE;
-  /** The smallest and largest legal district, in dots, for a map with these voters. */
-  const band = (cells) => range(total(cells) / SEATS);
-  /** How many of these squares can't be reached from the first one: 0 if the district is in one piece. */
-  function strays(map, d, squares) {
-    const seen = new Set([squares[0]]), todo = [squares[0]];
-    while (todo.length) for (const j of neighbors(todo.pop())) if (map[j] === d && !seen.has(j)) { seen.add(j); todo.push(j); }
-    return squares.length - seen.size;
+/** The squares that touch this one: side to side, then (unless `sides` is all you want) corner to corner. */
+function around(i, sides = false) {
+  const r = Math.floor(i / SIZE), c = i % SIZE, out = [];
+  for (const [y, x] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]].slice(0, sides ? 4 : 8)) {
+    if (r + y >= 0 && r + y < SIZE && c + x >= 0 && c + x < SIZE) out.push(i + y * SIZE + x);
   }
-  /** How many dots a district holds. */
-  const population = (map, cells, d) => map.reduce((s, x, i) => s + (x === d ? dots(cells[i]) : 0), 0);
+  return out;
+}
+const NEAR = Array.from({ length: SQUARES }, (_, i) => around(i)), SIDES = Array.from({ length: SQUARES }, (_, i) => around(i, true));
+const neighbors = (i) => NEAR[i];
 
-  const neighbors = (i) => {
-    const r = Math.floor(i / SIZE), c = i % SIZE, out = [];
-    if (r > 0) out.push(i - SIZE);
-    if (r < SIZE - 1) out.push(i + SIZE);
-    if (c > 0) out.push(i - 1);
-    if (c < SIZE - 1) out.push(i + 1);
-    return out;
-  };
+/** Where four squares meet with one district on one diagonal and another on the other, they cross: [[d, e], …]. */
+const CORNERS = [];
+for (let i = 0; i < SQUARES - SIZE; i++) if (i % SIZE < SIZE - 1) CORNERS.push(i); // the top left square of each four
+const crossed = (m, i) => m[i] === m[i + SIZE + 1] && m[i + 1] === m[i + SIZE] && m[i] !== m[i + 1] && m[i] !== OUT && m[i + 1] !== OUT;
+const crossings = (m) => CORNERS.filter((i) => crossed(m, i)).map((i) => [m[i], m[i + 1]].sort((a, b) => a - b));
 
-  /** Grow the districts from random seeds, always adding to the smallest one that can still grow. */
+/** A square's name on the board: its column's letter, then its row (top to bottom). */
+const squareName = (i) => `${'abcdef'[i % SIZE]}${Math.floor(i / SIZE) + 1}`;
+
+/**
+ * The census, played with two six-sided dice as it would be on a table: one gives the column (a, b, c…, left to
+ * right), the other the row (1, 2, 3…, top to bottom). The colors take turns, 3 voters each; roll again if the square
+ * is full. Changes `cells`, and returns every roll, so the screens can play them back: { events: [...] }.
+ */
+function grow(cells, rand = Math.random) {
+  const colors = colorsOf(cells), die = () => 1 + Math.floor(rand() * SIZE), events = [];
+  for (let k = 0; k < ADDS * colors.length; k++) add(cells, colors[k % colors.length], die, events);
+  return { events };
+}
+function add(cells, color, die, events) {
+  if (total(cells) >= SQUARES * PER_SQUARE) return; // can't happen: a game ends with far fewer
+  const rolls = [];
+  for (;;) {
+    const c = die(), r = die(), i = (r - 1) * SIZE + (c - 1);
+    rolls.push([c, r]);
+    if (dots(cells[i]) >= PER_SQUARE) continue;
+    cells[i][color]++;
+    events.push({ color, rolls, i });
+    return;
+  }
+}
+
+function board(SEATS, players) {
+  const ALL = [...Array(SEATS).keys()];
+  /** The smallest and largest legal district, in voters, for a map with these voters. */
+  const band = (cells) => { const avg = Math.round(total(cells) / SEATS); return [Math.max(0, avg - 1), avg + 1]; };
+
+  /** Grow the districts from random seeds, side to side, always adding to the smallest one that can still grow. */
   function plainMap(rand) {
     for (;;) {
-      const map = Array(SQUARES).fill(-1), size = Array(SEATS).fill(1);
-      const seeds = [];
+      const map = Array(SQUARES).fill(OUT), size = Array(SEATS).fill(1), seeds = [];
       while (seeds.length < SEATS) { const s = Math.floor(rand() * SQUARES); if (!seeds.includes(s)) seeds.push(s); }
       seeds.forEach((s, d) => { map[s] = d; });
       let left = SQUARES - SEATS;
       while (left) {
-        const growable = [...Array(SEATS).keys()].filter((d) => map.some((x, i) => x === d && neighbors(i).some((j) => map[j] === -1)));
-        if (!growable.length) break;
-        const d = growable.sort((a, b) => size[a] - size[b])[0];
-        const edge = [];
-        map.forEach((x, i) => { if (x === d) for (const j of neighbors(i)) if (map[j] === -1 && !edge.includes(j)) edge.push(j); });
+        const growable = ALL.filter((d) => map.some((x, i) => x === d && SIDES[i].some((j) => map[j] === OUT)));
+        const d = growable.sort((a, b) => size[a] - size[b])[0], edge = [];
+        map.forEach((x, i) => { if (x === d) for (const j of SIDES[i]) if (map[j] === OUT && !edge.includes(j)) edge.push(j); });
         map[edge[Math.floor(rand() * edge.length)]] = d;
         size[d]++; left--;
       }
-      if (!left && size.every((n) => n * PER_SQUARE >= range(START / SEATS)[1])) return map;
+      if (size.every((n) => n > 1)) return map;
     }
   }
 
-  /** A new map: a plain legal districting, voters scattered over it, and the colors clustered into towns of each party. */
-  function generate(rand = Math.random, parties = 2) {
-    const plain = plainMap(rand);
-    if (START < SEATS * 2) { // a nearly empty board: the dice place the first voters, as they will the rest
-      for (;;) {
-        const cells = Array.from({ length: SQUARES }, () => Object.fromEntries(PARTIES.slice(0, parties).map((color) => [color, 0])));
-        const { events } = grow(cells, rand, 0), map = repair(plain, cells, [], { rand });
-        if (map) return { cells, map, events };
-      }
+  /** A new map: the dice place the first voters, on a plain legal districting. `events` are the rolls, as in a census. */
+  function generate(rand = Math.random) {
+    const colors = PARTIES.slice(0, players), die = () => 1 + Math.floor(rand() * SIZE);
+    for (;;) {
+      const cells = Array.from({ length: SQUARES }, () => Object.fromEntries(colors.map((color) => [color, 0]))), events = [];
+      for (let k = 0; k < START; k++) add(cells, colors[k % colors.length], die, events);
+      const map = repair(plainMap(rand), cells, [], { rand });
+      if (map) return { cells, map, events };
     }
-    const [MIN_DOTS, MAX_DOTS] = range(START / SEATS);
-    // Each district gets 9–11 dots, 90 in all.
-    const want = Array(SEATS).fill(START / SEATS);
-    for (let n = 0; n < 4; n++) {
-      const a = Math.floor(rand() * SEATS), b = Math.floor(rand() * SEATS);
-      if (a !== b && want[a] < MAX_DOTS && want[b] > MIN_DOTS) { want[a]++; want[b]--; }
-    }
-    const count = Array(SQUARES).fill(0);
-    want.forEach((n, d) => {
-      const squares = plain.map((x, i) => (x === d ? i : -1)).filter((i) => i >= 0);
-      for (let k = 0; k < n; k++) {
-        const open = squares.filter((i) => count[i] < PER_SQUARE);
-        count[open[Math.floor(rand() * open.length)]]++;
-      }
-    });
-    // Color: three centers for each party; a dot leans toward the parties near it, with some mixing, and each party
-    // gets the same number of dots.
-    const colors = PARTIES.slice(0, parties);
-    const centers = Array.from({ length: 3 * parties }, (_, k) => ({ color: colors[k % parties], r: rand() * (SIZE - 1), c: rand() * (SIZE - 1) }));
-    const pull = (i, color) => centers.reduce((t, p) => t + (p.color === color ? Math.exp(-((p.r - Math.floor(i / SIZE)) ** 2 + (p.c - (i % SIZE)) ** 2) / 6) : 0), 0);
-    const wishes = [];
-    let dot = 0;
-    count.forEach((n, i) => {
-      const pulls = colors.map((color) => pull(i, color)), all = pulls.reduce((a, b) => a + b, 1e-9);
-      for (let k = 0; k < n; k++, dot++) colors.forEach((color, p) => wishes.push({ dot, i, color, key: pulls[p] / all + (rand() - 0.5) * 0.35 }));
-    });
-    wishes.sort((a, b) => b.key - a.key);
-    const cells = Array.from({ length: SQUARES }, () => Object.fromEntries(colors.map((color) => [color, 0])));
-    const left = Object.fromEntries(colors.map((color) => [color, START / parties])), placed = new Set();
-    for (const w of wishes) if (!placed.has(w.dot) && left[w.color]) { placed.add(w.dot); left[w.color]--; cells[w.i][w.color]++; }
-    return { cells, map: plain };
+  }
+
+  /** How many of these squares can't be reached from the first one: 0 if the district is in one piece. */
+  function strays(map, d, squares) {
+    const seen = new Set([squares[0]]), todo = [squares[0]];
+    while (todo.length) for (const j of NEAR[todo.pop()]) if (map[j] === d && !seen.has(j)) { seen.add(j); todo.push(j); }
+    return squares.length - seen.size;
   }
 
   /**
    * Is `map` a legal districting of the squares outside the frozen districts? Frozen squares are taken from `old`;
-   * every other square must carry one of the unfrozen district numbers or be left out (OUT). Each of those districts
-   * must be used, connected, and within the band. With `atLarge`, one district may be in more than one piece; a frozen
-   * one that is uses that up. Returns { ok, map, errors }.
+   * every other square must carry one of the unfrozen district numbers. Each of those districts must be used, in one
+   * piece, and within the band, and no two may cross at a corner. Returns { ok, map, errors }: an error is a sentence,
+   * or { d, text } for one district.
    */
-  function check(map, old, cells, frozen, atLarge = false) {
-    const open = [...Array(SEATS).keys()].filter((d) => !frozen.includes(d));
+  function check(map, old, cells, frozen) {
     if (!Array.isArray(map) || map.length !== SQUARES) return { ok: false, errors: ['That isn’t a whole map.'] };
-    const out = map.map((d, i) => (frozen.includes(old[i]) ? old[i] : d));
-    const errors = [], [lo, hi] = band(cells), apart = [];
-    if (out.some((d, i) => !frozen.includes(old[i]) && d !== OUT && !open.includes(d))) return { ok: false, errors: ['Every square has to be in an open district, or left out.'] };
+    const open = ALL.filter((d) => !frozen.includes(d)), out = map.map((d, i) => (frozen.includes(old[i]) ? old[i] : d));
+    if (out.some((d, i) => !frozen.includes(old[i]) && !open.includes(d))) return { ok: false, errors: ['Every square has to be in a district that isn’t frozen.'] };
+    const errors = [], [lo, hi] = band(cells);
     for (const d of open) {
-      const squares = squaresOf(out, d);
+      const squares = squaresOf(out, d), n = population(out, cells, d);
       if (!squares.length) { errors.push({ d, text: 'is empty' }); continue; }
-      const n = squares.reduce((s, i) => s + dots(cells[i]), 0);
-      if (n < lo) errors.push({ d, text: `has only ${say(n)} (${say(lo)} at least)` });
-      if (n > hi) errors.push({ d, text: `has ${say(n)} (${say(hi)} at most)` });
-      if (strays(out, d, squares)) apart.push(d);
+      if (n < lo) errors.push({ d, text: `has only ${voters(n)} (${lo} at least)` });
+      if (n > hi) errors.push({ d, text: `has ${voters(n)} (${hi} at most)` });
+      if (strays(out, d, squares)) errors.push({ d, text: 'is in more than one piece' });
     }
-    const used = atLarge && frozen.some((d) => { const q = squaresOf(out, d); return q.length && strays(out, d, q); });
-    if (apart.length > (atLarge && !used ? 1 : 0)) for (const d of apart) errors.push({ d, text: atLarge ? 'is in more than one piece, and only one district may be' : 'is in more than one piece' });
+    for (const [a, b] of crossings(out)) errors.push(`Districts ${a + 1} and ${b + 1} cross at a corner.`);
     return { ok: !errors.length, map: out, errors };
   }
 
   /** Each district's voters by color, and who carries it: the color with the most there, or 'tie'. */
   function tally(map, cells) {
     const colors = colorsOf(cells);
-    return [...Array(SEATS).keys()].map((d) => {
+    return ALL.map((d) => {
       const votes = Object.fromEntries(colors.map((color) => [color, map.reduce((t, x, i) => t + (x === d ? cells[i][color] : 0), 0)]));
       const most = Math.max(...Object.values(votes)), first = colors.filter((color) => votes[color] === most);
       return { d, ...votes, winner: first.length === 1 ? first[0] : 'tie' };
@@ -137,127 +135,50 @@ function board({ SIZE, SEATS, PER_SQUARE, START, ADDS, MOVES, range, say }) {
   }
 
   /**
-   * The census, played with two dice as it would be on a table: six-sided for the small board, eight-sided for the big
-   * one. One die gives the column (a, b, c…, left to right), the other the row (1, 2, 3…, top to bottom).
-   * - New voters move in, the colors taking turns (3 of each on the small board, 1 on the big one): roll for a square,
-   *   rerolling while it's full.
-   * - On the big board, two voters then move next door: roll for a square, rerolling until it has a voter with an open square beside it;
-   *   then roll one die for who goes where: 1 red north, 2 blue north, 3 red east, 4 blue east, 5 red south,
-   *   6 blue south, 7 red west, 8 blue west. Reroll if that way is off the board or full; if there's no voter of
-   *   that color in the square, the other color goes.
-   *   With three colors, roll both dice for that: one for the way (1–2 north, 3–4 east, 5–6 south, 7–8 west), the other
-   *   for the color (1–2 red, 3–4 blue, 5–6 green, 7–8 roll again). If that color isn't there, the next one goes.
-   * Changes `cells`, and returns every roll, so the screens can play them back: { events: [...] }.
+   * Look for a legal map that keeps the frozen districts, starting from `map` (which may have OUT squares): a local
+   * search that moves one square at a time to a district it touches, preferring moves that bring the map closer to
+   * legal. Returns the legal map, or null if it found none. Used for "make it legal", and to make sure a census never
+   * leaves the players without a legal move.
    */
-  const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // north, east, south, west, as [column, row] steps
-  function grow(cells, rand = Math.random, moves = MOVES) {
-    const colors = colorsOf(cells);
-    const die = () => 1 + Math.floor(rand() * SIZE), d8 = () => 1 + Math.floor(rand() * 8), room = (i) => dots(cells[i]) < PER_SQUARE;
-    const step = (i, dir) => { const c = (i % SIZE) + DIRS[dir][0], r = Math.floor(i / SIZE) + DIRS[dir][1]; return c >= 0 && c < SIZE && r >= 0 && r < SIZE ? r * SIZE + c : -1; };
-    const square = (ok) => {
-      const rolls = [];
-      for (let t = 0; t < 500; t++) { const c = die(), r = die(), i = (r - 1) * SIZE + (c - 1); rolls.push([c, r]); if (ok(i)) return { i, rolls }; }
-      return null; // can't happen: neither board gets close to full
-    };
-    const events = [];
-    for (let k = 0; k < ADDS * colors.length; k++) {
-      const color = colors[k % colors.length], at = square(room);
-      if (!at) continue;
-      cells[at.i][color]++;
-      events.push({ kind: 'add', color, rolls: at.rolls, i: at.i });
-    }
-    for (let n = 0; n < moves; n++) {
-      const at = square((i) => dots(cells[i]) > 0 && DIRS.some((_, k) => step(i, k) >= 0 && room(step(i, k))));
-      if (!at) continue;
-      const turns = [];
-      let to = -1, pick;
-      while (to < 0) {
-        const way = d8(), who = colors.length > 2 ? d8() : null;
-        turns.push(who ? [way, who] : way);
-        pick = who ? Math.floor((who - 1) / 2) : (way + 1) % 2; // which color: with two, odd is red and even is blue
-        const j = step(at.i, Math.floor((way - 1) / 2));
-        if (pick < colors.length && j >= 0 && room(j)) to = j;
-      }
-      while (!cells[at.i][colors[pick]]) pick = (pick + 1) % colors.length;
-      const color = colors[pick];
-      cells[at.i][color]--; cells[to][color]++;
-      events.push({ kind: 'move', color, rolls: at.rolls, turns, from: at.i, to });
-    }
-    return { events };
-  }
-
-  /** A square's name on the board: its column's letter, then its row (top to bottom). */
-  const squareName = (i) => `${'abcdefgh'[i % SIZE]}${Math.floor(i / SIZE) + 1}`;
-
-  /**
-   * Look for a legal map that keeps the frozen districts, starting from `map`: a local search that moves one square at a
-   * time to a neighboring district, or leaves it out, preferring moves that bring the districts closer to legal. Squares
-   * it had to leave out go back into a district where they fit. Returns the legal map, or null if it found none. Used
-   * to make sure a census never leaves the players without a legal move.
-   */
-  function repair(map, cells, frozen, { atLarge = false, rand = Math.random, tries = 20, steps = 3000 } = {}) {
-    const [lo, hi] = band(cells), open = [...Array(SEATS).keys()].filter((d) => !frozen.includes(d));
-    const used = atLarge && frozen.some((d) => { const q = squaresOf(map, d); return q.length && strays(map, d, q); });
-    const roam = atLarge && !used; // one open district may be scattered
+  function repair(map, cells, frozen, { rand = Math.random, tries = 20, steps = 3000 } = {}) {
+    const [lo, hi] = band(cells), open = ALL.filter((d) => !frozen.includes(d));
     // This runs thousands of times a search, so it's written for speed: one flood fill over the whole board.
-    const near = Array.from({ length: SQUARES }, (_, i) => neighbors(i)), weight = cells.map(dots);
-    const seen = new Uint8Array(SQUARES), todo = new Uint8Array(SQUARES), pop = new Int32Array(SEATS), size = new Int32Array(SEATS), first = new Int32Array(SEATS);
+    const weight = cells.map(dots), seen = new Uint8Array(SQUARES), todo = new Uint8Array(SQUARES), pop = new Int32Array(SEATS), size = new Int32Array(SEATS), first = new Int32Array(SEATS);
     const badness = (m) => {
-      let b = 0, most = 0;
+      let b = 0;
       pop.fill(0); size.fill(0); seen.fill(0); first.fill(-1);
-      for (let i = 0; i < SQUARES; i++) { const d = m[i]; if (d !== OUT) { pop[d] += weight[i]; size[d]++; if (first[d] < 0) first[d] = i; } }
+      for (let i = 0; i < SQUARES; i++) { const d = m[i]; if (d === OUT) { b += 3; continue; } pop[d] += weight[i]; size[d]++; if (first[d] < 0) first[d] = i; }
+      for (const i of CORNERS) if (crossed(m, i)) b += 2;
       for (const d of open) {
         if (!size[d]) { b += 100; continue; }
         let n = 1, reached = 1;
         todo[0] = first[d]; seen[first[d]] = 1;
-        while (n) for (const j of near[todo[--n]]) if (m[j] === d && !seen[j]) { seen[j] = 1; reached++; todo[n++] = j; }
-        const far = (size[d] - reached) * 3;
-        b += (pop[d] < lo ? lo - pop[d] : pop[d] > hi ? pop[d] - hi : 0) + far;
-        if (far > most) most = far;
+        while (n) for (const j of NEAR[todo[--n]]) if (m[j] === d && !seen[j]) { seen[j] = 1; reached++; todo[n++] = j; }
+        b += (pop[d] < lo ? lo - pop[d] : pop[d] > hi ? pop[d] - hi : 0) + (size[d] - reached) * 3;
       }
-      return roam ? b - most : b;
+      return b;
     };
     for (let t = 0; t < tries; t++) {
       let m = [...map], b = badness(m);
       for (let k = 0; k < steps && b > 0; k++) {
         const i = Math.floor(rand() * SQUARES);
         if (frozen.includes(m[i])) continue;
-        const to = [...near[i].map((j) => m[j]).filter((d) => d !== m[i] && d !== OUT && !frozen.includes(d)), ...open.filter((d) => !m.includes(d))];
-        if (m[i] !== OUT) to.push(OUT);
-        if (roam && rand() < 0.3) { const d = open[Math.floor(rand() * open.length)]; if (d !== m[i]) to.push(d); }
+        const to = [...NEAR[i].map((j) => m[j]).filter((d) => d !== m[i] && d !== OUT && !frozen.includes(d)), ...open.filter((d) => !m.includes(d))];
         if (!to.length) continue;
         const next = [...m]; next[i] = to[Math.floor(rand() * to.length)];
         const nb = badness(next);
         if (nb <= b || rand() < 0.02) { m = next; b = nb; }
       }
-      if (b !== 0) continue;
-      for (let more = true; more;) {
-        more = false;
-        for (let i = 0; i < SQUARES; i++) {
-          if (m[i] !== OUT || map[i] === OUT) continue; // left out on purpose: leave it
-          const d = neighbors(i).map((j) => m[j]).find((x) => { if (x === OUT || frozen.includes(x)) return false; const next = [...m]; next[i] = x; return badness(next) === 0; });
-          if (d != null) { m[i] = d; more = true; }
-        }
-      }
-      if (check(m, m, cells, frozen, atLarge).ok) return m;
+      if (b === 0 && check(m, m, cells, frozen).ok) return m;
     }
     return null;
   }
 
-  return { OUT, PARTIES, colorsOf, dots, repair, squareName, SIZE, SQUARES, SEATS, START, PER_SQUARE, neighbors, generate, check, tally, band, total, population, grow };
+  return { SEATS, generate, check, tally, band, repair };
 }
 
-const big = board({
-  SIZE: 8, SEATS: 9, PER_SQUARE: 4, START: 90, ADDS: 1, MOVES: 2,
-  range: (avg) => [Math.ceil(avg * 0.85 - 1e-9), Math.floor(avg * 1.15 + 1e-9)],
-  say: (n) => `${(n * 100).toLocaleString('en-US')} people`,
-});
-const small = board({
-  SIZE: 6, SEATS: 5, PER_SQUARE: 2, START: 6, ADDS: 3, MOVES: 0,
-  range: (avg) => [Math.max(0, Math.round(avg) - 1), Math.round(avg) + 1],
-  say: (n) => `${n} voter${n === 1 ? '' : 's'}`,
-});
-/** The board these squares are from. */
-const boardOf = (cells) => (cells.length === small.SQUARES ? small : big);
+const two = board(5, 2), three = board(9, 3);
+/** The rules for the number of colors on this map. */
+const boardOf = (cells) => (colorsOf(cells).length > 2 ? three : two);
 
-module.exports = { big, small, boardOf, OUT, PARTIES, colorsOf, dots, total };
+module.exports = { two, three, boardOf, OUT, PARTIES, SIZE, SQUARES, PER_SQUARE, START, ADDS, CORNERS, colorsOf, dots, total, population, neighbors, crossings, crossed, squareName, grow };

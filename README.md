@@ -69,31 +69,20 @@ The expensive dish is worse value (0.8 hedons a dollar against 1.0), but you pay
 
 A game about drawing districts for two or three players, played by cut and freeze (after Pegden, Procaccia and Yu's "I-cut-you-freeze" protocol). The cutter, picked at random, turns a plain starting map into any legal districts. Then the players take turns: freeze one district that isn't frozen, and redraw everything else that isn't frozen. After every round comes a census, which brings in new voters. A district goes to the color with the most voters in it, majority or not (a tie goes to nobody), and whoever carries the most districts wins. If that's a tie, it goes to whoever has more of their own voters in the districts they carried. The trick is to pack your opponents' voters into a few lopsided districts and spread yours thinly across many.
 
-Every district has to be in one piece (squares joined side to side) and about the average size. Any square can be left out of every district, and the people in it don't vote; the districts' minimum size limits how many. When two districts are left, freezing one freezes the other. The two boards:
+The map is 6 × 6, drawn as circles, with up to 2 voters in each. Two players share it out into 5 districts, three into 9. Every circle belongs to a district, and every district is:
 
-| | Two players | Three players |
-|---|---|---|
-| Map | 6 × 6, up to 2 dots a square | 8 × 8, up to 4 dots a square |
-| Districts | 5 | 9 |
-| Voters at the start | 6 dots, 3 of each color | 90 dots, 30 of each color (a dot is 100 voters) |
-| District size | within 1 of the average, rounded | within 15% of the average, in whole dots |
-| Census | every 2 turns: 3 more of each color | every 3 turns: 1 more of each color, and 2 move |
-| Dice | two six-sided | two eight-sided |
-| Longest game | 8 turns, 4 each | 18 turns, 6 each |
+- **in one piece:** circles join side to side or corner to corner, but two districts can't cross at the same corner, so whoever connects there first blocks the other;
+- **about the average size:** within 1 voter of the average, rounded.
 
-**The census** is rolled with two dice, so it works the same way on a table. One die is the column (a, b, c…), the other the row (1, 2, 3…, top to bottom):
+**The census** is rolled with two six-sided dice, so it works the same way on a table. One die is the column (a–f), the other the row (1–6, top to bottom). The colors take turns (red, blue, then green), 3 new voters each; roll again if the circle is full. Then the average has grown, so the legal range can shift, and a frozen district that's now out of bounds unfreezes. If no legal map is possible, the most recently frozen districts unfreeze, one at a time, until there is one. The dice also place the first 6 voters, the same number of each color.
 
-1. New voters move in, the colors taking turns (red, blue, then green): roll for a square, and roll again if it's full.
-2. With three players, two voters then move next door: roll for a square (again if nobody there can move), then roll both dice for who goes where: one for the way (1–2 north, 3–4 east, 5–6 south, 7–8 west) and the other for the color (1–2 red, 3–4 blue, 5–6 green, 7–8 roll again). Roll again if that way is off the board or full. If there's none of that color, the next one in that order goes.
-3. The average has grown, so the legal range can shift. A frozen district that's now out of bounds unfreezes. If no legal map is possible, the most recently frozen districts unfreeze, one at a time, until there is one.
+**There are always four rounds**, and the last has its census too, just before the vote. Freezing the second-last district freezes the last. While everything's frozen, turns are passed until a census unfreezes something. Only a district that's within bounds, and leaves a legal map possible for the rest, can be frozen.
 
-On the small board the dice also place the first 6 voters, and the last round has its census too, just before the vote. That last one matters: without it, whoever moved last won far more often. In simulation, with the bot in both seats, the first and second player win 43% and 50% of games, and the rest are shared. Two smaller changes were tried and dropped: sizing districts by squares instead of voters (the second player won about 80%), and three players on the small board (someone was shut out in about 60% of games).
+In simulation, with the bot in every seat: with two players, the one who draws first wins 55% of games and the other 38% (7% are shared), over about 1,000 games. With three, it's 32%, 26% and 34% in turn order (7% shared), over about 250, and someone ends up with no districts in about 7%. There's a good deal of luck: a player who moves at random still beats the bot in about 3 games of 10. What was tried and dropped: ending as soon as everything's frozen, and skipping the last census (both favor the first player more), sizing districts by squares instead of voters (the second player won about 80%), leaving squares out of every district, and letting one district be in several pieces.
 
-With three players, about 40% of games are settled by the tiebreaker, which leaves about 5% shared. If someone leaves, the other two play on; if they come back, they get their turns again. The game master can also turn on **at large**: one district at a time may be scattered in several pieces. Once a scattered district is frozen, it uses that up, unless a census unfreezes it.
+If someone leaves a game of three, the other two play on; if they come back, they get their turns again. Every screen plays the dice back from the server's rolls.
 
-Only a district that's within bounds, and leaves a legal map possible for the rest, can be frozen. Every screen plays the dice back from the server's rolls.
-
-On the phone you tap a district (or its color below the map) to select it, which outlines it, and drag from it to add squares. "Leave out" paints squares out of every district, and "Clear the lines" blanks everything that isn't frozen, so you can draw from scratch. The app checks each district's size and shape as you go, and shows how the vote would go if it were held now. With no one else around, the game master can add one or two bots in the lobby. They aren't an AI service, just a search (`gerry-bot.js`): a bot freezes the district worth most to it, then redraws the rest so that it does well whichever one is frozen next. "Make it legal" nudges a draft into a legal map (not a good one). The rules engine (the map generator, the legality checks, the census and the repair search) is in `gerry.js`.
+On the phone you tap a district (or its color below the map) to select it, which outlines it, and drag from it to add circles. "Clear the lines" blanks everything that isn't frozen, so you can draw from scratch; every circle has to be in a district again before you can finish. The app checks each district as you go, and shows how the vote would go if it were held now. With no one else around, the game master can add one or two bots in the lobby. They aren't an AI service, just a search (`gerry-bot.js`): a bot freezes the district worth most to it, then redraws the rest so that it does well whichever one is frozen next. "Make it legal" nudges a draft into a legal map (not a good one). The rules engine (the map generator, the legality checks, the census and the repair search) is in `gerry.js`.
 
 ## Bots in the dilemma games
 

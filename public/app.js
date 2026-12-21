@@ -2443,14 +2443,13 @@
   // District colors, chosen to be as far apart as they can be (with red-green color blindness too) without hiding the dots.
   const GX_FILLS = { 5: ['#f5e839', '#47b5fa', '#e9a73f', '#b8f1e4', '#e49cc4'], 9: ['#f5e839', '#7eb6c0', '#daa89f', '#cbb2f8', '#a8c515', '#3bf4f4', '#d583f8', '#c8efce', '#e5ca7e'] };
   const gxFill = (d) => GX_FILLS[state.gx.seats][d];
-  const GX_OUT = -1; // a square left out of every district
-  let gxAtLarge = sessionStorage.getItem('gxAtLarge') === 'yes'; // the game master's choice, in the lobby
+  const GX_OUT = -1; // a square that's in no district yet, while you're drawing
   const GX_WON = { red: '#f2c3c3', blue: '#c3d3f2', green: '#c0e3cb', tie: '#dcdcdc' };
   const gxColors = () => Object.keys(state.gx.cells[0]); // red and blue, and green with three players
   const gxCount = (v) => gxColors().reduce((t, c) => t + v[c], 0);
   const gxAnd = (list) => (list.length < 3 ? list.join(' and ') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`);
   let gxDraft = null; // your move in progress: { id, step, freeze, map, brush }
-  let gxPainting = false;
+  let gxPainting = null; // while you're dragging: the last point
   const gxMine = () => state.game === 'gerry' && state.phase === 'gx-turn' && state.gx?.turn === state.me?.name;
   const gxFrozen = () => [...Object.keys(state.gx.frozen).map(Number), ...(gxDraft?.freeze != null ? [gxDraft.freeze] : [])];
   const gxOpen = () => [...Array(state.gx.seats).keys()].filter((d) => !gxFrozen().includes(d));
@@ -2462,111 +2461,110 @@
     if (gxDraft.brush == null || gxFrozen().includes(gxDraft.brush)) gxDraft.brush = gxOpen()[0] ?? null;
   }
   const gxMap = () => (gxDraft ? gxDraft.map : state.gx.map);
-  const gxSmall = () => state.gx?.size === 6; // two players: a 6×6 board where a dot is one voter, and six-sided dice
-  const people = (dots) => (gxSmall() ? String(dots) : (dots * 100).toLocaleString('en-US'));
-  const gxPeople = (dots) => (gxSmall() ? `${dots} voter${dots === 1 ? '' : 's'}` : `${people(dots)} people`);
-  const gxNeed = () => (gxSmall() ? `${state.gx.band[0]} to ${state.gx.band[1]} voters` : `${people(state.gx.band[0])} to ${people(state.gx.band[1])} people`);
+  const gxPeople = (n) => `${n} voter${n === 1 ? '' : 's'}`;
+  const gxNeed = () => `${state.gx.band[0]} to ${state.gx.band[1]} voters`;
+  /** The squares that touch this one, side to side or corner to corner. */
+  function gxNear(i) {
+    const S = state.gx.size, r = Math.floor(i / S), c = i % S, out = [];
+    for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if ((x || y) && r + y >= 0 && r + y < S && c + x >= 0 && c + x < S) out.push(i + y * S + x);
+    return out;
+  }
+  /** Where two districts cross at the same corner, which isn't allowed: the top left square of each such four. */
+  const gxCrossed = (map) => { const S = state.gx.size; return map.map((d, i) => i).filter((i) => i % S < S - 1 && i < S * (S - 1) && map[i] !== GX_OUT && map[i + 1] !== GX_OUT && map[i] === map[i + S + 1] && map[i + 1] === map[i + S] && map[i] !== map[i + 1]); };
   /** Each district: its voters, who's ahead, and what's wrong with it. */
   function gxDistricts(map) {
-    const g = state.gx, size = g.size;
-    const all = [...Array(g.seats).keys()].map((d) => {
+    const g = state.gx;
+    return [...Array(g.seats).keys()].map((d) => {
       const squares = map.map((x, i) => (x === d ? i : -1)).filter((i) => i >= 0);
       const votes = Object.fromEntries(gxColors().map((color) => [color, squares.reduce((s, i) => s + g.cells[i][color], 0)])), n = gxCount(votes);
       const most = gxColors().filter((color) => votes[color] === Math.max(...Object.values(votes)));
-      let pieces = 0;
-      const seen = new Set();
-      for (const s of squares) {
-        if (seen.has(s)) continue;
-        pieces++;
-        const todo = [s]; seen.add(s);
-        while (todo.length) {
-          const i = todo.pop(), r = Math.floor(i / size), c = i % size;
-          for (const j of [r > 0 && i - size, r < size - 1 && i + size, c > 0 && i - 1, c < size - 1 && i + 1]) if (j !== false && map[j] === d && !seen.has(j)) { seen.add(j); todo.push(j); }
-        }
-      }
+      const seen = new Set(squares.slice(0, 1)), todo = [...seen];
+      while (todo.length) for (const j of gxNear(todo.pop())) if (map[j] === d && !seen.has(j)) { seen.add(j); todo.push(j); }
       const [lo, hi] = g.band;
-      const problem = !squares.length ? 'is empty' : n < lo ? `has ${gxPeople(n)} (${people(lo)} at least)` : n > hi ? `has ${gxPeople(n)} (${people(hi)} at most)` : '';
-      return { d, ...votes, n, pieces, squares: squares.length, winner: most.length === 1 ? most[0] : 'tie', problem };
+      const problem = !squares.length ? 'is empty' : n < lo ? `has ${gxPeople(n)} (${lo} at least)` : n > hi ? `has ${gxPeople(n)} (${hi} at most)` : seen.size < squares.length ? 'is in more than one piece' : '';
+      return { d, ...votes, n, squares: squares.length, winner: most.length === 1 ? most[0] : 'tie', problem };
     });
-    // Every district has to be in one piece, except one at a time if the at-large rule is on.
-    const apart = all.filter((x) => x.pieces > 1);
-    if (apart.length > (g.atLarge ? 1 : 0)) for (const x of apart) x.problem ||= g.atLarge ? 'is in more than one piece, and only one district may be' : 'is in more than one piece';
-    return all;
   }
-  /** The voters in squares that are in no district, by color. */
-  const gxLeftOut = (map) => Object.fromEntries(gxColors().map((color) => [color, state.gx.cells.reduce((t, c, i) => t + (map[i] === GX_OUT ? c[color] : 0), 0)]));
-  /** "300 red and 100 blue" */
-  const gxVoters = (v) => gxAnd(gxColors().filter((c) => v[c]).map((c) => `<b class="gx-${c}">${people(v[c])} ${c}</b>`));
+  /** Everything that's wrong with your draft, in sentences. */
+  function gxErrors(map) {
+    const open = gxOpen(), blank = map.filter((d) => d === GX_OUT).length, S = state.gx.size;
+    return [...(blank ? [`${blank} ${blank === 1 ? 'circle isn’t' : 'circles aren’t'} in a district yet.`] : []),
+      ...gxDistricts(map).filter((x) => open.includes(x.d) && x.problem).map((x) => `District ${x.d + 1} ${x.problem}.`),
+      ...gxCrossed(map).map((i) => { const [a, b] = [map[i], map[i + 1]].sort((x, y) => x - y); return `Districts ${a + 1} and ${b + 1} cross between ${gxSquare(i)} and ${gxSquare(i + S + 1)}.`; })];
+  }
   const gxWho = (color) => Object.entries(state.gx.colors).find(([, c]) => c === color)?.[0] ?? color;
   const gxYou = (n) => (state.me && n === state.me.name ? 'You' : esc(n));
   /** "If the vote were today: Sally (red) 5 · Ronny (blue) 4 · 0 tied" */
   function gxProjection(map) {
-    const out = gxLeftOut(map), t = gxDistricts(map), k = (w) => t.filter((x) => x.n && x.winner === w).length;
-    return `<p class="gx-proj">If the vote were today: ${gxColors().map((c) => `<b class="gx-${c}">${esc(gxWho(c))} ${k(c)}</b>`).join(' · ')}${k('tie') ? ` · ${k('tie')} tied` : ''}${gxCount(out) ? `<br><small>Left out: ${gxVoters(out)}</small>` : ''}</p>`;
+    const t = gxDistricts(map), k = (w) => t.filter((x) => x.n && x.winner === w).length;
+    return `<p class="gx-proj">If the vote were today: ${gxColors().map((c) => `<b class="gx-${c}">${esc(gxWho(c))} ${k(c)}</b>`).join(' · ')}${k('tie') ? ` · ${k('tie')} tied` : ''}</p>`;
   }
-  /** The map: each square tinted by its district, thick lines between districts, frozen districts hatched, and the
-   *  columns (a–h) and rows (1–8) labeled for the dice. During the census it shows the frame's voters and squares. */
+  /**
+   * The districts, drawn as circles joined by links, 32 units a square. Side by side, the link is wide; corner to
+   * corner, it's a narrow bridge, drawn only where it's the only way across. Each district is drawn twice, the outline
+   * and then the color on top, so its circles and links run together into one shape.
+   */
+  function gxShapes(map, { fill, chosen = null, frozen = [] }) {
+    const S = state.gx.size, at = (i) => [16 + (i % S) * 32, 16 + Math.floor(i / S) * 32];
+    const shape = (d, color, grow) => {
+      let h = '';
+      map.forEach((x, i) => {
+        if (x !== d) return;
+        const c = i % S, down = i + S < S * S, same = (j, ok) => ok && map[j] === d, [cx, cy] = at(i);
+        const right = same(i + 1, c < S - 1), below = same(i + S, down);
+        const link = (j, w) => { const [bx, by] = at(j); h += `<line x1="${cx}" y1="${cy}" x2="${bx}" y2="${by}" stroke="${color}" stroke-width="${w + 2 * grow}"/>`; };
+        h += `<circle cx="${cx}" cy="${cy}" r="${12.5 + grow}" fill="${color}"/>`;
+        if (right) link(i + 1, 21);
+        if (below) link(i + S, 21);
+        if (same(i + S + 1, down && c < S - 1)) { if (right && below) link(i + S + 1, 20); else if (!right && !below) link(i + S + 1, 9); }
+        if (same(i + S - 1, down && c > 0) && !below && !same(i - 1, c > 0)) link(i + S - 1, 9);
+      });
+      return h;
+    };
+    const used = [...new Set(map)].filter((d) => d !== GX_OUT).sort((a, b) => (a === chosen) - (b === chosen)); // the chosen one goes on top
+    return `<svg class="gx-shapes" viewBox="0 0 ${S * 32} ${S * 32}" aria-hidden="true">
+      <defs><pattern id="gx-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M1 0v6" stroke="#1f2a44" stroke-width="1.6"/></pattern></defs>
+      ${map.map((d, i) => (d === GX_OUT ? `<circle class="gx-blank" cx="${at(i)[0]}" cy="${at(i)[1]}" r="12.5"/>` : '')).join('')}
+      ${used.map((d) => shape(d, '#1f2a44', d === chosen ? 3 : 1.3) + shape(d, fill(d), 0) + (frozen.includes(d) ? `<g opacity=".3">${shape(d, 'url(#gx-hatch)', 0)}</g>` : '')).join('')}
+      ${gxCrossed(map).map((i) => { const [x, y] = at(i); return `<path class="gx-cross" d="M${x + 11} ${y + 11}l10 10m0 -10l-10 10"/>`; }).join('')}</svg>`;
+  }
+  /** The map: districts as linked circles, frozen ones hatched, with the columns (a–f) and rows (1–6) labeled for the
+   *  dice. During the census it shows the frame's voters and squares. */
   function gxBoard(map, { result = null, big = false, frame = null } = {}) {
-    const g = state.gx, size = g.size, frozen = gxFrozen(), freezing = gxNeeds() && !frame;
+    const g = state.gx, size = g.size, frozen = result ? [] : gxFrozen(), freezing = gxNeeds() && !frame;
     const live = gxMine() && !result && !frame;
     const chosen = live && !gxNeeds() && gxOpen().length > 1 ? gxDraft.brush : null; // the district you're painting is outlined
-    const label = {}; // each district's number goes in its first square
+    const label = {}; // each district's number goes in its first circle
     map.forEach((d, i) => { if (d !== GX_OUT) label[d] ??= i; });
     const cells = (frame?.cells ?? g.cells).map((c, i) => {
-      const d = map[i], r = Math.floor(i / size), col = i % size;
-      const edge = (j, ok) => (!ok || map[j] !== d ? ' gx-edge' : '');
-      const cls = `gx-cell${edge(i - size, r > 0).replace('edge', 'et')}${edge(i + size, r < size - 1).replace('edge', 'eb')}${edge(i - 1, col > 0).replace('edge', 'el')}${edge(i + 1, col < size - 1).replace('edge', 'er')}${frozen.includes(d) && !result ? ' frz' : ''}${freezing && g.freezable.includes(d) && !frozen.includes(d) ? ' pick' : ''}${frame?.hi === i ? ' hit' : ''}${frame?.from === i ? ' left' : ''}${d === GX_OUT ? ' out' : ''}${chosen === d ? ' sel' : ''}`;
-      const fill = d === GX_OUT ? 'transparent' : result ? GX_WON[result[d].winner] : gxFill(d);
-      const fresh = frame?.fresh?.i === i ? frame.fresh.color : null;
+      const d = map[i], fresh = frame?.fresh?.i === i ? frame.fresh.color : null;
+      const cls = `gx-cell${freezing && g.freezable.includes(d) ? ' pick' : ''}${frame?.hi === i ? ' hit' : ''}`;
       const dot = (color, n) => [...Array(n)].map((_, k) => `<i class="gx-dot ${color}${fresh === color && k === n - 1 ? ' new' : ''}"></i>`).join('');
-      return `<div class="${cls}" data-cell="${i}" style="background:${fill}">${label[d] === i ? `<b class="gx-num">${d + 1}</b>` : ''}${Object.keys(c).map((color) => dot(color, c[color])).join('')}</div>`;
+      return `<div class="${cls}" data-cell="${i}">${label[d] === i ? `<b class="gx-num">${d + 1}</b>` : ''}${Object.keys(c).map((color) => dot(color, c[color])).join('')}</div>`;
     }).join('');
-    return `<div class="gx-wrap ${big ? 'big' : ''}" style="--gx-n:${size}"><div class="gx-cols" aria-hidden="true">${[...'abcdefgh'].slice(0, size).map((x) => `<span>${x}</span>`).join('')}</div>
+    return `<div class="gx-wrap ${big ? 'big' : ''}" style="--gx-n:${size}"><div class="gx-cols" aria-hidden="true">${[...'abcdef'].map((x) => `<span>${x}</span>`).join('')}</div>
       <div class="gx-rows" aria-hidden="true">${[...Array(size)].map((_, k) => `<span>${k + 1}</span>`).join('')}</div>
-      <div class="gx-board ${big ? 'big' : ''} ${live ? 'live' : ''}" role="img" aria-label="The map">${cells}</div></div>`;
+      <div class="gx-board ${big ? 'big' : ''} ${live ? 'live' : ''}" role="img" aria-label="The map">${gxShapes(map, { fill: (d) => (result ? GX_WON[result[d].winner] : gxFill(d)), chosen, frozen })}${cells}</div></div>`;
   }
 
   // The census, played back from the server's dice rolls: the dice tumble, land, light up a square, and a voter
-  // moves in or next door. Each screen plays each census once (a reload plays it again); Skip jumps to the end.
-  const gxSquare = (i) => `${'abcdefgh'[i % state.gx.size]}${Math.floor(i / state.gx.size) + 1}`;
-  const GX_WAYS = ['north', 'east', 'south', 'west'];
-  /** Who goes where: with two colors one die says both; with three, one die says the way and the other the color. */
-  function gxTurn(f) {
-    const two = Array.isArray(f), way = ((two ? f[0] : f) - 1) >> 1, color = gxColors()[two ? (f[1] - 1) >> 1 : (f + 1) % 2];
-    return { way, color, dice: two ? f : [f], labels: two ? [GX_WAYS[way], color ?? 'no color'] : [`${color} ${GX_WAYS[way]}`] };
-  }
+  // moves in. Each screen plays each census once (a reload plays it again); Skip jumps to the end.
+  const gxSquare = (i) => `${'abcdef'[i % state.gx.size]}${Math.floor(i / state.gx.size) + 1}`;
   let gxPlay = null; // { key, frames, k, timer }
   const gxPlayed = new Set();
   function gxFrames(g) {
-    const ev = g.census.events, S = g.size, quick = gxSmall(), cells = g.cells.map((c) => ({ ...c })), frames = [];
-    for (const e of [...ev].reverse()) { if (e.kind === 'add') cells[e.i][e.color]--; else { cells[e.to][e.color]--; cells[e.from][e.color]++; } }
-    const snap = () => cells.map((c) => ({ ...c })), die = () => 1 + Math.floor(Math.random() * (quick ? 6 : 8));
-    const tumble = (title, n, extra = {}) => { for (let t = 0; t < (quick ? 4 : 7); t++) frames.push({ ms: 75, title, dice: [...Array(n)].map(die), rolling: true, cells: snap(), ...extra }); };
-    const next = (i, w) => { const c = (i % S) + [0, 1, 0, -1][w], r = Math.floor(i / S) + [-1, 0, 1, 0][w]; return c >= 0 && c < S && r >= 0 && r < S ? r * S + c : -1; };
+    const ev = g.census.events, S = g.size, cells = g.cells.map((c) => ({ ...c })), frames = [];
+    for (const e of ev) cells[e.i][e.color]--;
+    const snap = () => cells.map((c) => ({ ...c })), die = () => 1 + Math.floor(Math.random() * 6);
     ev.forEach((e, n) => {
-      const title = quick ? `${g.census.step === 0 ? 'The first voters' : g.counting ? 'The last census' : 'Census'}: ${n + 1} of ${ev.length}` : `Census ${n + 1} of ${ev.length}: ${e.kind === 'add' ? `a new ${e.color} voter moves in` : 'a voter moves next door'}`;
+      const title = `${g.census.step === 0 ? 'The first voters' : g.counting ? 'The last census' : 'Census'}: ${n + 1} of ${ev.length}`;
       e.rolls.forEach(([c, r], k) => {
-        tumble(title, 2);
-        const i = (r - 1) * S + (c - 1), last = k === e.rolls.length - 1;
-        if (last && quick) return; // no pause between the roll and the voter: there are six of them
-        frames.push({ ms: last ? 650 : 1100, title, dice: [c, r], labels: [`column ${'abcdefgh'[c - 1]}`, `row ${r}`], cells: snap(), hi: i,
-          note: last ? `<b>${gxSquare(i)}</b>` : `<b>${gxSquare(i)}</b> ${e.kind === 'add' ? 'is full' : 'has no one who can move'}. Roll again.` });
+        for (let t = 0; t < 4; t++) frames.push({ ms: 75, title, dice: [die(), die()], rolling: true, cells: snap() });
+        const i = (r - 1) * S + (c - 1), last = k === e.rolls.length - 1, at = { title, dice: [c, r], labels: [`column ${gxSquare(i)[0]}`, `row ${r}`], hi: i };
+        if (last) cells[i][e.color]++;
+        frames.push(last ? { ms: 850, ...at, cells: snap(), fresh: { i, color: e.color }, note: `A <b class="gx-${e.color}">${e.color}</b> voter moves in at <b>${gxSquare(i)}</b>.` }
+          : { ms: 1100, ...at, cells: snap(), note: `<b>${gxSquare(i)}</b> is full. Roll again.` });
       });
-      if (e.kind === 'add') {
-        cells[e.i][e.color]++;
-        frames.push({ ms: quick ? 850 : 1300, title, dice: e.rolls.at(-1), labels: [`column ${gxSquare(e.i)[0]}`, `row ${gxSquare(e.i).slice(1)}`], cells: snap(), hi: e.i, fresh: { i: e.i, color: e.color }, note: `A <b class="gx-${e.color}">${e.color}</b> voter moves in at <b>${gxSquare(e.i)}</b>.` });
-        return;
-      }
-      e.turns.forEach((f, k) => {
-        const roll = gxTurn(f), last = k === e.turns.length - 1, j = next(e.from, roll.way);
-        tumble(title, roll.dice.length, { hi: e.from });
-        frames.push({ ms: last ? 650 : 1100, title, dice: roll.dice, labels: roll.labels, cells: snap(), hi: e.from,
-          note: last ? (e.color !== roll.color ? `No ${roll.color} voter there, so a ${e.color} one goes.` : '') : `${!roll.color ? 'A 7 or 8 picks no color' : j < 0 ? 'That’s off the board' : `<b>${gxSquare(j)}</b> is full`}. Roll again.` });
-      });
-      cells[e.from][e.color]--; cells[e.to][e.color]++;
-      const went = gxTurn(e.turns.at(-1));
-      frames.push({ ms: 1400, title, dice: went.dice, labels: went.labels, cells: snap(), hi: e.to, from: e.from, fresh: { i: e.to, color: e.color },
-        note: `${e.color !== went.color ? `No ${went.color} voter there, so a` : 'A'} <b class="gx-${e.color}">${e.color}</b> voter moves ${GX_WAYS[went.way]}, from <b>${gxSquare(e.from)}</b> to <b>${gxSquare(e.to)}</b>.` });
     });
     return frames;
   }
@@ -2592,7 +2590,7 @@
   document.addEventListener('click', (e) => { if (e.target.closest?.('#gx-skip')) gxSkip(); });
   function gxDice(f, big) {
     return `<div class="gx-dice ${big ? 'big' : ''}"><p class="gx-dice-title">${f.title}</p>
-      <div class="gx-dice-row">${f.dice.map((x, k) => `<div class="gx-die-wrap"><svg class="gx-die ${f.rolling ? 'rolling' : ''} ${f.dice.length === 2 && k ? 'dark' : ''}" viewBox="0 0 64 58" aria-label="${x}">${gxSmall() ? '<rect x="8" y="5" width="48" height="48" rx="9"/>' : '<polygon points="32,4 60,54 4,54"/>'}<text x="32" y="${gxSmall() ? 38 : 45}">${x}</text></svg><small>${f.rolling ? '&nbsp;' : f.labels?.[k] ?? ''}</small></div>`).join('')}</div>
+      <div class="gx-dice-row">${f.dice.map((x, k) => `<div class="gx-die-wrap"><svg class="gx-die ${f.rolling ? 'rolling' : ''} ${k ? 'dark' : ''}" viewBox="0 0 64 58" aria-label="${x}"><rect x="8" y="5" width="48" height="48" rx="9"/><text x="32" y="38">${x}</text></svg><small>${f.rolling ? '&nbsp;' : f.labels?.[k] ?? ''}</small></div>`).join('')}</div>
       <p class="gx-dice-note">${f.rolling ? '&nbsp;' : f.note || '&nbsp;'}</p>${big ? '' : '<button type="button" class="link" id="gx-skip">Skip</button>'}</div>`;
   }
   /** What the last census did, in words. */
@@ -2600,26 +2598,27 @@
     const g = state.gx, c = g.census;
     if (!c || c.step !== g.step || g.counting) return '';
     if (c.step === 0) return `<p class="gx-census">The dice placed the first ${c.events.length} voters. Districts need <b>${gxNeed()}</b>.</p>`;
-    const moved = c.events.filter((e) => e.kind === 'move').map((e) => `${gxSquare(e.from)}→${gxSquare(e.to)}`);
-    const added = c.events.filter((e) => e.kind === 'add').map((e) => `<b class="gx-${e.color}">${gxSquare(e.i)}</b>`);
-    const list = (ds) => ds.map((d) => d + 1).join(' and ');
-    return `<p class="gx-census">Census: new voters at ${gxAnd(added)}${moved.length ? `; moves ${moved.join(', ')}` : ''}. Districts now need <b>${gxNeed()}</b>.
+    const added = c.events.map((e) => `<b class="gx-${e.color}">${gxSquare(e.i)}</b>`);
+    const list = (ds) => gxAnd(ds.map((d) => d + 1));
+    return `<p class="gx-census">Census: new voters at ${gxAnd(added)}. Districts now need <b>${gxNeed()}</b>.
       ${c.unfrozen.length ? `<br><b>District${c.unfrozen.length > 1 ? 's' : ''} ${list(c.unfrozen)} fell out of bounds and unfroze.</b>` : ''}
       ${c.stuck.length ? `<br><b>District${c.stuck.length > 1 ? 's' : ''} ${list(c.stuck)} unfroze so a legal map is still possible.</b>` : ''}</p>`;
   }
   /** Your paintbox: one swatch per district you can redraw. */
   function gxPalette() {
-    const t = gxDistricts(gxDraft.map), out = gxLeftOut(gxDraft.map);
+    const t = gxDistricts(gxDraft.map);
     return `<div class="gx-palette">${gxOpen().map((d) => {
       const x = t[d];
       return `<button type="button" class="gx-swatch ${gxDraft.brush === d ? 'on' : ''}" data-brush="${d}" style="--sw:${gxFill(d)}" aria-pressed="${gxDraft.brush === d}">
-        <span class="gx-chip"></span><b>${d + 1}</b><small>${people(x.n)}</small>${x.problem ? I.cross : `<i class="gx-dot ${x.winner}"></i>`}</button>`;
-    }).join('')}<button type="button" class="gx-swatch gx-leave ${gxDraft.brush === GX_OUT ? 'on' : ''}" data-brush="${GX_OUT}" aria-pressed="${gxDraft.brush === GX_OUT}">
-        <span class="gx-chip"></span><b>Leave out</b><small>${people(gxCount(out))}</small></button></div>`;
+        <span class="gx-chip"></span><b>${d + 1}</b><small>${x.n}</small>${x.problem ? I.cross : `<i class="gx-dot ${x.winner}"></i>`}</button>`;
+    }).join('')}</div>`;
   }
   function gxLast() {
-    const l = state.gx.last;
+    const l = state.gx.last, passed = state.gx.passed;
     if (!l) return '';
+    return `${gxDid(l)}${passed.length ? ` Every district was frozen, so ${gxAnd(passed.map((n) => (gxYou(n) === 'You' ? 'you' : esc(n))))} passed.` : ''}`;
+  }
+  function gxDid(l) {
     return l.freeze != null ? `${gxYou(l.by)} froze district ${l.freeze + 1} and redrew the rest.` : state.gx.step === 1 ? `${gxYou(l.by)} drew the first map.` : `${gxYou(l.by)} redrew the map.`;
   }
 
@@ -2630,30 +2629,18 @@
     return add || remove ? `<div class="bot-row">${add}${remove}</div>` : '';
   }
   function gxLobbyControls(count) {
-    setTimeout(() => app.querySelectorAll('[data-gx-large]').forEach((b) => (b.onclick = () => {
-      gxAtLarge = b.dataset.gxLarge === 'yes';
-      sessionStorage.setItem('gxAtLarge', gxAtLarge ? 'yes' : 'no');
-      render();
-    })));
     if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     return `<div class="card"><label>${I.gerry} gerryxander</label>
         <p class="sub" style="text-align:left">Split a map into voting districts so that your color carries the most of them.
         Someone picked at random draws the first map. Then you take turns: <b>freeze</b> one district, and <b>redraw</b> the rest.
-        Every district has to be in one piece, with about the same number of voters. You can leave squares out of every district, and the people in them don't vote.
-        ${count > 2 ? `With three players, the map is 8 × 8 with 9 districts, and 3,000 voters each of red, blue and green.
-        After every 3 turns comes a <b>census</b>: two eight-sided dice bring in new voters and move a few.`
-          : `With two players, the map is 6 × 6 with 5 districts, and only 3 voters of each color to start.
-        After every 2 turns comes a <b>census</b>: two dice bring in 6 more voters, 3 of each color.`}
-        A frozen district that's now too big or too small unfreezes.
-        The votes are counted when every district is frozen, or after ${count > 2 ? 'everyone\'s had 6 turns' : 'you\'ve each had 4 turns'}. A district goes to the color with the most voters in it.
-        Pack your ${count > 2 ? 'opponents\'' : 'opponent\'s'} voters into a few districts, and spread yours thin.</p>
-${count > 2 ? `        <div class="styles">
-          <button type="button" class="style-opt ${gxAtLarge ? '' : 'on'}" data-gx-large="no" aria-pressed="${!gxAtLarge}"><span class="style-icon">${I.gerry}</span><b>Standard</b><small>Every district is in one piece.</small></button>
-          <button type="button" class="style-opt ${gxAtLarge ? 'on' : ''}" data-gx-large="yes" aria-pressed="${gxAtLarge}"><span class="style-icon">${I.scatter}</span><b>At large</b><small>One district at a time may be scattered in pieces.</small></button>
-        </div>` : ''}</div>
+        Every district has to be in one piece, with about the same number of voters. Circles can join side to side or corner to corner.
+        The map starts with only 6 voters. After every round comes a <b>census</b>: two dice bring in 3 more of each color,
+        and a frozen district that's now too big or too small unfreezes.
+        After 4 rounds and a last census, the votes are counted. A district goes to the color with the most voters in it.
+        Pack your ${count > 2 ? 'opponents\'' : 'opponent\'s'} voters into a few districts, and spread yours thin.</p></div>
       ${gxBotButtons(count)}
       <button id="start" ${count < 2 || count > 3 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'Waiting for a second player. No one else here? Play against a bot.' : count > 3 ? 'gerryxander is for 2 or 3 players.' : count === 2 ? 'Ready when you are. A third player can join too, on a bigger map.' : 'Ready when you are.'}</p>`;
+      <p class="sub">${count < 2 ? 'Waiting for a second player. No one else here? Play against a bot.' : count > 3 ? 'gerryxander is for 2 or 3 players.' : count === 2 ? 'Ready when you are. A third player can join too.' : 'Ready when you are.'}</p>`;
   }
 
   function gxStage() {
@@ -2666,7 +2653,7 @@ ${count > 2 ? `        <div class="styles">
       return `<p class="sub">${color} ${gxLast()}</p>${gxCensusNote()}${gxBoard(g.map)}${gxProjection(g.map)}
         <p class="sub">Waiting for ${esc(g.turn)} to ${theirs}…</p>`;
     }
-    const open = gxOpen(), t = gxDistricts(gxDraft.map), errors = t.filter((x) => open.includes(x.d) && x.problem);
+    const open = gxOpen(), errors = gxErrors(gxDraft.map);
     if (gxNeeds()) {
       const some = g.freezable.length < gxOpen().length;
       return `<p class="sub">${color} ${gxLast()}</p>${gxCensusNote()}<p class="big">Your turn: freeze a district</p>
@@ -2674,39 +2661,32 @@ ${count > 2 ? `        <div class="styles">
         ${gxBoard(gxDraft.map)}${gxProjection(gxDraft.map)}`;
     }
     const last = open.length === 1, final = g.step + 1 >= g.maxMoves, none = g.step > 0 && gxDraft.freeze == null;
-    const loose = g.atLarge && t.find((x) => x.pieces > 1);
-    const large = !g.atLarge ? '' : loose && !open.includes(loose.d) ? ` District ${loose.d + 1} is the scattered one, so the rest must each be in one piece.` : ' One district may be scattered in pieces.';
-    const say = g.step === 0 ? `You draw the first map. Tap a district to select it, then drag from it to add squares. Each district needs ${gxNeed()}, in one piece.${large} Use “leave out” for squares you don't want in any district.`
-      : last ? `Freezing district ${gxDraft.freeze + 1} freezes the last one too, and the votes are counted.`
-      : `${none ? 'No district can be frozen this turn, so just redraw' : `District ${gxDraft.freeze + 1} is frozen. Now redraw`} the other ${open.length}: tap a district to select it, then drag from it to add squares. Each needs ${gxNeed()}.${large}${final ? ' <b>This is the last move: the votes are counted after it.</b>' : ''}`;
+    const how = 'tap a district to select it, then drag from it to add circles.', end = final ? ' <b>This is the last move: then comes the last census, and the vote.</b>' : '';
+    const say = g.step === 0 ? `You draw the first map: ${how} Each district needs ${gxNeed()}, in one piece.`
+      : last ? `Freezing district ${gxDraft.freeze + 1} freezes the last one too.${end || ' Turns are passed until a census unfreezes something.'}`
+      : `${none ? 'No district can be frozen this turn, so just redraw' : `District ${gxDraft.freeze + 1} is frozen. Now redraw`} the other ${open.length}: ${how} Each needs ${gxNeed()}.${end}`;
     return `<p class="sub">${color} ${g.step ? gxLast() : 'You\'re the cutter.'}</p>${gxCensusNote()}<p class="big">${g.step === 0 ? 'Draw the map' : last ? 'The last freeze' : none ? 'Redraw the map' : 'Redraw the rest'}</p>
       <p class="sub">${say}</p>
       ${gxBoard(gxDraft.map)}${last ? '' : gxPalette()}${gxProjection(gxDraft.map)}
-      ${errors.length ? `<ul class="gx-errors">${errors.map((x) => `<li>District ${x.d + 1} ${x.problem}.</li>`).join('')}</ul>` : ''}
-      <div class="row"><button type="button" id="gx-done" ${errors.length ? 'disabled' : ''}>${g.step === 0 ? 'Done' : last || final ? `${none ? 'Redraw' : 'Freeze'} and count the votes` : none ? 'Redraw' : 'Freeze and redraw'}</button>
+      ${errors.length ? `<ul class="gx-errors">${errors.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+      <div class="row"><button type="button" id="gx-done" ${errors.length ? 'disabled' : ''}>${g.step === 0 ? 'Done' : last ? 'Freeze' : none ? 'Redraw' : 'Freeze and redraw'}</button>
       ${errors.length ? '<button type="button" class="secondary" id="gx-fix">Make it legal</button>' : ''}
       ${last ? '' : '<button type="button" class="secondary" id="gx-clear">Clear the lines</button>'}
       <button type="button" class="secondary" id="gx-reset">Start over</button></div>`;
   }
 
   function gxHow() {
-    const g = state.gx, three = gxColors().length > 2;
-    const end = `Each district goes to the color with the most voters in it; a tie goes to nobody. Carry the most districts to win. If that's a tie, it goes to whoever has more of their own voters in the districts they carried.`;
-    if (gxSmall()) return `Each dot is a voter. A district must be in one piece (squares that touch side to side), and within 1 voter of the average (rounded): ${gxNeed()} now. Squares can be left out of every district; the people in them don't vote.
-        Freeze a district and redraw the rest, taking turns. After every 2 turns, a census: two dice (column a–f, row 1–6) place ${g.census ? g.census.events.length : 6} new voters, half of each color. A frozen district that's now too big or too small unfreezes.
-        When all ${g.seats} are frozen, or after ${g.maxMoves} turns and a last census, the votes are counted. ${end}`;
-    return `Each dot is 100 voters. A district must be in one piece (squares that touch side to side), within 15% of the average district: ${gxNeed()} now.${g.atLarge ? ' At large is on: one district at a time may be in several pieces.' : ''}
-        Squares can be left out of every district; the people in them don't vote.
-        Freeze a district and redraw the rest, taking turns. Every 3 moves, a census: two eight-sided dice (column a–h, row 1–8) place a new voter of each color, then pick two voters to move next door
-        (${three ? 'roll both dice again. The light one is the way: 1–2 north, 3–4 east, 5–6 south, 7–8 west. The dark one is the color: 1–2 red, 3–4 blue, 5–6 green, 7–8 roll again' : 'a third roll: 1 red north, 2 blue north, 3 red east, 4 blue east, 5 red south, 6 blue south, 7 red west, 8 blue west'}). A frozen district that falls out of bounds unfreezes.
-        When all 9 are frozen, or after ${g.maxMoves} moves, the votes are counted. ${end}`;
+    const g = state.gx;
+    return `Each dot is a voter. A district must be in one piece: its circles join side to side or corner to corner, but two districts can't cross at the same corner. It must be within 1 voter of the average (rounded): ${gxNeed()} now.
+        Freeze a district and redraw the rest, taking turns. After every ${g.censusEvery} turns, a census: two dice (column a–f, row 1–6) place 3 new voters of each color. A frozen district that's now too big or too small unfreezes. While every district is frozen, turns are passed.
+        After ${g.maxMoves} turns and a last census, the votes are counted. Each district goes to the color with the most voters in it; a tie goes to nobody. Carry the most districts to win. If that's a tie, it goes to whoever has more of their own voters in the districts they carried.`;
   }
 
   function renderGerry() {
     gxSync();
     const g = state.gx;
     app.innerHTML = `
-      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.gerry} ${g.counting ? 'The vote' : `Move ${g.step + 1} of up to ${g.maxMoves}`}</span></span><span>Frozen: ${Object.keys(g.frozen).length} of ${g.seats}</span></div>
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.gerry} ${g.counting ? 'The vote' : `Move ${g.step + 1} of ${g.maxMoves}`}</span></span><span>Frozen: ${Object.keys(g.frozen).length} of ${g.seats}</span></div>
       <section class="stage gx-stage">${gxStage()}</section>
       ${playerList()}
       <div class="card gx-rules"><label>How it works</label><p class="sub">${gxHow()}</p></div>
@@ -2732,26 +2712,39 @@ ${count > 2 ? `        <div class="styles">
     app.querySelectorAll('[data-brush]').forEach((b) => (b.onclick = () => { gxDraft.brush = Number(b.dataset.brush); renderGerry(); }));
   }
   /** Select a district and paint with it (or choose one to freeze) by tapping or dragging across the map. */
-  function gxTouch(e) {
-    const cell = (e.target.closest ? e.target : null)?.closest?.('.gx-board.live [data-cell]') ?? document.elementFromPoint(e.clientX, e.clientY)?.closest('.gx-board.live [data-cell]');
-    if (!cell || !gxDraft) return;
-    const i = Number(cell.dataset.cell), d = gxDraft.map[i];
+  function gxTouch(i, pressed) {
+    if (i == null || !gxDraft) return;
+    const d = gxDraft.map[i];
     if (gxNeeds()) {
-      if (e.type !== 'pointerdown' || !state.gx.freezable.includes(d)) return;
+      if (!pressed || !state.gx.freezable.includes(d)) return;
       gxDraft.freeze = d;
       if (gxFrozen().includes(gxDraft.brush)) gxDraft.brush = gxOpen()[0] ?? null;
+      gxPainting = null; // that tap froze it; the next one draws
       return renderGerry();
     }
     if (gxFrozen().includes(d) || gxDraft.brush == null || d === gxDraft.brush || gxOpen().length < 2) return;
-    // Pressing a district selects it, and dragging on from there adds squares to it. Blank squares, and any square while you're leaving squares out, are painted.
-    if (e.type === 'pointerdown' && d !== GX_OUT && gxDraft.brush !== GX_OUT) { gxDraft.brush = d; return renderGerry(); }
-    gxDraft.map[i] = gxDraft.brush;
+    // Pressing a district selects it, and dragging on from there adds circles to it. A blank circle is filled in.
+    if (pressed && d !== GX_OUT) gxDraft.brush = d;
+    else gxDraft.map[i] = gxDraft.brush;
     renderGerry();
   }
-  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.gx-board.live')) return; e.preventDefault(); gxPainting = true; gxTouch(e); });
-  document.addEventListener('pointermove', (e) => { if (gxPainting) gxTouch({ type: 'pointermove', clientX: e.clientX, clientY: e.clientY, target: document.elementFromPoint(e.clientX, e.clientY) ?? document.body }); });
-  document.addEventListener('pointerup', () => { gxPainting = false; });
-  document.addEventListener('pointercancel', () => { gxPainting = false; });
+  /** The square at a point of the screen. While dragging, only its circle counts, so you can slip between two corner to corner. */
+  function gxAt(x, y, circle) {
+    const b = document.querySelector('.gx-board.live')?.getBoundingClientRect();
+    if (!b) return null;
+    const S = state.gx.size, c = ((x - b.left) / b.width) * S, r = ((y - b.top) / b.height) * S;
+    if (c < 0 || r < 0 || c >= S || r >= S || (circle && Math.hypot((c % 1) - 0.5, (r % 1) - 0.5) > 0.42)) return null;
+    return Math.floor(r) * S + Math.floor(c);
+  }
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.gx-board.live')) return; e.preventDefault(); gxPainting = [e.clientX, e.clientY]; gxTouch(gxAt(e.clientX, e.clientY), true); });
+  document.addEventListener('pointermove', (e) => { // every circle on the way from the last point to this one
+    if (!gxPainting) return;
+    const [x, y] = gxPainting, dx = e.clientX - x, dy = e.clientY - y, n = Math.ceil(Math.hypot(dx, dy) / 12) || 1;
+    gxPainting = [e.clientX, e.clientY];
+    for (let k = 1; k <= n; k++) gxTouch(gxAt(x + (dx * k) / n, y + (dy * k) / n, true), false);
+  });
+  document.addEventListener('pointerup', () => { gxPainting = null; });
+  document.addEventListener('pointercancel', () => { gxPainting = null; });
 
   function screenGerry() {
     const g = state.gx, frozen = Object.keys(g.frozen).length, frame = gxFrame();
@@ -2762,7 +2755,7 @@ ${count > 2 ? `        <div class="styles">
         <p class="screen-say">${g.step === 0 ? `${esc(g.turn)} is drawing the first map.` : `${esc(g.turn)} is freezing a district and redrawing the rest.`}</p>
         <p class="screen-say">${gxLast()}</p>
         <p class="screen-say">Frozen: <b>${frozen} of ${g.seats}</b> · districts of <b>${gxNeed()}</b></p>
-        <p class="screen-say">${g.step || gxSmall() ? `Census in ${g.censusEvery - (g.step % g.censusEvery)} move${g.censusEvery - (g.step % g.censusEvery) > 1 ? 's' : ''}` : ''}</p>
+        <p class="screen-say">Census in ${g.censusEvery - (g.step % g.censusEvery)} move${g.censusEvery - (g.step % g.censusEvery) > 1 ? 's' : ''}</p>
         ${gxProjection(g.map)}
         <p class="gx-legend">${gxColors().map((c) => `<span class="gx-badge ${c}">${esc(gxWho(c))}: ${c}</span>`).join(' ')}</p></div></div>`;
   }
@@ -2775,14 +2768,14 @@ ${count > 2 ? `        <div class="styles">
     const first = colors.filter((c) => res.seats[c] === seats[0]), names = (list) => gxAnd(list.map((c) => esc(gxWho(c))));
     const winner = res.winner ?? (first.length === 1 ? first[0] : null); // (a game finished before there was a third color has no winner noted)
     const head = res.tiebreak ? `${esc(gxWho(winner))} wins the tiebreaker!` : winner ? `${esc(gxWho(winner))} wins ${seats.join('–')}!` : n > 2 && first.length < 3 ? `${names(first)} tie, ${seats.join('–')}!` : `It's a${n > 2 ? ' three-way' : ''} tie, ${seats.join('–')}!`;
-    const broke = res.tiebreak ? `${names(first)} carried ${seats[0]} districts each. Their own voters in those districts: ${gxAnd(first.sort((a, b) => res.own[b] - res.own[a]).map((c) => `<b class="gx-${c}">${people(res.own[c])} ${c}</b>`))}.` : '';
+    const broke = res.tiebreak ? `${names(first)} carried ${seats[0]} districts each. Their own voters in those districts: ${gxAnd(first.sort((a, b) => res.own[b] - res.own[a]).map((c) => `<b class="gx-${c}">${res.own[c]} ${c}</b>`))}.` : '';
     const lead = (x) => { const v = colors.map((c) => x[c]).sort((a, b) => b - a); return v[0] - v[1]; };
-    const rows = [...res.districts].sort((a, b) => a.d - b.d).map((x) => `<tr><td><span class="gx-chip" style="--sw:${GX_WON[x.winner]}"></span> ${x.d + 1}</td>${colors.map((c) => `<td class="gx-${c}">${people(x[c])}</td>`).join('')}
-      <td>${x.winner === 'tie' ? 'tied' : `<b class="gx-${x.winner}">${esc(gxWho(x.winner))}</b> by ${people(lead(x))}`}${g.frozen[x.d] ? `<br><small>frozen by ${esc(g.frozen[x.d])}</small>` : ''}</td></tr>`).join('');
-    const out = gxLeftOut(g.map), each = people(g.cells.reduce((t, c) => t + c.red, 0)); // the census adds one of each, so they're always level
+    const rows = [...res.districts].sort((a, b) => a.d - b.d).map((x) => `<tr><td><span class="gx-chip" style="--sw:${GX_WON[x.winner]}"></span> ${x.d + 1}</td>${colors.map((c) => `<td class="gx-${c}">${x[c]}</td>`).join('')}
+      <td>${x.winner === 'tie' ? 'tied' : `<b class="gx-${x.winner}">${esc(gxWho(x.winner))}</b> by ${lead(x)}`}${g.frozen[x.d] ? `<br><small>frozen by ${esc(g.frozen[x.d])}</small>` : ''}</td></tr>`).join('');
+    const each = g.cells.reduce((t, c) => t + c.red, 0); // the dice bring in the same number of each
     const board = `<div class="card"><label>Districts</label><table class="dil-history gx-results"><tr><th>District</th>${colors.map((c) => `<th>${c[0].toUpperCase()}${c.slice(1)}</th>`).join('')}<th>Carried</th></tr>${rows}</table></div>`;
     return `${winner ? stConfetti() : ''}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${head}</p>
-      <p class="${big ? 'screen-say' : 'sub'}">${broke || `${n > 2 ? 'Each color' : 'Both colors'} had exactly ${each} voters. The districts decided it.`}${gxCount(out) && !(big && broke) ? ` ${gxVoters(out)} voters were left out.` : ''}</p>
+      <p class="${big ? 'screen-say' : 'sub'}">${broke || `${n > 2 ? 'Each color' : 'Both colors'} had exactly ${each} voters. The districts decided it.`}</p>
       ${big ? `<div class="gx-screen done">${gxBoard(g.map, { result: res.districts, big: true })}<div class="gx-side"><div class="final-board card"><label>Districts carried</label>${playerList()}</div></div></div>` : `${gxBoard(g.map, { result: res.districts })}<div class="card"><label>Districts carried</label>${playerList()}</div>${board}`}`;
   }
   function renderGxOver() {
@@ -4248,7 +4241,7 @@ ${count > 2 ? `        <div class="styles">
         : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}
       <button class="secondary" id="share">Copy invite link</button>`;
     document.getElementById('leave').onclick = leave;
-    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : state.game === 'corpse' ? passMode : state.game === 'simpatico' ? simStyle : fourMode, level: antLevel, deck: simDeck, atLarge: gxAtLarge }));
+    document.getElementById('start')?.addEventListener('click', () => socket.emit('start', { style: chosenStyle[1], scoring: chosenScoring, flatValue: chosenFlatValue, mode: state.game === 'anthill' ? antMode : state.game === 'corpse' ? passMode : state.game === 'simpatico' ? simStyle : fourMode, level: antLevel, deck: simDeck }));
     wireStylePicker();
     app.querySelectorAll('[data-gm]').forEach((b) => (b.onclick = () => {
       if (confirm(`Make ${b.dataset.gm} the game master? You'll become a player.`)) socket.emit('makeGM', { name: b.dataset.gm });
