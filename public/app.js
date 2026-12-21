@@ -2440,7 +2440,9 @@
   document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-bot]'); if (b) socket.emit('add-bot', { add: b.dataset.bot === 'add' }); });
 
   // ---------- gerryxander ----------
-  const GX_FILL = ['#f6d55c', '#a8d8a0', '#f6b26b', '#c9b3e6', '#9ed9d6', '#f4b6c2', '#e2c9a0', '#d4e88a', '#b8c4d6'];
+  // District colors, chosen to be as far apart as they can be (with red-green color blindness too) without hiding the dots.
+  const GX_FILLS = { 5: ['#f5e839', '#47b5fa', '#e9a73f', '#b8f1e4', '#e49cc4'], 9: ['#f5e839', '#7eb6c0', '#daa89f', '#cbb2f8', '#a8c515', '#3bf4f4', '#d583f8', '#c8efce', '#e5ca7e'] };
+  const gxFill = (d) => GX_FILLS[state.gx.seats][d];
   const GX_OUT = -1; // a square left out of every district
   let gxAtLarge = sessionStorage.getItem('gxAtLarge') === 'yes'; // the game master's choice, in the lobby
   const GX_WON = { red: '#f2c3c3', blue: '#c3d3f2', green: '#c0e3cb', tie: '#dcdcdc' };
@@ -2507,14 +2509,17 @@
   function gxBoard(map, { result = null, big = false, frame = null } = {}) {
     const g = state.gx, size = g.size, frozen = gxFrozen(), freezing = gxNeeds() && !frame;
     const live = gxMine() && !result && !frame;
+    const chosen = live && !gxNeeds() && gxOpen().length > 1 ? gxDraft.brush : null; // the district you're painting is outlined
+    const label = {}; // each district's number goes in its first square
+    map.forEach((d, i) => { if (d !== GX_OUT) label[d] ??= i; });
     const cells = (frame?.cells ?? g.cells).map((c, i) => {
       const d = map[i], r = Math.floor(i / size), col = i % size;
       const edge = (j, ok) => (!ok || map[j] !== d ? ' gx-edge' : '');
-      const cls = `gx-cell${edge(i - size, r > 0).replace('edge', 'et')}${edge(i + size, r < size - 1).replace('edge', 'eb')}${edge(i - 1, col > 0).replace('edge', 'el')}${edge(i + 1, col < size - 1).replace('edge', 'er')}${frozen.includes(d) && !result ? ' frz' : ''}${freezing && g.freezable.includes(d) && !frozen.includes(d) ? ' pick' : ''}${frame?.hi === i ? ' hit' : ''}${frame?.from === i ? ' left' : ''}${d === GX_OUT ? ' out' : ''}`;
-      const fill = d === GX_OUT ? 'transparent' : result ? GX_WON[result[d].winner] : GX_FILL[d];
+      const cls = `gx-cell${edge(i - size, r > 0).replace('edge', 'et')}${edge(i + size, r < size - 1).replace('edge', 'eb')}${edge(i - 1, col > 0).replace('edge', 'el')}${edge(i + 1, col < size - 1).replace('edge', 'er')}${frozen.includes(d) && !result ? ' frz' : ''}${freezing && g.freezable.includes(d) && !frozen.includes(d) ? ' pick' : ''}${frame?.hi === i ? ' hit' : ''}${frame?.from === i ? ' left' : ''}${d === GX_OUT ? ' out' : ''}${chosen === d ? ' sel' : ''}`;
+      const fill = d === GX_OUT ? 'transparent' : result ? GX_WON[result[d].winner] : gxFill(d);
       const fresh = frame?.fresh?.i === i ? frame.fresh.color : null;
       const dot = (color, n) => [...Array(n)].map((_, k) => `<i class="gx-dot ${color}${fresh === color && k === n - 1 ? ' new' : ''}"></i>`).join('');
-      return `<div class="${cls}" data-cell="${i}" style="background:${fill}">${Object.keys(c).map((color) => dot(color, c[color])).join('')}</div>`;
+      return `<div class="${cls}" data-cell="${i}" style="background:${fill}">${label[d] === i ? `<b class="gx-num">${d + 1}</b>` : ''}${Object.keys(c).map((color) => dot(color, c[color])).join('')}</div>`;
     }).join('');
     return `<div class="gx-wrap ${big ? 'big' : ''}" style="--gx-n:${size}"><div class="gx-cols" aria-hidden="true">${[...'abcdefgh'].slice(0, size).map((x) => `<span>${x}</span>`).join('')}</div>
       <div class="gx-rows" aria-hidden="true">${[...Array(size)].map((_, k) => `<span>${k + 1}</span>`).join('')}</div>
@@ -2607,7 +2612,7 @@
     const t = gxDistricts(gxDraft.map), out = gxLeftOut(gxDraft.map);
     return `<div class="gx-palette">${gxOpen().map((d) => {
       const x = t[d];
-      return `<button type="button" class="gx-swatch ${gxDraft.brush === d ? 'on' : ''}" data-brush="${d}" style="--sw:${GX_FILL[d]}" aria-pressed="${gxDraft.brush === d}">
+      return `<button type="button" class="gx-swatch ${gxDraft.brush === d ? 'on' : ''}" data-brush="${d}" style="--sw:${gxFill(d)}" aria-pressed="${gxDraft.brush === d}">
         <span class="gx-chip"></span><b>${d + 1}</b><small>${people(x.n)}</small>${x.problem ? I.cross : `<i class="gx-dot ${x.winner}"></i>`}</button>`;
     }).join('')}<button type="button" class="gx-swatch gx-leave ${gxDraft.brush === GX_OUT ? 'on' : ''}" data-brush="${GX_OUT}" aria-pressed="${gxDraft.brush === GX_OUT}">
         <span class="gx-chip"></span><b>Leave out</b><small>${people(gxCount(out))}</small></button></div>`;
@@ -2671,15 +2676,16 @@ ${count > 2 ? `        <div class="styles">
     const last = open.length === 1, final = g.step + 1 >= g.maxMoves, none = g.step > 0 && gxDraft.freeze == null;
     const loose = g.atLarge && t.find((x) => x.pieces > 1);
     const large = !g.atLarge ? '' : loose && !open.includes(loose.d) ? ` District ${loose.d + 1} is the scattered one, so the rest must each be in one piece.` : ' One district may be scattered in pieces.';
-    const say = g.step === 0 ? `You draw the first map. Pick a district below, then tap or drag across squares to paint them. Each district needs ${gxNeed()}, in one piece.${large} Use “leave out” for squares you don't want in any district.`
+    const say = g.step === 0 ? `You draw the first map. Tap a district to select it, then drag from it to add squares. Each district needs ${gxNeed()}, in one piece.${large} Use “leave out” for squares you don't want in any district.`
       : last ? `Freezing district ${gxDraft.freeze + 1} freezes the last one too, and the votes are counted.`
-      : `${none ? 'No district can be frozen this turn, so just redraw' : `District ${gxDraft.freeze + 1} is frozen. Now redraw`} the other ${open.length}: pick a district, then tap or drag to paint. Each needs ${gxNeed()}.${large}${final ? ' <b>This is the last move: the votes are counted after it.</b>' : ''}`;
+      : `${none ? 'No district can be frozen this turn, so just redraw' : `District ${gxDraft.freeze + 1} is frozen. Now redraw`} the other ${open.length}: tap a district to select it, then drag from it to add squares. Each needs ${gxNeed()}.${large}${final ? ' <b>This is the last move: the votes are counted after it.</b>' : ''}`;
     return `<p class="sub">${color} ${g.step ? gxLast() : 'You\'re the cutter.'}</p>${gxCensusNote()}<p class="big">${g.step === 0 ? 'Draw the map' : last ? 'The last freeze' : none ? 'Redraw the map' : 'Redraw the rest'}</p>
       <p class="sub">${say}</p>
       ${gxBoard(gxDraft.map)}${last ? '' : gxPalette()}${gxProjection(gxDraft.map)}
       ${errors.length ? `<ul class="gx-errors">${errors.map((x) => `<li>District ${x.d + 1} ${x.problem}.</li>`).join('')}</ul>` : ''}
       <div class="row"><button type="button" id="gx-done" ${errors.length ? 'disabled' : ''}>${g.step === 0 ? 'Done' : last || final ? `${none ? 'Redraw' : 'Freeze'} and count the votes` : none ? 'Redraw' : 'Freeze and redraw'}</button>
       ${errors.length ? '<button type="button" class="secondary" id="gx-fix">Make it legal</button>' : ''}
+      ${last ? '' : '<button type="button" class="secondary" id="gx-clear">Clear the lines</button>'}
       <button type="button" class="secondary" id="gx-reset">Start over</button></div>`;
   }
 
@@ -2717,9 +2723,15 @@ ${count > 2 ? `        <div class="styles">
       });
     });
     document.getElementById('gx-reset')?.addEventListener('click', () => { gxDraft = null; renderGerry(); });
+    document.getElementById('gx-clear')?.addEventListener('click', () => { // every line that isn't frozen; the voters stay where they are
+      const frozen = gxFrozen();
+      gxDraft.map = gxDraft.map.map((d) => (frozen.includes(d) ? d : GX_OUT));
+      gxDraft.brush = gxOpen()[0];
+      renderGerry();
+    });
     app.querySelectorAll('[data-brush]').forEach((b) => (b.onclick = () => { gxDraft.brush = Number(b.dataset.brush); renderGerry(); }));
   }
-  /** Paint (or choose a district to freeze) by tapping or dragging across the map. */
+  /** Select a district and paint with it (or choose one to freeze) by tapping or dragging across the map. */
   function gxTouch(e) {
     const cell = (e.target.closest ? e.target : null)?.closest?.('.gx-board.live [data-cell]') ?? document.elementFromPoint(e.clientX, e.clientY)?.closest('.gx-board.live [data-cell]');
     if (!cell || !gxDraft) return;
@@ -2731,6 +2743,8 @@ ${count > 2 ? `        <div class="styles">
       return renderGerry();
     }
     if (gxFrozen().includes(d) || gxDraft.brush == null || d === gxDraft.brush || gxOpen().length < 2) return;
+    // Pressing a district selects it, and dragging on from there adds squares to it. Blank squares, and any square while you're leaving squares out, are painted.
+    if (e.type === 'pointerdown' && d !== GX_OUT && gxDraft.brush !== GX_OUT) { gxDraft.brush = d; return renderGerry(); }
     gxDraft.map[i] = gxDraft.brush;
     renderGerry();
   }

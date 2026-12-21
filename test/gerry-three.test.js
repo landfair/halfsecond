@@ -125,7 +125,7 @@ function checkResult(st) {
 
   // Someone leaves on their turn: the other two play on, and they get their turns again if they come back.
   await begin(false);
-  while (A.state.gx.turn !== 'Cy') await P[A.state.gx.turn].go().then(() => A.until((s) => s.gx.last, 'moved'));
+  while (A.state.gx.turn !== 'Cy') { const g = A.state.gx; await P[g.turn].until((s) => s.gx.step === g.step, 'up to date'); await P[g.turn].go(); await A.until((s) => s.gx.step > g.step, 'moved'); }
   const step = A.state.gx.step;
   C.s.emit('leave');
   await A.until((s) => s.gx.turn !== 'Cy' && s.gx.step === step, 'the turn passes on');
