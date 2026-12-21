@@ -67,11 +67,19 @@ The expensive dish is worse value (0.8 hedons a dollar against 1.0), but you pay
 
 ## gerryxander
 
-A two-player game about drawing districts, played by cut and freeze (after Pegden, Procaccia and Yu's "I-cut-you-freeze" protocol). The map is 8 × 8 towns, each with up to 4 dots, and each dot is 100 voters: exactly 4,500 red and 4,500 blue, clustered into towns of each party. It has to be split into 9 districts of 900 to 1,100 people, each in one piece (squares joined side to side).
+A two-player game about drawing districts, played by cut and freeze (after Pegden, Procaccia and Yu's "I-cut-you-freeze" protocol). The map is 8 × 8 towns, each with up to 4 dots, and each dot is 100 voters: 4,500 red and 4,500 blue to start, clustered into towns of each party. It has to be split into 9 districts, each in one piece (squares joined side to side) and within 15% of the average district, in whole dots (900 to 1,100 people at the start).
 
-One player is red and the other blue; the cutter is picked at random and turns a plain starting map into any 9 legal districts. Then the players take turns: freeze one district that isn't frozen (it can never change again), and redraw everything else that isn't frozen. When two are left, freezing one freezes the other, and the votes are counted: each district goes to the color with more voters in it (a tie goes to neither), and whoever carries more districts wins. The trick is to pack your opponent's voters into a few lopsided districts and spread yours thinly across many.
+One player is red and the other blue; the cutter is picked at random and turns a plain starting map into any 9 legal districts. Then the players take turns: freeze one district that isn't frozen, and redraw everything else that isn't frozen. When two are left, freezing one freezes the other. When all 9 are frozen, or after 16 moves, the votes are counted: each district goes to the color with more voters in it (a tie goes to neither), and whoever carries more districts wins. The trick is to pack your opponent's voters into a few lopsided districts and spread yours thinly across many.
 
-On the phone you pick a district's color and tap or drag across squares to paint it; the app checks each district's size and shape as you go, and shows how the vote would go if it were held now. The rules engine (the map generator and the legality checks) is in `gerry.js`. This is a prototype: there's no population growth or migration yet.
+**The census** comes after every 3 moves, and is rolled with two eight-sided dice, so it works the same way on a table. One die is the column (a–h), the other the row (1–8, top to bottom):
+
+1. A new red voter, then a new blue voter, moves in: roll for a square, and roll again if it's full (4 dots).
+2. Two voters move next door: roll for a square (again if nobody there can move), then roll one die for who goes where: 1 red north, 2 blue north, 3 red east, 4 blue east, 5 red south, 6 blue south, 7 red west, 8 blue west. Roll again if that way is off the board or full. If there's no voter of that color, the other color goes.
+3. The average has grown, so the legal range can shift. A frozen district that's now out of bounds unfreezes. If no legal map is possible, the most recently frozen districts unfreeze, one at a time, until there is one.
+
+Only a district that's within bounds, and leaves a legal map possible for the rest, can be frozen. Every screen plays the dice back from the server's rolls.
+
+On the phone you pick a district's color and tap or drag across squares to paint it; the app checks each district's size and shape as you go, and shows how the vote would go if it were held now. "Make it legal" nudges a draft into a legal map (not a good one). The rules engine (the map generator, the legality checks, the census and the repair search) is in `gerry.js`.
 
 ## Bots in the dilemma games
 

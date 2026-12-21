@@ -2,6 +2,8 @@
 // Each square (a town) holds up to 4 dots, each dot 100 voters. There are exactly 90 dots, 45 of each color, so
 // the map splits into 9 districts of 900–1,100 voters (9–11 dots), each made of orthogonally connected squares.
 // Districts are numbered 0–8 for good: a redrawn district takes one of the numbers that aren't frozen.
+// As the game goes on, a census adds voters and moves some (see grow), so a district's legal size is measured
+// against the average: within 15% of it, in whole dots. At the start (90 dots) that's 9–11 dots.
 const SIZE = 8;
 const SQUARES = SIZE * SIZE;
 const SEATS = 9;
@@ -9,6 +11,13 @@ const MIN_DOTS = 9;
 const MAX_DOTS = 11;
 const TOTAL = 90;
 const PER_SQUARE = 4;
+const TOLERANCE = 0.15;
+const total = (cells) => cells.reduce((s, c) => s + c.red + c.blue, 0);
+/** The smallest and largest legal district, in dots, for a map with these voters. */
+const band = (cells) => { const avg = total(cells) / SEATS; return [Math.ceil(avg * (1 - TOLERANCE) - 1e-9), Math.floor(avg * (1 + TOLERANCE) + 1e-9)]; };
+const people = (n) => (n * 100).toLocaleString('en-US');
+/** How many dots a district holds. */
+const population = (map, cells, d) => map.reduce((s, x, i) => s + (x === d ? cells[i].red + cells[i].blue : 0), 0);
 
 const neighbors = (i) => {
   const r = Math.floor(i / SIZE), c = i % SIZE, out = [];
@@ -77,20 +86,20 @@ function generate(rand = Math.random) {
 /**
  * Is `map` a legal districting of the squares outside the frozen districts? Frozen squares are taken from `old`;
  * every other square must carry one of the unfrozen district numbers, each of which must be used, connected, and
- * hold 9–11 dots. Returns { ok, map, errors }.
+ * be within the band. Returns { ok, map, errors }.
  */
 function check(map, old, cells, frozen) {
   const open = [...Array(SEATS).keys()].filter((d) => !frozen.includes(d));
   if (!Array.isArray(map) || map.length !== SQUARES) return { ok: false, errors: ['That isn’t a whole map.'] };
   const out = map.map((d, i) => (frozen.includes(old[i]) ? old[i] : d));
-  const errors = [];
+  const errors = [], [lo, hi] = band(cells);
   if (out.some((d, i) => !frozen.includes(old[i]) && !open.includes(d))) return { ok: false, errors: ['Every square has to be in a district.'] };
   for (const d of open) {
     const squares = out.map((x, i) => (x === d ? i : -1)).filter((i) => i >= 0);
     if (!squares.length) { errors.push({ d, text: 'is empty' }); continue; }
     const n = squares.reduce((s, i) => s + dots(cells[i]), 0);
-    if (n < MIN_DOTS) errors.push({ d, text: `has only ${(n * 100).toLocaleString('en-US')} people (900 at least)` });
-    if (n > MAX_DOTS) errors.push({ d, text: `has ${(n * 100).toLocaleString('en-US')} people (1,100 at most)` });
+    if (n < lo) errors.push({ d, text: `has only ${people(n)} people (${people(lo)} at least)` });
+    if (n > hi) errors.push({ d, text: `has ${people(n)} people (${people(hi)} at most)` });
     const seen = new Set([squares[0]]), todo = [squares[0]];
     while (todo.length) for (const j of neighbors(todo.pop())) if (out[j] === d && !seen.has(j)) { seen.add(j); todo.push(j); }
     if (seen.size !== squares.length) errors.push({ d, text: 'is in more than one piece' });
@@ -107,4 +116,83 @@ function tally(map, cells) {
   });
 }
 
-module.exports = { SIZE, SQUARES, SEATS, MIN_DOTS, MAX_DOTS, TOTAL, PER_SQUARE, neighbors, generate, check, tally };
+/**
+ * The census, played with two eight-sided dice as it would be on a table. One die gives the column (a–h, left to
+ * right), the other the row (1–8, top to bottom).
+ * - Two new voters move in, one red and one blue: roll for a square, rerolling while it's full.
+ * - Then two voters move next door: roll for a square, rerolling until it has a voter with an open square beside it;
+ *   then roll one die for who goes where: 1 red north, 2 blue north, 3 red east, 4 blue east, 5 red south,
+ *   6 blue south, 7 red west, 8 blue west. Reroll if that way is off the board or full; if there's no voter of
+ *   that color in the square, the other color goes.
+ * Changes `cells`, and returns every roll, so the screens can play them back: { events: [...] }.
+ */
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // north, east, south, west, as [column, row] steps
+function grow(cells, rand = Math.random) {
+  const d8 = () => 1 + Math.floor(rand() * 8), room = (i) => dots(cells[i]) < PER_SQUARE;
+  const step = (i, dir) => { const c = (i % SIZE) + DIRS[dir][0], r = Math.floor(i / SIZE) + DIRS[dir][1]; return c >= 0 && c < SIZE && r >= 0 && r < SIZE ? r * SIZE + c : -1; };
+  const square = (ok) => {
+    const rolls = [];
+    for (let t = 0; t < 500; t++) { const c = d8(), r = d8(), i = (r - 1) * SIZE + (c - 1); rolls.push([c, r]); if (ok(i)) return { i, rolls }; }
+    return null; // can't happen with fewer than about 250 voters
+  };
+  const events = [];
+  for (const color of ['red', 'blue']) {
+    const at = square(room);
+    if (!at) continue;
+    cells[at.i][color]++;
+    events.push({ kind: 'add', color, rolls: at.rolls, i: at.i });
+  }
+  for (let n = 0; n < 2; n++) {
+    const at = square((i) => dots(cells[i]) > 0 && DIRS.some((_, k) => step(i, k) >= 0 && room(step(i, k))));
+    if (!at) continue;
+    const turns = [];
+    let to = -1, face;
+    while (to < 0) { face = d8(); turns.push(face); const j = step(at.i, Math.floor((face - 1) / 2)); if (j >= 0 && room(j)) to = j; }
+    let color = face % 2 ? 'red' : 'blue';
+    if (!cells[at.i][color]) color = color === 'red' ? 'blue' : 'red';
+    cells[at.i][color]--; cells[to][color]++;
+    events.push({ kind: 'move', color, rolls: at.rolls, turns, from: at.i, to });
+  }
+  return { events };
+}
+
+/** A square's name on the board: column a–h, row 1–8 (top to bottom). */
+const squareName = (i) => `${'abcdefgh'[i % SIZE]}${Math.floor(i / SIZE) + 1}`;
+
+/**
+ * Look for a legal map that keeps the frozen districts, starting from `map`: a local search that moves one square at a
+ * time from a district to a neighboring one, preferring moves that bring the districts closer to legal. Returns the
+ * legal map, or null if it found none. Used to make sure a census never leaves the players without a legal move.
+ */
+function repair(map, cells, frozen, rand = Math.random, tries = 20, steps = 3000) {
+  const [lo, hi] = band(cells), open = [...Array(SEATS).keys()].filter((d) => !frozen.includes(d));
+  const badness = (m) => {
+    let b = 0;
+    for (const d of open) {
+      const sq = m.map((x, i) => (x === d ? i : -1)).filter((i) => i >= 0);
+      if (!sq.length) { b += 100; continue; }
+      const n = sq.reduce((t, i) => t + dots(cells[i]), 0);
+      b += n < lo ? lo - n : n > hi ? n - hi : 0;
+      const seen = new Set([sq[0]]), todo = [sq[0]];
+      while (todo.length) for (const j of neighbors(todo.pop())) if (m[j] === d && !seen.has(j)) { seen.add(j); todo.push(j); }
+      b += (sq.length - seen.size) * 3;
+    }
+    return b;
+  };
+  for (let t = 0; t < tries; t++) {
+    let m = [...map], b = badness(m);
+    for (let k = 0; k < steps && b > 0; k++) {
+      const i = Math.floor(rand() * SQUARES);
+      if (frozen.includes(m[i])) continue;
+      const to = [...neighbors(i).map((j) => m[j]).filter((d) => d !== m[i] && !frozen.includes(d)), ...open.filter((d) => !m.includes(d))];
+      if (!to.length) continue;
+      const next = [...m]; next[i] = to[Math.floor(rand() * to.length)];
+      const nb = badness(next);
+      if (nb <= b || rand() < 0.02) { m = next; b = nb; }
+    }
+    if (b === 0 && check(m, m, cells, frozen).ok) return m;
+  }
+  return null;
+}
+
+module.exports = { repair, squareName, SIZE, SQUARES, SEATS, MIN_DOTS, MAX_DOTS, TOTAL, PER_SQUARE, TOLERANCE, neighbors, generate, check, tally, band, total, population, grow };

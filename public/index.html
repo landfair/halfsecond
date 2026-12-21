@@ -1144,6 +1144,11 @@
     --display: "Libre Baskerville", Georgia, serif; --display-weight: 700; font-family: "IBM Plex Sans", system-ui, sans-serif;
     background: linear-gradient(#e3e7ef 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, #e3e7ef 1px, transparent 1px) 0 0 / 24px 24px, var(--page);
   }
+  .gx-wrap { display: grid; grid-template-columns: 14px 1fr; grid-template-rows: 14px auto; width: 100%; max-width: 394px; margin: 10px auto; }
+  .gx-cols { grid-column: 2; display: grid; grid-template-columns: repeat(8, 1fr); padding: 0 3px; } .gx-rows { grid-column: 1; grid-row: 2; display: grid; grid-template-rows: repeat(8, 1fr); padding: 3px 0; }
+  .gx-cols span, .gx-rows span { font: 600 11px/14px var(--body, sans-serif); text-align: center; align-self: center; opacity: .55; }
+  .gx-wrap.big { grid-template-columns: 18px 1fr; grid-template-rows: 18px auto; } .gx-wrap.big span { font-size: 14px; line-height: 18px; }
+  .gx-wrap .gx-board { grid-column: 2; grid-row: 2; margin: 0; max-width: none; }
   .gx-board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; max-width: 380px; margin: 10px auto; aspect-ratio: 1; border: 3px solid #1f2a44; touch-action: none; user-select: none; -webkit-user-select: none; }
   .gx-board.big { max-width: 470px; }
   .gx-cell { position: relative; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; padding: 2px; border: 1px solid rgba(31,42,68,.12); }
@@ -1163,8 +1168,27 @@
   .chips.gx-party.red { background: #d1343b; color: #fff; } .chips.gx-party.blue { background: #2459b3; color: #fff; }
   .gx-errors { color: #b3261e; margin: 6px auto; max-width: 380px; padding-left: 18px; font-size: 15px; }
   .gx-screen { display: flex; gap: 24px; align-items: flex-start; justify-content: center; width: 100%; }
-  .gx-screen .gx-board { margin: 0; flex: none; width: 470px; }
-  .gx-screen.done .gx-board { width: 430px; }
+  .gx-screen .gx-wrap { margin: 0; flex: none; width: 470px; max-width: none; }
+  .gx-screen.done .gx-wrap { width: 430px; }
+  .gx-side .final-board .players { grid-template-columns: 1fr; } .gx-side .final-board .chips { display: inline-block; }
+  .gx-cell.hit { box-shadow: inset 0 0 0 4px #5a3fa0; animation: gx-hit .5s ease-out; z-index: 1; }
+  .gx-cell.left { box-shadow: inset 0 0 0 3px rgba(90,63,160,.5); }
+  @keyframes gx-hit { from { box-shadow: inset 0 0 0 14px rgba(90,63,160,.6); } }
+  .gx-dot.new { animation: gx-drop .55s cubic-bezier(.3,1.6,.5,1); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #5a3fa0; }
+  @keyframes gx-drop { from { transform: translateY(-26px) scale(1.6); opacity: 0; } }
+  .gx-dice, .gx-census, .gx-cols, .gx-rows, .gx-palette, .gx-proj, .gx-side { font-variant-numeric: lining-nums; }
+  .gx-dice { text-align: center; margin: 4px auto 0; max-width: 380px; }
+  .gx-dice-title { font-weight: 700; margin: 0 0 6px; } .gx-dice-note { min-height: 1.4em; margin: 6px 0 0; }
+  .gx-dice-row { display: flex; gap: 18px; justify-content: center; }
+  .gx-die-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; } .gx-die-wrap small { font-size: 13px; opacity: .8; min-height: 1.2em; }
+  .gx-die { width: 60px; height: 54px; overflow: visible; }
+  .gx-die polygon { fill: #fff; stroke: #1f2a44; stroke-width: 3.5; stroke-linejoin: round; } .gx-die text { font: 700 24px var(--display, serif); fill: #1f2a44; text-anchor: middle; }
+  .gx-die.dark polygon { fill: #1f2a44; } .gx-die.dark text { fill: #fff; }
+  .gx-die.rolling { animation: gx-tumble .15s linear infinite alternate; }
+  @keyframes gx-tumble { from { transform: rotate(-16deg) translateY(-4px); } to { transform: rotate(16deg) translateY(2px); } }
+  .gx-dice.big { max-width: none; text-align: left; } .gx-dice.big .gx-dice-title { font-size: 26px; } .gx-dice.big .gx-dice-row { justify-content: flex-start; gap: 28px; margin: 18px 0; }
+  .gx-dice.big .gx-die { width: 110px; height: 100px; } .gx-dice.big small { font-size: 20px; } .gx-dice.big .gx-dice-note { font-size: 24px; }
+  .gx-census { font-size: 14px; background: rgba(90,63,160,.08); border-left: 3px solid #5a3fa0; padding: 6px 10px; margin: 6px auto; max-width: 380px; text-align: left; }
   .gx-side { flex: 1; max-width: 360px; text-align: left; } .gx-side .screen-say { margin: 6px 0; text-align: left; }
   body.screen .gx-title { font-size: 60px; margin: 0 0 8px; text-align: left; } body.screen .gx-proj { font-size: 22px; text-align: left; }
   .gx-results td { font-variant-numeric: tabular-nums; }

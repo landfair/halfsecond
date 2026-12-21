@@ -106,45 +106,71 @@ function nudge(gx, frozen) {
   assert.deepEqual(A.state.gx.map, first);
   assert.equal(A.state.gx.turn, second.name);
 
-  // Freeze and redraw, taking turns, until every district is frozen.
-  let turn = second;
+  // Freeze and redraw, taking turns, until every district is frozen or the moves run out. Every 3 moves a census
+  // adds a red and a blue voter and moves two, which can unfreeze districts that fall out of bounds.
+  let turn = second, censuses = 0;
   while (A.state.phase === 'gx-turn') {
     g = turn.state.gx;
     const frozen = Object.keys(g.frozen).map(Number), open = [...Array(9).keys()].filter((d) => !frozen.includes(d));
-    // Freezing a district that's already frozen, or none, is refused.
+    const [lo, hi] = Gerry.band(g.cells);
+    assert.deepEqual(g.band, [lo, hi]);
+    for (const d of g.freezable) { const n = Gerry.population(g.map, g.cells, d); assert.ok(n >= lo && n <= hi, 'only a district within bounds can be frozen'); }
+    // Freezing a district that's already frozen, one out of bounds, or none when one can be, is refused.
     if (frozen.length) assert.equal((await turn.move({ freeze: frozen[0], map: g.map })).ok, false);
-    assert.equal((await turn.move({ freeze: null, map: g.map })).ok, false);
-    const pick = open[0], after = [...frozen, pick];
+    const outside = open.find((d) => !g.freezable.includes(d));
+    if (outside != null) assert.match((await turn.move({ freeze: outside, map: g.map })).error, /can’t be frozen/);
+    if (g.freezable.length) assert.equal((await turn.move({ freeze: null, map: g.map })).ok, false);
+    const pick = g.freezable[0] ?? null, after = pick == null ? frozen : [...frozen, pick];
+    const legal = after.length === 9 ? g.map : Gerry.repair(g.map, g.cells, after);
+    if (after.length < 9) { // the "make it legal" helper returns a legal map that keeps every frozen district
+      const fix = await new Promise((r) => turn.s.emit('gx-fix', { freeze: pick, map: g.map.map(() => open[0]) }, r));
+      assert.ok(fix.ok, fix.error);
+      assert.ok(Gerry.check(fix.map, g.map, g.cells, after).ok);
+      assert.deepEqual(fix.map.filter((_, i) => after.includes(g.map[i])), g.map.filter((d) => after.includes(d)));
+    }
+    assert.ok(legal, 'the server promises a legal map exists');
     // Changing a frozen square is ignored: it keeps its district.
-    const tamper = [...g.map];
-    const fi = g.map.findIndex((d) => d === pick);
-    tamper[fi] = open[1] ?? pick;
-    const next = nudge({ ...g, map: g.map }, after) ?? g.map;
-    const m = [...next]; m[fi] = tamper[fi];
+    const fi = pick == null ? -1 : g.map.findIndex((d) => d === pick), m = [...legal];
+    if (fi >= 0) m[fi] = open.find((d) => d !== pick) ?? pick;
     const res = await turn.move({ freeze: pick, map: m });
     assert.ok(res.ok, res.error);
     const step = g.step;
     await A.until((s) => s.phase === 'over' || s.gx.step === step + 1, 'move in');
+    const now = A.state.gx;
+    if (fi >= 0) assert.equal(now.map[fi], pick, 'frozen squares never change');
     if (A.state.phase === 'gx-turn') {
-      assert.equal(A.state.gx.map[fi], pick, 'frozen squares never change');
-      assert.equal(A.state.gx.frozen[pick], turn.name);
+      if ((step + 1) % 3 === 0) {
+        censuses++;
+        assert.equal(now.census.step, step + 1);
+        assert.equal(Gerry.total(now.cells), Gerry.total(g.cells) + 2, 'a census adds one voter of each color');
+        assert.equal(now.cells.reduce((t, c) => t + c.red, 0), g.cells.reduce((t, c) => t + c.red, 0) + 1);
+        assert.ok(now.cells.every((c) => c.red + c.blue <= 4));
+        const [l2, h2] = Gerry.band(now.cells);
+        for (const d of Object.keys(now.frozen).map(Number)) { const n = Gerry.population(now.map, now.cells, d); assert.ok(n >= l2 && n <= h2, 'frozen districts out of bounds unfreeze'); }
+        for (const d of now.census.unfrozen) assert.ok(!(d in now.frozen));
+        assert.ok(Gerry.repair(now.map, now.cells, Object.keys(now.frozen).map(Number)), 'a legal map still exists');
+      } else {
+        assert.deepEqual(now.cells, g.cells, 'no census between');
+        if (pick != null) assert.equal(now.frozen[pick], turn.name);
+      }
     }
     turn = P[other(turn.name)];
   }
+  assert.ok(censuses >= 2, 'at least two censuses');
 
-  // The vote: every district frozen, each carried by its majority, and the seats are the scores.
+  // The vote: every district frozen (or the moves ran out), each carried by its majority, and the seats are the scores.
   g = A.state.gx;
   assert.equal(Object.keys(g.frozen).length, 9);
-  assert.equal(g.step, 9, 'the first map and 8 freezes');
+  assert.ok(g.step <= 16, 'the vote comes by move 16');
   const res = g.result;
   assert.equal(res.districts.length, 9);
   for (const d of res.districts) assert.equal(d.winner, d.red > d.blue ? 'red' : d.blue > d.red ? 'blue' : 'tie');
   assert.equal(res.seats.red + res.seats.blue + res.districts.filter((d) => d.winner === 'tie').length, 9);
   for (const p of A.state.players) assert.equal(p.score, res.seats[g.colors[p.name]]);
-  assert.deepEqual(res.districts.map((d) => d.red + d.blue).every((n) => n >= 9 && n <= 11), true);
+  assert.equal(res.districts.reduce((t, d) => t + d.red + d.blue, 0), Gerry.total(g.cells));
   // No moves after the vote.
   assert.equal((await A.move({ freeze: 0, map: g.map })).ok, false);
 
-  console.log('gerryxander works: maps, legality, cut and freeze, frozen districts, and the vote.');
+  console.log('gerryxander works: maps, legality, cut and freeze, the census, unfreezing, and the vote.');
   finish(0);
 })().catch((e) => { console.error(e); finish(1); });
