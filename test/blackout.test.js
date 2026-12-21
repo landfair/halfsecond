@@ -58,6 +58,15 @@ async function judgeNow(P, rule) {
   await P[0].until((s) => s.phase !== 'bo-vote' || s.blackout.judging.id !== id, 'the next poem');
   return author;
 }
+/** The game master turns through the rest of the show; `check` looks at each page. */
+async function throughShow(P, check = () => {}) {
+  while (P[0].state.blackout.show) {
+    const { at } = P[0].state.blackout.show;
+    check(P[0].state, at);
+    P[0].s.emit('bo-show', { at: at + 1 });
+    for (const p of P) await p.until((s) => (s.blackout.show?.at ?? Infinity) > at, 'the next page');
+  }
+}
 const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).name;
 
 (async () => {
@@ -91,6 +100,20 @@ const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).nam
   let P = await table(2);
   P[0].write([0, 1]); P[1].write([2]);
   await phase(P, 'bo-reveal');
+  // They're shown one at a time, and only the game master turns the pages, one per tap.
+  assert.deepEqual(P[1].state.blackout.show, { at: 0, of: 2 });
+  assert.equal(P[1].state.blackout.poems.length, 1, 'the next poem is still a secret');
+  P[1].s.emit('bo-show', { at: 1 });
+  P[0].s.emit('bo-show', { at: 2 });
+  P[0].s.emit('bo-next');
+  await wait(60);
+  assert.deepEqual([P[1].state.phase, P[1].state.blackout.show.at], ['bo-reveal', 0]);
+  P[0].s.emit('bo-show', { at: 1 }); P[0].s.emit('bo-show', { at: 1 }); // a double tap
+  await P[1].until((s) => s.blackout.show?.at === 1, 'the second poem');
+  await wait(60);
+  assert.equal(P[1].state.blackout.show.at, 1);
+  await throughShow(P);
+  assert.equal(P[0].state.blackout.judged, false);
   assert.deepEqual(P[0].state.blackout.poems.map((x) => x.by).sort(), ['Ann', 'Bo']);
 
   // A new page takes more than half: with two players, both. Votes can be taken back.
@@ -203,6 +226,12 @@ const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).nam
   assert.equal(new Set(order).size, 6, 'each poem once');
   await phase(P, 'bo-reveal');
   const score = (n) => P[0].state.players.find((x) => x.name === n).score;
+  // Nobody's points, or who won, are out until the last poem's been shown.
+  await throughShow(P, (s, at) => {
+    assert.ok(s.players.every((x) => x.score === 0));
+    assert.deepEqual([s.blackout.poems.length, s.blackout.poems.some((x) => x.won), s.blackout.sharpest, s.blackout.gained], [at + 1, false, [], {}]);
+    assert.deepEqual(s.blackout.poems.map((x) => x.by), order.slice(0, at + 1), 'in the order they were judged');
+  });
   // Bo: 5 judges × 5 chilis. Ann: 5 chilis + 5 right guesses × 2. Cy: 5 + one right guess. The rest: 5.
   assert.deepEqual(['Bo', 'Ann', 'Cy', 'Di', 'Ed', 'Flo'].map(score), [25, 15, 7, 5, 5, 5]);
   const bo = P[0].state.blackout;
@@ -274,6 +303,21 @@ const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).nam
   await votes(P[2], 2);
   P[3].s.emit('leave');
   await P[0].until((s) => s.phase === 'bo-write' && s.blackout.mine.id !== was, 'two of three');
+
+  // Someone removed during the show takes their poem along, and the show still ends with the points, once.
+  P = await table(4);
+  P.forEach((p, i) => { p.kept = [10 + i]; p.write(p.kept); });
+  await phase(P, 'bo-vote');
+  while (P[0].state.phase === 'bo-vote') await judgeNow(P, (p) => [p.state.blackout.judging.poets[0], 2]);
+  await phase(P, 'bo-reveal');
+  while (P[0].state.blackout.show.at < 3) { const { at } = P[0].state.blackout.show; P[0].s.emit('bo-show', { at: at + 1 }); await P[0].until((s) => s.blackout.show.at > at, 'on'); }
+  const lastPoet = P[0].state.blackout.poems.at(-1).by;
+  if (lastPoet !== 'Ann') {
+    for (const p of P.filter((x) => x.name !== lastPoet).slice(0, 2)) p.s.emit('boot-vote', { name: lastPoet, on: true });
+    await P[0].until((s) => !s.blackout.show, 'the end of the show');
+    assert.equal(P[0].state.blackout.poems.length, 3);
+  } else await throughShow(P);
+  for (const p of P[0].state.players.filter((x) => x.name !== lastPoet || lastPoet === 'Ann')) assert.equal(p.score, P[0].state.blackout.gained[p.name] ?? 0, p.name);
 
   // If everyone else leaves mid-page, whoever's left isn't stuck.
   P = await table(3);

@@ -1014,7 +1014,6 @@
   // ----- judging: who wrote each poem, and how hot is it (1 to 5 chilis) -----
   const HEAT_WORDS = ['mild', 'warm', 'hot', 'fiery', 'blazin’ hot'];
   let boPick = { key: null, guess: null, heat: null }; // this player's picks on the poem everyone's on
-  const boJudged = (bo) => bo.poems.some((p) => p.heat !== null);
   /** Chilis for a heat: whole ones filled, the rest outlined. */
   const chiliRow = (h) => `<span class="chili-row" role="img" aria-label="${h == null ? 'not rated' : `${h} out of 5 chilis`}">${Array.from({ length: 5 }, (_, i) => `<span class="chili ${h != null && i < Math.round(h) ? 'on' : ''}">${I.chili}</span>`).join('')}</span>`;
   const heatText = (h) => (h == null ? 'nobody rated it' : `${h} ${h === 1 ? 'chili' : 'chilis'}: ${HEAT_WORDS[Math.min(4, Math.max(0, Math.round(h) - 1))]}`);
@@ -1043,14 +1042,13 @@
       <p class="sub">On the page, from <em>${esc(poem.page.title)}</em>:</p>${boPage(poem.page, poem.kept)}`;
   }
 
-  /** The reveal: each poem in the order it was judged, its poet after a drum roll; then the hottest. */
-  const boPlan = (bo) => stagePlan(bo.poems.map((p) => ({ id: `p${p.id}`, drum: 1500, gap: 3800 })), { finale: true });
-  /** The poem being turned over: the last whose drum roll has started. */
-  function boRevealing(bo) {
-    let at = bo.poems[0];
-    for (const p of bo.poems) if ((simShow?.plan.at?.[`p${p.id}`]?.drum ?? Infinity) <= simT()) at = p;
-    return at;
+  /** The show: a drum roll for each poem as the game master turns to it. Then the hottest, if they were rated. */
+  function boPlan(bo) {
+    if (bo.show) return stagePlan([{ id: `p${bo.poems.at(-1).id}`, drum: 1800, gap: 400 }]); // (done as soon as it's shown)
+    boTurn = bo.judged ? 0 : bo.poems.length; // the big screen starts with the winner, or with everyone's poems together
+    return stagePlan([], { finale: bo.judged });
   }
+  let boStep = null; // the page of the show this phone last drew, to start each at the top
   /** Who wrote it (hidden until its drum roll ends), its heat, and who guessed it. */
   function boCredit(p, big = false) {
     const id = `p${p.id}`;
@@ -1058,6 +1056,8 @@
     return `<div class="bo-reveal-by sim-flip" ${stAt(id)}><p class="${big ? 'big' : ''}">by <b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}</p>
       <p>${chiliRow(p.heat)} ${heatText(p.heat)}</p><p class="sub">${boGuessed(p)}</p></div>`;
   }
+  /** Without judging, nobody has seen the poem yet: the drum roll is for the poem itself. */
+  const boDrumming = (bo, big) => stSuspense(big, bo.poems.at(-1).mine && !big ? 'And you found…' : `And ${esc(bo.poems.at(-1).by)} found…`);
 
   /** The vote for a new page. Alone, it's just a button. */
   const boNewPage = ({ votes, need, mine }, solo) => (solo ? '<button class="link" id="bo-new-page">Give me a different page</button>'
@@ -1113,23 +1113,26 @@
       stage = '<p class="big">Everyone is writing…</p><p class="sub">You\'ll be in the next round.</p>';
     } else if (state.phase === 'bo-vote' && bo.judging) {
       stage = boJudgeStage(bo, me);
-    } else if (state.phase === 'bo-reveal' && boJudged(bo) && !simShowDone()) { // each poem's poet, one at a time
-      const p = boRevealing(bo);
-      stage = `<p class="sub">Poem ${bo.poems.indexOf(p) + 1} of ${bo.poems.length}</p>${boPage(p.page, p.kept)}${boCredit(p)}${stSkip()}`;
+    } else if (state.phase === 'bo-reveal' && bo.show) { // one poem at a time, as the game master turns the pages
+      const p = bo.poems.at(-1), { at, of } = bo.show, last = at + 1 === of;
+      const next = !simShowDone() ? '' : me.isGM ? `<button id="bo-show" class="bo-turn">${!last ? 'Next poem' : bo.judged ? 'And the hottest poem is…' : 'Compare them'}</button>` : `<p class="sub">${host} turns the page.</p>`;
+      const count = `<p class="sub">Poem ${at + 1} of ${of}</p>`;
+      if (bo.judged) stage = `${count}${boCredit(p)}${stSkip()}${boPage(p.page, p.kept)}${next}`;
+      else if (!simShowDone()) stage = `${count}${boDrumming(bo)}`;
+      else stage = `${count}<p class="big sim-flip" ${stAt(`p${p.id}`)}>${p.mine ? 'Your poem' : `${esc(p.by)}’s poem`}</p>${boPage(p.page, p.kept)}${next}`;
     } else if (state.phase === 'bo-reveal' && !simFinaleDone()) {
       stage = stSuspense(false, 'And the hottest poem is…');
     } else if (state.phase === 'bo-reveal') {
-      const judged = boJudged(bo);
+      const { judged } = bo;
       const poems = judged ? [...bo.poems].sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0)) : bo.poems;
       stage = `${stConfetti()}<p class="big sim-flip" ${stWinner()}>${judged ? boHeadline(bo) : solo ? 'Your poem' : 'The poems'}</p>
         ${judged && bo.sharpest.length ? `<p class="sub">${boSharpest(bo)}</p>` : ''}
+        ${boTogether(bo)}
         ${boInvitation()}
-        ${judged ? boTogether(bo) : ''}
         ${poems.map((p) => `<div class="bo-entry ${p.won ? 'won' : ''}">${boPage(p.page, p.kept)}
           <div class="bo-by"><span>${p.won ? `${I.trophy} ` : ''}${solo ? '' : `<b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}`}${judged ? ` · ${chiliRow(p.heat)} ${p.heat ?? ''}` : ''}</span>
             <button type="button" class="link" data-bo-save="${p.id}">Save as a picture</button></div>
           ${judged ? `<p class="sub bo-guessed">${boGuessed(p)}</p>` : ''}</div>`).join('')}
-        ${judged ? '' : boTogether(bo)}
         ${me.isGM ? `<button id="bo-next">${solo ? 'Another page' : 'New page, same players'}</button><button class="link" id="again">Back to the lobby${solo ? '' : ' (lets more people join, and resets points)'}</button>`
           : `<p class="sub">${host} can hand out a new page.</p>`}`;
     }
@@ -1153,6 +1156,9 @@
       if (!decides || !lose || confirm(lose)) socket.emit('bo-new-page', { page: boWork.page, on: !mine });
     });
     click('bo-close', () => { if (confirm(state.phase === 'bo-vote' ? 'On to the next poem, without whoever hasn’t picked?' : 'Call time? Anyone still working hands in their page as it is.')) socket.emit('bo-close'); });
+    click('bo-show', () => socket.emit('bo-show', { at: bo.show.at + 1 }));
+    const step = `${state.code} ${bo.roundNo} ${state.phase} ${bo.show?.at}`;
+    if (boStep !== step) { if (boStep && state.phase === 'bo-reveal') window.scrollTo(0, 0); boStep = step; }
     click('bo-next', () => { socket.emit('bo-next'); window.scrollTo(0, 0); });
     click('again', () => socket.emit('playAgain'));
     // A pick goes in once there's both a guess and a heat; either can change until everyone's in.
@@ -1220,7 +1226,7 @@
 
   // On the big screen the poems take turns, each page beside its poem in large type.
   let boTurn = 0;
-  setInterval(() => { if (displayCode && state?.game === 'blackout' && state.blackout?.poems.length > 1 && state.phase === 'bo-reveal' && simFinaleDone()) { boTurn++; render(); } }, Number(new URLSearchParams(location.search).get('turn')) || 9000);
+  setInterval(() => { if (displayCode && state?.game === 'blackout' && state.blackout?.poems.length > 1 && state.phase === 'bo-reveal' && !state.blackout.show && simFinaleDone()) { boTurn++; render(); } }, Number(new URLSearchParams(location.search).get('turn')) || 9000);
   /** A poem as big as the screen allows, with a line under it. */
   const boShow = (p, credit) => `<div class="bo-show" style="--lines:${p.page.lines.length};--poem:${boLines(p.page, p.kept).length || 1}">${boPage(p.page, p.kept)}
       <div class="bo-read"><p class="bo-poem">${boLines(p.page, p.kept).map(esc).join('<br>')}</p><div class="bo-credit">${credit}</div></div></div>`;
@@ -1239,10 +1245,11 @@
       const j = bo.judging, p = bo.poems.find((x) => x.id === j.id);
       return `${boShow(p, from(p))}<p class="screen-say">Poem ${j.at + 1} of ${j.of}. Who wrote it? How hot is it? Pick on your phone. ${boWaitText(boWaiting(bo.voted))}</p>`;
     }
-    const judged = boJudged(bo);
-    if (state.phase === 'bo-reveal' && judged && !simShowDone()) {
-      const p = boRevealing(bo);
-      return `${boShow(p, `${boCredit(p, true)}${from(p)}`)}<p class="screen-say">Poem ${bo.poems.indexOf(p) + 1} of ${bo.poems.length}</p>`;
+    const { judged } = bo;
+    if (state.phase === 'bo-reveal' && bo.show) {
+      if (!judged && !simShowDone()) return boDrumming(bo, true);
+      const p = bo.poems.at(-1);
+      return `${boShow(p, `${judged ? boCredit(p, true) : `<p>by <b>${esc(p.by)}</b></p>`}${from(p)}`)}<p class="screen-say">Poem ${bo.show.at + 1} of ${bo.show.of}</p>`;
     }
     if (state.phase === 'bo-reveal' && !simFinaleDone()) return stSuspense(true, 'And the hottest poem is…');
     const poems = state.phase === 'bo-reveal' && judged ? [...bo.poems].sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0)) : bo.poems;
@@ -2137,7 +2144,7 @@
     if (s.game === 'diner' && s.phase === 'din-bill' && s.din.history.length) return { key: `din-${s.din.history.length}`, plan: dinPlan };
     if (s.game === 'commons' && s.phase === 'com-year' && s.com.history.length) return { key: `com-${s.com.history.length}`, plan: () => comPlan(s.com.history.at(-1), s.com.ruined) };
     if (s.game === 'dilemma' && s.phase === 'result' && s.dil.history.length) return { key: `dil-${s.dil.history.length}`, plan: () => dilPlan(s.dil.history.at(-1)) };
-    if (s.game === 'blackout' && s.phase === 'bo-reveal' && boJudged(s.blackout)) return { key: `bo-${s.blackout.roundNo}`, plan: () => { boTurn = 0; return boPlan(s.blackout); } };
+    if (s.game === 'blackout' && s.phase === 'bo-reveal') return { key: `bo-${s.blackout.roundNo}-${s.blackout.show?.at ?? 'end'}`, plan: () => boPlan(s.blackout) };
     if (s.game === 'library' && s.phase === 'reveal') return { key: `lib-${s.lib.roundNo}`, plan: () => libPlan(s.lib) };
     if (s.game === 'plume' && ['plume-reveal', 'over'].includes(s.phase)) return { key: `plume-${s.plume.roundNo}-${s.phase}`, plan: () => plumePlan(s.plume, s.phase === 'over') };
     if (s.game === 'sure' && s.phase === 'sure-reveal' && s.sure.last) return { key: `sure-${s.sure.last.no}`, plan: () => surePlan(s.sure.last) };
@@ -2155,6 +2162,10 @@
     if (!show || simShow?.key === key) return;
     simShow = { key, start: performance.now(), live: simShowSeen === s.code, plan: show.plan() };
     simCuesDone = 0;
+    if (s.blackout?.show) { // a page opened partway through still gets the rest of the show
+      simShowSeen = s.code;
+      stageScores = Object.fromEntries(s.players.map((p) => [p.name, p.score]));
+    }
   }
   const stageHeld = (s) => ({ ...s, players: s.players.map((p) => ({ ...p, score: stageScores[p.name] ?? p.score })) });
   /** Whether a step has been turned over (true if there's no such step, as in a page opened afterwards). */
