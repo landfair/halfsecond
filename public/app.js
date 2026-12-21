@@ -2444,7 +2444,7 @@
   const GX_OUT = -1; // a square left out of every district
   let gxAtLarge = sessionStorage.getItem('gxAtLarge') === 'yes'; // the game master's choice, in the lobby
   const GX_WON = { red: '#f2c3c3', blue: '#c3d3f2', tie: '#dcdcdc' };
-  let gxDraft = null; // your move in progress: { code, step, freeze, map, brush }
+  let gxDraft = null; // your move in progress: { id, step, freeze, map, brush }
   let gxPainting = false;
   const gxMine = () => state.game === 'gerry' && state.phase === 'gx-turn' && state.gx?.turn === state.me?.name;
   const gxFrozen = () => [...Object.keys(state.gx.frozen).map(Number), ...(gxDraft?.freeze != null ? [gxDraft.freeze] : [])];
@@ -2453,7 +2453,7 @@
   function gxSync() {
     const g = state.gx;
     if (!gxMine()) { gxDraft = null; return; }
-    if (!gxDraft || gxDraft.code !== state.code || gxDraft.step !== g.step) gxDraft = { code: state.code, step: g.step, freeze: null, map: [...g.map], brush: null };
+    if (!gxDraft || gxDraft.id !== g.id || gxDraft.step !== g.step) gxDraft = { id: g.id, step: g.step, freeze: null, map: [...g.map], brush: null };
     if (gxDraft.brush == null || gxFrozen().includes(gxDraft.brush)) gxDraft.brush = gxOpen()[0] ?? null;
   }
   const gxMap = () => (gxDraft ? gxDraft.map : state.gx.map);
@@ -2557,7 +2557,7 @@
   function gxFrame() {
     const g = state.gx, c = g?.census;
     if (state.phase !== 'gx-turn' || !c || c.step !== g.step) return null;
-    const key = `${state.code}:${c.step}`;
+    const key = `${g.id}:${c.step}`;
     if (gxPlay?.key !== key) {
       if (gxPlayed.has(key)) return null;
       gxPlayed.add(key);
@@ -2568,9 +2568,10 @@
     return gxPlay.frames[gxPlay.k] ?? null;
   }
   function gxTick(p) {
-    p.timer = setTimeout(() => { if (gxPlay !== p) return; p.k++; render(); if (p.k < p.frames.length) gxTick(p); }, p.frames[p.k].ms);
+    p.timer = setTimeout(() => { if (gxPlay !== p) return; p.k++; render(); if (p.k < p.frames.length) gxTick(p); else gxSeen(); }, p.frames[p.k].ms);
   }
-  function gxSkip() { if (!gxPlay) return; clearTimeout(gxPlay.timer); gxPlay.k = gxPlay.frames.length; render(); }
+  function gxSkip() { if (!gxPlay) return; clearTimeout(gxPlay.timer); gxPlay.k = gxPlay.frames.length; render(); gxSeen(); }
+  const gxSeen = () => { if (state?.gx && state.me) socket.emit('gx-seen', { step: state.gx.step }); }; // a bot waits for the dice
   document.addEventListener('click', (e) => { if (e.target.closest?.('#gx-skip')) gxSkip(); });
   function gxDice(f, big) {
     return `<div class="gx-dice ${big ? 'big' : ''}"><p class="gx-dice-title">${f.title}</p>
@@ -2623,8 +2624,10 @@
           <button type="button" class="style-opt ${gxAtLarge ? '' : 'on'}" data-gx-large="no" aria-pressed="${!gxAtLarge}"><span class="style-icon">${I.gerry}</span><b>Standard</b><small>Every district is in one piece.</small></button>
           <button type="button" class="style-opt ${gxAtLarge ? 'on' : ''}" data-gx-large="yes" aria-pressed="${gxAtLarge}"><span class="style-icon">${I.scatter}</span><b>At large</b><small>One district at a time may be scattered in pieces.</small></button>
         </div></div>
+      ${state.players.some((p) => p.bot) ? '<div class="bot-row"><button type="button" class="secondary" data-bot="remove">Remove the bot</button></div>'
+        : count < 2 ? '<div class="bot-row"><button type="button" class="secondary" data-bot="add">Play against a bot</button></div>' : ''}
       <button id="start" ${count !== 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 2 ? 'gerryxander is for 2 players.' : 'Ready when you are.'}</p>`;
+      <p class="sub">${count < 2 ? 'Waiting for a second player. No one else here? Play against a bot.' : count > 2 ? 'gerryxander is for 2 players.' : 'Ready when you are.'}</p>`;
   }
 
   function gxStage() {

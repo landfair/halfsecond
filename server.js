@@ -18,6 +18,7 @@ const Sure = require('./sure');
 const SureAI = require('./sure-ai');
 const PlumeBot = require('./plume-bot');
 const Gerry = require('./gerry');
+const GerryBot = require('./gerry-bot');
 const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
@@ -803,6 +804,7 @@ function gxStart(room, { atLarge = false } = {}) {
   const { cells, map } = Gerry.generate();
   const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
   room.gx = {
+    id: crypto.randomUUID(), // tells a rematch from the game before it, which had the same code
     cells, map, atLarge, frozen: {}, order: [], // district -> the name of who froze it; the districts in the order they froze
     colors: { [room.players[0].token]: 'red', [room.players[1].token]: 'blue' },
     cutter: room.players[order[0]].token, turn: room.players[order[0]].token, step: 0, last: null, census: null, result: null,
@@ -885,7 +887,7 @@ function gxView(room, token) {
   if (!gx) return null;
   const name = (t) => room.players.find((p) => p.token === t)?.name ?? null;
   return {
-    size: Gerry.SIZE, seats: Gerry.SEATS, atLarge: gx.atLarge,
+    id: gx.id, size: Gerry.SIZE, seats: Gerry.SEATS, atLarge: gx.atLarge,
     cells: gx.cells, map: gx.map, frozen: gx.frozen, step: gx.step, last: gx.last,
     band: Gerry.band(gx.cells), freezable: room.phase === 'gx-turn' ? gx.freezable : [],
     census: gx.census, censusEvery: GX_CENSUS_EVERY, maxMoves: GX_MAX_MOVES,
@@ -894,6 +896,33 @@ function gxView(room, token) {
     myColor: token ? gx.colors[token] ?? null : null,
     result: gx.result,
   };
+}
+
+// ----- the gerryxander bot -----
+// In the lobby, the game master can add a bot (see gerry-bot.js) as the second player. It waits for the census dice
+// to finish on the other player's phone, which says when they have (gx-seen), so it never moves in the middle of them.
+const gxBotDue = new WeakMap(); // a game's state -> { step, timer }. Not saved: after a restart it's set again.
+/** About how long the screens take to play a census back, in ms (the frames are in gxFrames, in app.js). */
+const gxCensusMs = (events) => events.reduce((t, e) => t + (e.rolls.length + (e.turns?.length ?? 0)) * 1625 + 1400, 0);
+function gerryBot(room, seen = false) {
+  const gx = room.gx;
+  if (room.game !== 'gerry' || !gx || room.phase !== 'gx-turn') return;
+  const bot = room.players.find((p) => p.bot && p.token === gx.turn), due = gxBotDue.get(gx), step = gx.step;
+  if (!bot || (due?.step === step && !seen)) return;
+  clearTimeout(due?.timer);
+  const dice = !seen && !process.env.BOT_MS && gx.census?.step === step ? gxCensusMs(gx.census.events) : 0;
+  const timer = setTimeout(() => {
+    if (rooms.get(room.code) !== room || room.gx !== gx || room.phase !== 'gx-turn' || gx.step !== step || !room.players.includes(bot)) return;
+    const color = gx.colors[bot.token], move = GerryBot.plan(gx, color, { maxMoves: GX_MAX_MOVES });
+    const error = move ? gxMove(room, bot, move) : 'no move';
+    if (error) { // it should always have one; if not, make the plainest legal move
+      console.error('gerryxander bot:', error);
+      const freeze = step && gx.freezable.length ? gx.freezable[0] : null;
+      if (gxMove(room, bot, { freeze, map: gx.known[freeze ?? 'none'] ?? gx.map })) return;
+    }
+    broadcast(room);
+  }, dice + BOT_MS());
+  gxBotDue.set(gx, { step, timer });
 }
 
 // ---------- bots for the dilemma games ----------
@@ -2376,6 +2405,7 @@ function broadcast(room) {
   }
   if (room.game === 'plume') plumeBotPlay(room);
   dilemmaBots(room);
+  gerryBot(room);
 }
 
 // ---------- saving games (see store.js) ----------
@@ -2924,16 +2954,16 @@ io.on('connection', (socket) => {
   });
 
   // ----- bots for the dilemma games -----
-  // In the lobby, the game master can add up to two bots, or take one out.
+  // In the lobby, the game master can add up to two bots, or take one out. (One is all that fits in gerryxander.)
   on('add-bot', ({ add } = {}) => {
     const { room, player } = ctx();
-    if (!room || !DILEMMA_GAMES[room.game] || room.phase !== 'lobby' || room.open || room.gm !== player.token) return;
+    if (!room || !(DILEMMA_GAMES[room.game] || room.game === 'gerry') || room.phase !== 'lobby' || room.open || room.gm !== player.token) return;
     const bots = room.players.filter((p) => p.bot);
     if (!add) {
       if (!bots.length) return;
       room.players = room.players.filter((p) => p !== bots.at(-1));
     } else {
-      const most = { dilemma: DIL_MAX_PLAYERS, commons: COM_MAX_PLAYERS, diner: DIN_MAX_PLAYERS }[room.game];
+      const most = { dilemma: DIL_MAX_PLAYERS, commons: COM_MAX_PLAYERS, diner: DIN_MAX_PLAYERS, gerry: 2 }[room.game];
       const robot = ROBOTS.find((r) => !room.players.some((p) => p.name.toLowerCase() === r.name.toLowerCase()));
       if (bots.length >= MAX_BOTS || room.players.length >= most || !robot) return;
       room.players.push({ ...newPlayer(`bot-${crypto.randomUUID()}`, robot.name, null, robotAvatar(robot.color)), bot: true });
@@ -2955,6 +2985,13 @@ io.on('connection', (socket) => {
     const start = map.map((d, i) => (frozen.includes(gx.map[i]) ? gx.map[i] : d === Gerry.OUT || (Number.isInteger(d) && d >= 0 && d < Gerry.SEATS && !frozen.includes(d)) ? d : gx.map[i]));
     const fixed = Gerry.repair(start, gx.cells, frozen, { atLarge: gx.atLarge }) ?? gx.known[freeze ?? 'none'] ?? Gerry.repair(gx.map, gx.cells, frozen, { atLarge: gx.atLarge });
     ack(fixed ? { ok: true, map: fixed } : { ok: false, error: 'No legal map found. Start over and try again.' });
+  });
+  // The census dice have finished (or been skipped) on this player's phone: a waiting bot can go.
+  on('gx-seen', ({ step } = {}) => {
+    const { room, player } = ctx(), gx = room?.gx;
+    if (!gx || player.bot || player.booted || gx.step !== step || gx.seen === step) return;
+    gx.seen = step;
+    gerryBot(room, true);
   });
   on('gx-move', ({ freeze, map } = {}, ack) => {
     const { room, player } = ctx();

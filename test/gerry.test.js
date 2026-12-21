@@ -145,6 +145,7 @@ function nudge(gx, frozen) {
   // adds a red and a blue voter and moves two, which can unfreeze districts that fall out of bounds.
   let turn = second, censuses = 0;
   while (A.state.phase === 'gx-turn') {
+    await turn.until((s) => s.gx.step === A.state.gx.step, 'both phones up to date');
     g = turn.state.gx;
     const frozen = Object.keys(g.frozen).map(Number), open = [...Array(9).keys()].filter((d) => !frozen.includes(d));
     const [lo, hi] = Gerry.band(g.cells);

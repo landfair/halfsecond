@@ -81,7 +81,7 @@ The game master can turn on **at large** in the lobby: one district at a time ma
 
 Only a district that's within bounds, and leaves a legal map possible for the rest, can be frozen. Every screen plays the dice back from the server's rolls.
 
-On the phone you pick a district's color and tap or drag across squares to paint it (or paint with "leave out"); the app checks each district's size and shape as you go, and shows how the vote would go if it were held now. "Make it legal" nudges a draft into a legal map (not a good one). The rules engine (the map generator, the legality checks, the census and the repair search) is in `gerry.js`.
+On the phone you pick a district's color and tap or drag across squares to paint it (or paint with "leave out"); the app checks each district's size and shape as you go, and shows how the vote would go if it were held now. With no one else around, the game master can add a bot in the lobby. It isn't an AI service, just a search (`gerry-bot.js`): it freezes the district worth most to it, then redraws the rest so that it does well whichever one you freeze next. "Make it legal" nudges a draft into a legal map (not a good one). The rules engine (the map generator, the legality checks, the census and the repair search) is in `gerry.js`.
 
 ## Bots in the dilemma games
 
