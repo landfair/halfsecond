@@ -2035,13 +2035,14 @@
     trivia: ['ready', 'armed', 'reveal', 'voting', 'tiebreak', 'spending', 'pricing', 'roundover'],
     dilemma: ['choosing'],
     commons: ['com-choose'],
+    diner: ['din-order'],
     blackout: ['bo-write', 'bo-vote'],
     anthill: ['turn', 'choose'],
     four: ['turn'],
   };
-  const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'commons', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
+  const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'commons', 'diner', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
   /** A team game that the team lost: the finale ends with a sad trombone, not a fanfare and confetti. */
-  const teamLost = (s) => (s.game === 'four' && s.four?.mode === 'together' && s.four.result !== 'won') || (s.game === 'anthill' && s.ant?.mode === 'team' && s.ant.result !== 'won');
+  const teamLost = (s) => (s.game === 'diner' && s.din?.winners && !s.din.winners.length) || (s.game === 'dilemma' && s.dil?.winners && !s.dil.winners.length) || (s.game === 'four' && s.four?.mode === 'together' && s.four.result !== 'won') || (s.game === 'anthill' && s.ant?.mode === 'team' && s.ant.result !== 'won');
   let stageScores = {};
 
   /** A show from steps, one after another: each is drummed (for `drum` ms, if any) and turned over with a sound. Then, if `finale`, the winner. */
@@ -2096,6 +2097,7 @@
   }
 
   function stageShowFor(s) {
+    if (s.game === 'diner' && s.phase === 'din-bill' && s.din.history.length) return { key: `din-${s.din.history.length}`, plan: dinPlan };
     if (s.game === 'commons' && s.phase === 'com-year' && s.com.history.length) return { key: `com-${s.com.history.length}`, plan: () => comPlan(s.com.history.at(-1), s.com.ruined) };
     if (s.game === 'dilemma' && s.phase === 'result' && s.dil.history.length) return { key: `dil-${s.dil.history.length}`, plan: () => dilPlan(s.dil.history.at(-1)) };
     if (s.game === 'blackout' && s.phase === 'bo-reveal' && boJudged(s.blackout)) return { key: `bo-${s.blackout.roundNo}`, plan: () => { boTurn = 0; return boPlan(s.blackout); } };
@@ -2127,7 +2129,7 @@
     <p class="sim-drumline" aria-hidden="true">${I.coin}${I.coin}${I.coin}</p><p class="sub"><button type="button" class="link" data-sim-skip>skip ahead</button></p>`;
   const stConfetti = () => (simShow?.plan.final && !simShow.plan.sad && Number.isFinite(simT()) && simT() < simShow.plan.names + 4500 ? simConfetti() : '');
   const stWinner = () => simAt(simShow?.plan.names ?? 0); // the winner's line flips in as the drum roll ends
-  const stFinaleWords = (s) => (teamLost(s) || (s.game === 'four' && s.four?.mode === 'together') || (s.game === 'anthill' && s.ant?.mode === 'team') ? 'How did the team do?' : 'And the winner is…');
+  const stFinaleWords = (s) => (s.game === 'diner' ? 'Who got their money’s worth?' : s.game === 'dilemma' ? 'Who averaged 3 a round?' : teamLost(s) || (s.game === 'four' && s.four?.mode === 'together') || (s.game === 'anthill' && s.ant?.mode === 'team') ? 'How did the team do?' : 'And the winner is…');
 
   function simConfetti() {
     const colors = state.sim ? Object.values(state.sim.colors) : ['#e63946', '#f4a261', '#e9c46a', '#2a9d8f', '#457b9d', '#8ab17d'];
@@ -2302,8 +2304,9 @@
         <p class="sub" style="text-align:left">Each round, everyone secretly chooses to <b>cooperate</b> or <b>defect</b>.
         ${count > 2 ? `Everyone cooperates: 3 points each. One defects: 5 for them, 0 for the rest. Some defect, not all: 2 each for them, 0 for the rest. Everyone defects: 1 each.`
           : 'Both cooperate: 3 points each. Both defect: 1 each. If one defects and the other cooperates, the defector gets 5 and the cooperator 0.'}
-        The game lasts somewhere between 5 and 11 rounds, and nobody knows how many until it's over.</p></div>
-      <button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
+        The game lasts somewhere between 5 and 11 rounds, and nobody knows how many until it's over.
+        Everyone who averages 3 points a round or better (what cooperating every time earns) wins.</p></div>
+      ${botControls()}<button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 8 ? "prisoner's dilemma is for up to 8 players." : 'Ready when you are. Two to eight can play.'}</p>`;
   }
 
@@ -2385,6 +2388,22 @@
     app.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => socket.emit('dil-pick', { choice: b.dataset.pick })));
   }
 
+  /** The end: everyone who averaged 3 a round or better wins. */
+  function dilOverHtml(big) {
+    const d = state.dil, everyone = dilNames();
+    const avg = (n) => (d.average[n] == null ? '–' : fmt(Math.round(d.average[n] * 10) / 10));
+    return `${d.winners.length ? stConfetti() : ''}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${barHeadline(d.winners, everyone)}</p>
+      <p class="${big ? 'screen-say' : 'sub'}">The game lasted <b>${d.rounds} rounds</b>. Winning takes an average of ${d.bar} points a round, what cooperating every time earns.</p>
+      <div class="${big ? 'final-board ' : ''}card"><label>Points</label>${playerList()}</div>${botsSaid(d.bots, big)}
+      ${big ? '' : `<div class="card"><label>Average a round</label><table class="dil-history">${everyone.map((n) => `<tr><td>${esc(n)}</td><td><b>${avg(n)}</b> ${d.winners.includes(n) ? I.check : I.cross}</td></tr>`).join('')}</table></div>
+      ${dilHistory()}`}`;
+  }
+  function renderDilOver() {
+    app.innerHTML = `${dilOverHtml(false)}${againControls()}<button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
+  }
+
   /** A player's choice: face down (drumming) until it's turned over. */
   function dilCard(r, n, label, shown) {
     if (!shown) return `<div class="card dil-card"><label>${label}</label><span class="dil-icon">${stHidden('picks')}</span></div>`;
@@ -2404,6 +2423,137 @@
     return `<p class="screen-say">Round ${r.round}</p><p class="screen-big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, a, many ? null : b)}</span>` : 'And they chose…'}</p>
       <div class="row dil-reveal ${many}">${names.filter((n) => r.picks[n]).map((n) => dilCard(r, n, esc(n), shown)).join('')}</div>
       <p class="screen-say">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>${dilHistory()}`;
+  }
+
+  // ---------- bots for the dilemma games ----------
+  /** The game master's buttons to add up to two bots, or take one out; everyone sees who they are. */
+  function botControls() {
+    const bots = state.players.filter((p) => p.bot).length;
+    if (!state.me.isGM) return '';
+    return `<div class="bot-row"><button type="button" class="secondary" data-bot="add" ${bots >= 2 || state.players.length >= 8 ? 'disabled' : ''}>Add a bot</button>
+      ${bots ? '<button type="button" class="secondary" data-bot="remove">Remove a bot</button>' : ''}</div>
+      <p class="sub">${bots ? `Each bot gets a secret personality: it might be forgiving, vengeful, sneaky, or anything in between. You'll find out at the end.` : 'No one else here? Add one or two bots to play against.'}</p>`;
+  }
+  /** At the end: who each bot really was. */
+  const botsSaid = (bots, big) => (bots && Object.keys(bots).length ? `<div class="card bot-minds"><label>The bots were playing…</label>${Object.entries(bots).map(([n, m]) => `<p class="${big ? 'bot-mind' : 'sub bot-mind'}"><b>${esc(n)}</b>: ${esc(m)}</p>`).join('')}</div>` : '');
+  document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-bot]'); if (b) socket.emit('add-bot', { add: b.dataset.bot === 'add' }); });
+
+  // ---------- diner's dilemma ----------
+  const DIN = { cheap: { name: 'Cheap', icon: I.bowl, did: 'ordered cheap' }, dear: { name: 'Expensive', icon: I.lobster, did: 'splurged' } };
+  const money = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+  const worth = (w) => (w ?? 0).toFixed(2);
+  const dinNames = () => {
+    const all = state.players.filter((p) => !p.booted && p.name in state.din.totals).map((p) => p.name);
+    return state.me ? [state.me.name, ...all.filter((n) => n !== state.me.name)].filter((n) => all.includes(n)) : all;
+  };
+  /** "Everyone ordered cheap.", "3 splurged, 1 ordered cheap." */
+  function dinOutcome(r) {
+    const v = Object.values(r.orders), d = v.filter((x) => x === 'dear').length;
+    if (!d) return 'Everyone ordered cheap.';
+    if (d === v.length) return 'Everyone splurged!';
+    return `${d} splurged, ${v.length - d} ordered cheap.`;
+  }
+  /** A player's order tonight: face down (drumming) until it's turned over. */
+  function dinCard(r, n, shown, label) {
+    if (!shown) return `<div class="card dil-card din-card"><label>${label}</label><span class="dil-icon">${stHidden('orders')}</span></div>`;
+    const k = r.orders[n], m = state.din.menu[k];
+    return `<div class="card dil-card din-card ${k} st-in" ${stAt('orders')}><label>${label}</label><span class="dil-icon">${DIN[k].icon}</span><b>${esc(r.dishes[k === 'dear' ? 1 : 0])}</b><span class="din-hedons">${m.hedons} hedons</span></div>`;
+  }
+  /** Last night's dinner: everyone's order turned over at once, then the bill. */
+  function dinNightHtml(big) {
+    const d = state.din, r = d.history.at(-1), shown = stShown('orders'), billed = stShown('bill');
+    const names = dinNames().filter((n) => n in r.orders), you = (n) => (state.me && n === state.me.name ? 'You' : esc(n));
+    const me = state.me && r.orders[state.me.name];
+    return `${big ? '' : `<p class="sub">Night ${r.night}</p>`}
+      <p class="${big ? 'screen-big' : 'big'} com-outcome">${shown ? `<span class="sim-flip" ${stAt('orders')}>${dinOutcome(r)}</span>` : 'And they ordered…'}</p>
+      <div class="row dil-reveal ${names.length > 2 ? 'many' : ''}">${names.map((n) => dinCard(r, n, shown, you(n))).join('')}</div>
+      ${billed ? `<div class="card din-bill st-in" ${stAt('bill')}><label>The bill</label><p class="din-total">${money(r.bill)} ÷ ${names.length} = <b>${money(r.share)} each</b></p>
+        ${me ? `<p class="sub">You got ${d.menu[me].hedons} hedons for ${money(r.share)}. So far: ${dinTally(state.me.name)}</p>` : ''}</div>
+        <p class="${big ? 'screen-say' : 'sub'}">${d.lastNight ? '<b>That was the last night of the cruise!</b>' : 'Next night coming up…'}</p>` : stSkip()}`;
+  }
+  /** "52 hedons for $46.67: 1.11 a dollar" */
+  const dinTally = (n) => { const t = state.din.totals[n]; return t ? `${t.eaten} hedons for ${money(t.paid)}: <b>${worth(t.worth)}</b> a dollar${t.paid ? (t.worth >= 1 - 1e-9 ? ` ${I.check}` : ` ${I.cross}`) : ''}` : ''; };
+  const dinPlan = () => stagePlan([{ id: 'orders', drum: 1300 }, { id: 'bill', gap: 1000, sound: 'tick' }]);
+
+  function dinHistory() {
+    const h = state.din.history.slice(0, state.phase === 'din-bill' && !stShown('bill') ? -1 : undefined);
+    if (!h.length) return '';
+    return `<div class="card"><label>${state.phase === 'over' ? 'Every night' : 'Nights so far'}</label><table class="dil-history">
+      <tr><th>Night</th><th>${I.lobster} splurged</th><th>Bill</th><th>Each paid</th></tr>
+      ${h.map((r) => `<tr><td>${r.night}</td><td>${Object.values(r.orders).filter((x) => x === 'dear').length} of ${Object.keys(r.orders).length}</td><td>${money(r.bill)}</td><td>${money(r.share)}</td></tr>`).join('')}
+    </table></div>`;
+  }
+  const dinRules = () => { const m = state.din?.menu ?? { cheap: { price: 20, hedons: 20 }, dear: { price: 40, hedons: 32 } };
+    return `<div class="card com-rules"><label>How it works</label><p class="sub">Every night: a cheap dish (${money(m.cheap.price)}, ${m.cheap.hedons} hedons of enjoyment) or an expensive one (${money(m.dear.price)}, ${m.dear.hedons} hedons).
+    The bill is split evenly. Everyone who ends the cruise with at least 1 hedon per dollar gets their money's worth and wins.</p></div>`; };
+  /** A dish on tonight's menu. */
+  const dinDish = (k, d, big = false) => `${DIN[k].icon}<b>${esc(d.dishes[k === 'dear' ? 1 : 0])}</b><small>${money(d.menu[k].price)} · ${d.menu[k].hedons} hedons</small>`;
+
+  function dinLobbyControls(count) {
+    if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    return `<div class="card"><label>${I.cloche} diner's dilemma</label>
+        <p class="sub" style="text-align:left">You're on a cruise, and every night you all eat together and split the bill evenly.
+        Each night, everyone secretly orders a <b>cheap</b> dish ($20, 20 hedons of enjoyment) or an <b>expensive</b> one ($40, 32 hedons).
+        The cruise lasts somewhere between 5 and 9 nights, and nobody knows how many.
+        Everyone who ends it with at least 1 hedon per dollar gets their money's worth and wins.</p></div>
+      ${botControls()}<button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 8 ? "diner's dilemma is for up to 8 players." : 'Ready when you are. Two to eight can play.'}</p>`;
+  }
+
+  function renderDiner() {
+    const d = state.din, me = state.me.name;
+    let stage;
+    if (state.phase === 'din-order') {
+      const waiting = dinNames().filter((n) => n !== me && !d.picked[n]);
+      stage = `<p class="big">Night ${d.night}</p><p class="sub">Tonight's menu. The bill is split evenly.</p>
+        <div class="com-choices din-choices">${['cheap', 'dear'].map((k) => `<button type="button" class="${d.myPick === k ? '' : 'secondary'}" data-din="${k}" aria-pressed="${d.myPick === k}">${dinDish(k, d)}</button>`).join('')}</div>
+        <p class="sub">${d.myPick ? `You ordered ${DIN[d.myPick].icon} <b>${esc(d.dishes[d.myPick === 'dear' ? 1 : 0])}</b>. ${waiting.length ? `Waiting for ${waiting.map(esc).join(', ')}… You can still change your order.` : 'Serving…'}`
+          : 'What will you have? Everyone is ordering at once.'}</p>
+        ${d.totals[me]?.paid ? `<p class="com-mine">So far: ${dinTally(me)}</p>` : ''}`;
+    } else {
+      stage = dinNightHtml(false);
+    }
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.cloche} Night ${d.night}</span></span><span>Nights: ?</span></div>
+      <section class="stage dil-stage com-stage">${stage}</section>
+      ${playerList({ showProgress: true })}
+      ${dinHistory()}${dinRules()}
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    app.querySelectorAll('[data-din]').forEach((b) => (b.onclick = () => socket.emit('din-order', { choice: b.dataset.din })));
+  }
+
+  function screenDiner() {
+    const d = state.din;
+    if (state.phase === 'din-order') {
+      const names = dinNames();
+      return `<p class="screen-big">Night ${d.night}</p>
+        <div class="row din-menu">${['cheap', 'dear'].map((k) => `<div class="card din-dish ${k}">${dinDish(k, d, true)}</div>`).join('')}</div>
+        <div class="row dil-reveal ${names.length > 2 ? 'many' : ''}">${names.map((n) => `<div class="card dil-card com-card"><label>${esc(n)}</label>${avatar(n, true)}
+          <b>${d.picked[n] ? 'Ordered' : 'Reading the menu…'}</b></div>`).join('')}</div>
+        <p class="screen-say">The bill is split evenly. Nobody knows how many nights are left.</p>`;
+    }
+    return dinNightHtml(true);
+  }
+
+  /** "Sally and Cy win!", "Everyone wins!", "Nobody wins." */
+  function barHeadline(winners, everyone) {
+    if (!winners.length) return `${I.heartbreak} Nobody wins`;
+    if (winners.length === everyone.length && everyone.length > 1) return 'Everyone wins!';
+    return `${winners.map(esc).join(' and ')} win${winners.length > 1 ? '' : 's'}!`;
+  }
+  function dinOverHtml(big) {
+    const d = state.din, everyone = dinNames();
+    return `${d.winners.length ? stConfetti() : ''}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${barHeadline(d.winners, everyone)}</p>
+      <p class="${big ? 'screen-say' : 'sub'}">The cruise lasted <b>${d.nights} nights</b>. ${d.winners.length ? 'Winners got their money’s worth: at least 1 hedon per dollar.' : 'Nobody got their money’s worth (1 hedon per dollar).'}</p>
+      <div class="${big ? 'final-board ' : ''}card"><label>Hedons per dollar</label>${playerList()}</div>${botsSaid(d.bots, big)}
+      ${big ? '' : `<div class="card"><label>Who ate what</label><table class="dil-history">${everyone.map((n) => { const t = d.totals[n]; return `<tr><td>${esc(n)}</td><td>${t.eaten} hedons</td><td>${money(t.paid)}</td><td><b>${worth(t.worth)}</b> ${d.winners.includes(n) ? I.check : I.cross}</td></tr>`; }).join('')}</table></div>
+      ${dinHistory()}`}`;
+  }
+  function renderDinOver() {
+    app.innerHTML = `${dinOverHtml(false)}${againControls()}<button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
   }
 
   // ---------- strategy of the commons ----------
@@ -2493,7 +2643,7 @@
         Each year, everyone secretly chooses: <b>add a cow</b>, <b>do nothing</b>, or <b>fertilize</b> the pasture so it feeds one more cow.
         Every cow over what the pasture feeds takes ${lb(100)} off every cow. If they get down to 0, the pasture is ruined and nobody wins.
         Otherwise, after somewhere between 8 and 13 years (nobody knows how many), the most cow-pounds wins.</p></div>
-      <button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
+      ${botControls()}<button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 8 ? 'strategy of the commons is for up to 8 players.' : 'Ready when you are. Two to eight can play.'}</p>`;
   }
 
@@ -2543,7 +2693,7 @@
       : `The game lasted <b>${c.years} years</b>. ${top.length > 1 ? 'They have' : `${esc(top[0].name)} has`} ${lb(top[0].score)} of cow.`;
     return `${c.ruined ? '' : stConfetti()}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${head}</p>
       <p class="${big ? 'screen-say' : 'sub'}">${say}</p>${comPasture(c, big)}
-      <div class="${big ? 'final-board ' : ''}card"><label>Cow-pounds</label>${playerList()}</div>${comHistory()}`;
+      <div class="${big ? 'final-board ' : ''}card"><label>Cow-pounds</label>${playerList()}</div>${botsSaid(c.bots, big)}${comHistory()}`;
   }
   function renderComOver() {
     app.innerHTML = `${comOverHtml(false)}${againControls()}<button class="link" id="leave">Leave game</button>`;
@@ -3132,6 +3282,7 @@
     if (s.game === 'anthill' && !['lobby', 'over'].includes(s.phase)) return screenAnthill();
     if (s.game === 'dilemma' && !['lobby', 'over'].includes(s.phase)) return screenDilemma();
     if (s.game === 'commons' && !['lobby', 'over'].includes(s.phase)) return screenCommons();
+    if (s.game === 'diner' && !['lobby', 'over'].includes(s.phase)) return screenDiner();
     if (s.game === 'four' && !['lobby', 'over'].includes(s.phase)) return screenFour();
     if (s.game === 'simpatico' && !['lobby', 'over'].includes(s.phase)) return screenSimpatico();
     if (s.game === 'plume' && !['lobby', 'over'].includes(s.phase)) return screenPlume();
@@ -3201,8 +3352,8 @@
         if (s.game === 'four' && s.four.mode === 'together') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${s.four.result === 'won' ? `${I.together} You filled the board!` : `${I.heartbreak} Out of hearts!`}</p>${fourOverBoard()}`;
         if (s.game === 'four') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${s.four.draw ? "It's a draw!" : `${I.trophy} ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'commons') return comOverHtml(true);
-        if (s.game === 'dilemma') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${top[0].score === top[1]?.score ? "It's a tie!" : `${esc(top[0].name)} wins!`}</p>
-          <p class="screen-say">The game lasted <b>${s.dil.rounds} rounds</b>.</p>${dilHistory()}<div class="final-board card"><label>Final scores</label>${playerList()}</div>`;
+        if (s.game === 'diner') return dinOverHtml(true);
+        if (s.game === 'dilemma') return dilOverHtml(true);
         if (s.game === 'anthill' && s.ant.mode === 'team') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${antTeamHeadline()}</p><p class="screen-say">${antTeamSummary()}</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div>${antScoredCard()}`;
         if (s.ant?.instant) return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${I.ant} ${esc(s.ant.winner)} wins!</p><p class="screen-say">Three connected green blocks: an automatic win.</p>
@@ -3223,12 +3374,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'commons' ? { icon: I.cow, name: 'strategy of the commons' } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
+    const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'commons' ? { icon: I.cow, name: 'strategy of the commons' } : state.game === 'diner' ? { icon: I.cloche, name: "diner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? "Everyone's tokens" : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Points' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.pass ? `${GAMES[state.game].icon} ${GAMES[state.game].name}` : state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'commons' ? `${I.cow} strategy of the commons · year ${state.com?.year ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.pass ? `${GAMES[state.game].icon} ${GAMES[state.game].name}` : state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'commons' ? `${I.cow} strategy of the commons · year ${state.com?.year ?? 1}` : state.game === 'diner' ? `${I.cloche} diner's dilemma · night ${state.din?.night ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? `${I.sound} Sound on` : `${I.mute} Turn on sound`}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -3270,7 +3421,7 @@
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
     // The other games (and the join page) share a printed look, each with its own paper, inks and type.
-    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'four', 'simpatico', 'blackout', 'consequences', 'corpse'];
+    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'diner', 'four', 'simpatico', 'blackout', 'consequences', 'corpse'];
     for (const g of printed) document.body.classList.toggle(g, !ewp && game === g);
     document.body.classList.toggle('print', !ewp && (game === 'join' || printed.includes(game)));
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : getComputedStyle(document.body).getPropertyValue('--page').trim();
@@ -3394,7 +3545,7 @@
     if (state.open && state.phase === 'lobby') return renderWaitingRoom();
     if (state.open?.deserted) return renderDeserted();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, commons: renderCommons, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout, consequences: renderPass, corpse: renderPass }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, commons: renderCommons, diner: renderDiner, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout, consequences: renderPass, corpse: renderPass }[state.game] ?? renderGame))();
     if (state.open) openClock();
     bootControls();
     animateScores();
@@ -3412,6 +3563,8 @@
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
     commons: { name: 'strategy of the commons', icon: I.cow, players: '2–8 players', color: '#5b7f2a',
       how: 'Share a pasture. Each year, add a cow, do nothing, or fertilize. Too many cows and they all go thin.' },
+    diner: { name: "diner's dilemma", icon: I.cloche, players: '2–8 players', color: '#1d2b4f',
+      how: 'A cruise where the dinner bill is split evenly. Order cheap or splurge, and try to get your money’s worth.' },
     four: { name: 'any four', icon: I.four, players: '2–10 players', open: 4, color: 'var(--tomato)',
       how: 'Connect Four meets Tetris: everyone plays every color, lines of four clear, and the falling discs can chain.' },
     simpatico: { name: 'simpatico', icon: I.fists, players: '4–6 players', open: 4, color: 'var(--grape)',
@@ -3675,6 +3828,7 @@
             ? (sm.answered[p.name] ? '<span class="tag done">answered</span>' : '<span class="tag">thinking…</span>')
             : sm.dealerName === p.name && state.phase !== 'sim-first' ? '<span class="tag done">dealer</span>' : '';
         }
+        if (state.game === 'diner' && state.phase === 'din-order') tag = state.din.picked[p.name] ? '<span class="tag done">ordered</span>' : '<span class="tag">ordering…</span>';
         if (state.game === 'commons' && state.phase === 'com-choose') tag = state.com.picked[p.name] ? '<span class="tag done">decided</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'dilemma' && state.phase === 'choosing') tag = state.dil.picked[p.name] ? '<span class="tag done">locked in</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'library') {
@@ -3688,9 +3842,9 @@
       if (p.bot && state.phase === 'lobby') tag = '<span class="tag">bot</span>';
       else if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'commons', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'commons', 'diner', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : state.game === 'commons' ? (state.com && p.name in state.com.herds ? `<span class="chips" title="Cows">${I.cow} ${comHerd(p.name)}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : state.game === 'commons' ? (state.com && p.name in state.com.herds ? `<span class="chips" title="Cows">${I.cow} ${comHerd(p.name)}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : state.game === 'diner' ? `<span class="score" title="Hedons per dollar">${p.score ? worth(p.score) : '–'}</span>` : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -3714,7 +3868,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${GAMES[state.game]?.passes ? passLobbyControls(count) : state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'commons' ? comLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
+      ${GAMES[state.game]?.passes ? passLobbyControls(count) : state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'commons' ? comLobbyControls(count) : state.game === 'diner' ? dinLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : `You're the game master ${I.crown}: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early.`}</p>`
         : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}
@@ -3968,6 +4122,8 @@
     if (state.game === 'plume') return renderPlumeOver();
     if (state.game === 'sure') return renderSureOver();
     if (state.game === 'commons') return renderComOver();
+    if (state.game === 'diner') return renderDinOver();
+    if (state.game === 'dilemma') return renderDilOver();
     if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();
     const ranked = [...state.players].sort((a, b) => b.score - a.score);

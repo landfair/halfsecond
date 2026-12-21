@@ -145,6 +145,7 @@ function createRoom(code = newCode()) {
     ant: null, // Anthill state for the current game
     dil: null, // Prisoner's Dilemma state for the current game
     com: null, // strategy of the commons
+    din: null, // diner's dilemma
     four: null, // Any Four state for the current game
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
@@ -394,7 +395,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'diner', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'];
 const PASSING = { consequences: 'draw', corpse: 'write' }; // games where pages go around the table
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
@@ -710,6 +711,17 @@ const DIL_PAYOFF = { C: { C: [3, 3], D: [0, 5] }, D: { C: [5, 0], D: [1, 1] } };
 // Some defect but not all: 2 each for them, 0 for the rest. Everyone defects: 1 each.
 // Defecting always pays you more, but everyone cooperating beats everyone defecting.
 const DIL_POINTS = { allC: 3, lone: 5, some: 2, allD: 1, sucker: 0 };
+// Everyone who averages what everyone cooperating earns (3 a round) wins: defecting on the others is how you get
+// ahead of it, and how they fall behind it.
+const DIL_BAR = 3;
+/** Each player's average a round (over the rounds they played), and who made the bar. */
+function dilStandings(room) {
+  const played = {}, got = {};
+  for (const r of room.dil.history) for (const [n, pts] of Object.entries(r.points)) { played[n] = (played[n] ?? 0) + 1; got[n] = (got[n] ?? 0) + pts; }
+  const average = Object.fromEntries(Object.keys(played).map((n) => [n, got[n] / played[n]]));
+  const here = new Set(room.players.filter((p) => !p.booted).map((p) => p.name));
+  return { average, winners: Object.keys(average).filter((n) => here.has(n) && average[n] >= DIL_BAR) };
+}
 function dilPoints(picks) {
   const n = Object.keys(picks).length, d = Object.values(picks).filter((c) => c === 'D').length;
   const pts = d === 0 ? DIL_POINTS.allC : d === n ? DIL_POINTS.allD : d === 1 ? DIL_POINTS.lone : DIL_POINTS.some;
@@ -765,6 +777,180 @@ function dilView(room, token) {
     lastRound: room.phase === 'result' && dil.round >= dil.rounds,
     payoff: DIL_PAYOFF,
     points: DIL_POINTS,
+    bar: DIL_BAR,
+    ...(over ? dilStandings(room) : { average: null, winners: null }),
+    bots: over ? botsRevealed(room, dil) : null,
+  };
+}
+
+// ---------- bots for the dilemma games ----------
+// Before a game of prisoner's dilemma, strategy of the commons or diner's dilemma starts, the game master can add one
+// or two bots. Each gets a secret personality for the game (two bots never share one), revealed only at the end.
+// A personality decides whether to cooperate or betray from how the others treated it: in prisoner's dilemma a
+// betrayal is someone defecting; in diner's dilemma, someone splurging; in the commons, someone adding a cow to a
+// pasture that ends the year crowded. Cooperating in the commons means fertilizing a crowded pasture, adding a cow
+// only when there's room, and otherwise leaving it be; betraying means adding a cow regardless.
+const DILEMMA_GAMES = { dilemma: 'choosing', commons: 'com-choose', diner: 'din-order' }; // game -> the phase they choose in
+const MAX_BOTS = 2;
+const ROBOTS = [{ name: 'Rob the bot', color: '#7aa6c2' }, { name: 'Ruth the bot', color: '#c9a0dc' }];
+const robotAvatar = (color) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="${color}"/><path d="M24 5v6" stroke="#22303a" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="5" r="3" fill="#e9c46a"/><rect x="9" y="11" width="30" height="27" rx="6" fill="#eef2f4" stroke="#22303a" stroke-width="3"/><circle cx="18" cy="22" r="4" fill="#22303a"/><circle cx="30" cy="22" r="4" fill="#22303a"/><path d="M17 31h14" stroke="#22303a" stroke-width="3" stroke-linecap="round"/></svg>`).toString('base64')}`;
+const BOT_MS = process.env.BOT_MS ? () => Number(process.env.BOT_MS) : () => 1500 + Math.random() * 2500; // time to "think"
+const botPending = new WeakMap(); // a game's state -> the bot moves already on their way
+const dilemmaState = (room) => ({ dilemma: room.dil, commons: room.com, diner: room.din })[room.game];
+const dilemmaTurn = (room) => ({ dilemma: room.dil?.round, commons: room.com?.year, diner: room.din?.night })[room.game];
+const flip = (p) => Math.random() < p;
+const other = (m) => (m === 'C' ? 'D' : 'C');
+
+// Each personality: what it's called at the end, and its move ('C' cooperate or 'D' betray) given what it remembers.
+const MINDS = {
+  saint: { name: 'always cooperates', play: () => 'C' },
+  shark: { name: 'always betrays', play: () => 'D' },
+  coin: { name: 'flips a coin every time', play: () => (flip(0.5) ? 'C' : 'D') },
+  alternate: { name: 'alternates: cooperates, betrays, cooperates…', play: (m) => (m.rounds % 2 ? 'D' : 'C') },
+  tft: { name: 'tit for tat: cooperates, then does what was done to it last time', play: (m) => (m.betrayed(1) ? 'D' : 'C') },
+  tf2t: { name: 'tit for two tats: hits back only after two betrayals in a row', play: (m) => (m.betrayed(1) && m.betrayed(2) ? 'D' : 'C') },
+  t2t: { name: 'two tits for a tat: hits back twice for every betrayal', play: (m) => (m.betrayed(1) || m.betrayed(2) ? 'D' : 'C') },
+  suspicious: { name: 'suspicious tit for tat: betrays first, then does what was done to it', play: (m) => (!m.rounds || m.betrayed(1) ? 'D' : 'C') },
+  generous: { name: 'generous tit for tat: hits back, but forgives 1 time in 3', play: (m) => (m.betrayed(1) && !flip(1 / 3) ? 'D' : 'C') },
+  grudge: { name: 'cooperates until betrayed, then never again', play: (m) => (m.betrayals() ? 'D' : 'C') },
+  grudge2: { name: 'cooperates until betrayed twice, then never again', play: (m) => (m.betrayals() >= 2 ? 'D' : 'C') },
+  sour: { name: 'betrays until it’s cooperated with, then cooperates for good', play: (m) => (m.everSpared() ? 'C' : 'D') },
+  pavlov: { name: 'Pavlov: repeats what it did if nobody betrayed it, switches if somebody did', play: (m) => (!m.rounds ? 'C' : m.betrayed(1) ? other(m.mine(1)) : m.mine(1)) },
+  sneaky: { name: 'mostly cooperates, but betrays at random 1 time in 5', play: () => (flip(0.2) ? 'D' : 'C') },
+};
+
+/** What a bot remembers: each past round, as its own move and whether anyone else betrayed it. */
+function botMemory(room, bot) {
+  const rounds = (({ dilemma: room.dil?.history, commons: room.com?.history, diner: room.din?.history })[room.game] ?? []).map((r) => {
+    const moves = r.picks ?? r.orders;
+    const isD = (n) => (room.game === 'dilemma' ? moves[n] === 'D' : room.game === 'diner' ? moves[n] === 'dear' : moves[n] === 'add' && r.after.cows > r.after.feeds);
+    return { mine: isD(bot.name) ? 'D' : 'C', betrayed: Object.keys(moves).some((n) => n !== bot.name && isD(n)) };
+  });
+  const back = (k) => rounds[rounds.length - k];
+  return {
+    rounds: rounds.length,
+    betrayed: (k) => !!back(k)?.betrayed,
+    mine: (k) => back(k)?.mine ?? 'C',
+    betrayals: () => rounds.filter((r) => r.betrayed).length,
+    everSpared: () => rounds.some((r) => !r.betrayed),
+  };
+}
+
+/** A bot's choice this round, in the game's own terms. */
+function botChoice(room, bot, st) {
+  st.minds ??= {};
+  if (!st.minds[bot.token]) { // a personality for this game, not one another bot here already has
+    const taken = new Set(Object.values(st.minds)), keys = Object.keys(MINDS).filter((k) => !taken.has(k));
+    st.minds[bot.token] = keys[Math.floor(Math.random() * keys.length)];
+  }
+  const move = MINDS[st.minds[bot.token]].play(botMemory(room, bot));
+  if (room.game === 'dilemma') return move;
+  if (room.game === 'diner') return move === 'C' ? 'cheap' : 'dear';
+  const cows = comCows(st);
+  return move === 'D' ? 'add' : cows > st.feeds ? 'fertilize' : cows < st.feeds ? 'add' : 'wait';
+}
+/** At the end: which bot was which. */
+const botsRevealed = (room, st) => Object.fromEntries(room.players.filter((p) => p.bot && st?.minds?.[p.token]).map((p) => [p.name, MINDS[st.minds[p.token]].name]));
+
+/** Called after every change: any bot that hasn't chosen yet will, in a few seconds. */
+function dilemmaBots(room) {
+  const phase = DILEMMA_GAMES[room.game], st = dilemmaState(room);
+  if (!phase || room.phase !== phase || !st) return;
+  if (!botPending.has(st)) botPending.set(st, new Set());
+  const pending = botPending.get(st), turn = dilemmaTurn(room);
+  for (const bot of room.players.filter((p) => p.bot && !p.booted && !(p.token in st.picks))) {
+    const key = `${turn} ${bot.token}`;
+    if (pending.has(key)) continue;
+    pending.add(key);
+    setTimeout(() => {
+      if (room.phase !== phase || dilemmaState(room) !== st || dilemmaTurn(room) !== turn || bot.token in st.picks || !room.players.includes(bot)) return;
+      if (room.game === 'commons' && !(bot.token in st.herd)) return;
+      st.picks[bot.token] = botChoice(room, bot, st);
+      ({ dilemma: dilCheck, commons: comCheck, diner: dinCheck })[room.game](room);
+      broadcast(room);
+    }, BOT_MS());
+  }
+}
+
+// ---------- diner's dilemma (2–8 players) ----------
+// A cruise of a secret 5–9 nights. Each night everyone secretly orders the cheap dish or the expensive one, and the bill
+// is split evenly. The expensive dish is worse value (0.8 hedons a dollar against 1.0), but you pay only your share of
+// its extra cost, so ordering it always improves your own hedons per dollar, while it makes everyone else's worse.
+// Everyone who ends the cruise with at least 1 hedon per dollar (their money's worth) wins.
+const DIN_MIN_NIGHTS = 5;
+const DIN_MAX_NIGHTS = 9;
+const DIN_MAX_PLAYERS = 8;
+const DIN_MENU = { cheap: { price: 20, hedons: 20 }, dear: { price: 40, hedons: 32 } };
+const DIN_RESULT_MS = Number(process.env.DIN_RESULT_MS ?? 8000); // how long each night's bill shows
+const DIN_DISHES = [ // [cheap, expensive], a pair a night, shuffled for each cruise
+  ['spaghetti and meatballs', 'lobster thermidor'], ['chicken pot pie', 'filet mignon'], ['fish tacos', 'king crab legs'],
+  ['vegetable curry', 'rack of lamb'], ['mac and cheese', 'beef wellington'], ['grilled cheese and tomato soup', 'caviar and blini'],
+  ['pad thai', 'wagyu steak'], ['fish and chips', 'seared scallops'], ['a cheeseburger', "duck à l'orange"],
+];
+const dinWorth = (din, token) => (din.paid[token] ? din.eaten[token] / din.paid[token] : 0);
+const dinWon = (din, token) => din.paid[token] > 0 && din.eaten[token] >= din.paid[token] - 1e-9;
+
+function dinStart(room) {
+  const dishes = [...DIN_DISHES];
+  for (let i = dishes.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [dishes[i], dishes[j]] = [dishes[j], dishes[i]]; }
+  room.din = {
+    nights: DIN_MIN_NIGHTS + Math.floor(Math.random() * (DIN_MAX_NIGHTS - DIN_MIN_NIGHTS + 1)), // secret
+    night: 1, dishes, picks: {}, history: [],
+    eaten: Object.fromEntries(room.players.map((p) => [p.token, 0])), paid: Object.fromEntries(room.players.map((p) => [p.token, 0])),
+  };
+  for (const p of room.players) p.score = 0;
+  room.phase = 'din-order';
+}
+
+/** Dinner is served when everyone still here has ordered. Anyone gone misses the meal, and the bill. */
+function dinCheck(room) {
+  const din = room.din;
+  if (room.phase !== 'din-order') return;
+  if (room.players.some((p) => p.connected && !p.booted && !(p.token in din.picks))) return;
+  const diners = room.players.filter((p) => !p.booted && p.token in din.picks && p.token in din.paid);
+  if (!diners.length) return;
+  const bill = diners.reduce((n, p) => n + DIN_MENU[din.picks[p.token]].price, 0), share = bill / diners.length;
+  const orders = {};
+  for (const p of diners) {
+    const k = din.picks[p.token];
+    orders[p.name] = k;
+    din.eaten[p.token] += DIN_MENU[k].hedons;
+    din.paid[p.token] += share;
+  }
+  for (const p of room.players) p.score = Math.round(dinWorth(din, p.token) * 100) / 100;
+  din.history.push({ night: din.night, dishes: din.dishes[din.night - 1], orders, bill, share,
+    worth: Object.fromEntries(room.players.filter((p) => p.token in din.paid && !p.booted).map((p) => [p.name, dinWorth(din, p.token)])) });
+  room.phase = 'din-bill';
+  clearTimeout(room.timer);
+  room.timer = setTimeout(() => dinAdvance(room), DIN_RESULT_MS);
+}
+
+function dinAdvance(room) {
+  if (room.phase !== 'din-bill') return;
+  if (room.din.night >= room.din.nights) room.phase = 'over';
+  else {
+    Object.assign(room.din, { night: room.din.night + 1, picks: {} });
+    room.phase = 'din-order';
+  }
+  broadcast(room);
+}
+
+function dinView(room, token) {
+  const din = room.din;
+  if (!din) return null;
+  const over = room.phase === 'over', at = room.players.filter((p) => !p.booted && p.token in din.paid);
+  return {
+    night: din.night,
+    nights: over ? din.nights : null, // never sent before the end
+    dishes: din.dishes[din.night - 1],
+    menu: DIN_MENU,
+    history: din.history,
+    myPick: token ? din.picks[token] ?? null : null,
+    picked: Object.fromEntries(room.players.map((p) => [p.name, p.token in din.picks])),
+    totals: Object.fromEntries(at.map((p) => [p.name, { eaten: din.eaten[p.token], paid: Math.round(din.paid[p.token] * 100) / 100, worth: dinWorth(din, p.token) }])),
+    winners: over ? at.filter((p) => dinWon(din, p.token)).map((p) => p.name) : null,
+    bots: over ? botsRevealed(room, din) : null,
+    lastNight: room.phase === 'din-bill' && din.night >= din.nights,
   };
 }
 
@@ -840,6 +1026,7 @@ function comView(room, token) {
     myPick: token ? com.picks[token] ?? null : null,
     picked: Object.fromEntries(room.players.map((p) => [p.name, p.token in com.picks])),
     ruined: com.ruined,
+    bots: over ? botsRevealed(room, com) : null,
     lastYear: room.phase === 'com-year' && (com.ruined || com.year >= com.years),
     cowLb: COW_LB, loss: COW_LOSS,
   };
@@ -978,6 +1165,7 @@ function resetGame(room) {
   room.ant = null;
   room.dil = null;
   room.com = null;
+  room.din = null;
   room.four = null;
   room.sim = null;
   room.plume = null;
@@ -1724,6 +1912,7 @@ function viewFor(room, token) {
     ant: antView(room, token),
     dil: dilView(room, token),
     com: comView(room, token),
+    din: dinView(room, token),
     four: fourView(room, token),
     sim: simView(room, token),
     plume: plumeView(room, token),
@@ -1840,6 +2029,7 @@ function removeWords(room, token) {
   const { lib, plume: pl, sure: su, blackout: bo } = room;
   if (room.pass) Pass.forget(room.pass, token);
   if (room.com) { delete room.com.herd[token]; delete room.com.picks[token]; } // their cows leave the pasture
+  if (room.din) delete room.din.picks[token];
   if (bo) {
     const gone = bo.poems.filter((p) => p.by === token).map((p) => p.id);
     // The poem everyone's on stays put: poems before it that go move it up one.
@@ -2039,6 +2229,7 @@ function broadcast(room) {
     for (const id of room.displays) io.to(id).emit('state', view);
   }
   if (room.game === 'plume') plumeBotPlay(room);
+  dilemmaBots(room);
 }
 
 // ---------- saving games (see store.js) ----------
@@ -2071,6 +2262,7 @@ function resumeTimers(room) {
   if (room.phase === 'pass-make' && room.pass) passClock(room, Math.max(room.pass.endsAt - Date.now(), 15000)); // time to get back in
   if (room.phase === 'showing' && room.lib) libGuessing(room); // skip the rest of the slideshow
   if (room.phase === 'result' && room.dil) room.timer = setTimeout(() => dilAdvance(room), DIL_RESULT_MS);
+  if (room.phase === 'din-bill' && room.din) room.timer = setTimeout(() => dinAdvance(room), DIN_RESULT_MS);
   if (room.phase === 'com-year' && room.com) room.timer = setTimeout(() => comAdvance(room), COM_RESULT_MS);
 }
 
@@ -2308,6 +2500,7 @@ io.on('connection', (socket) => {
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Any Four is for up to 10 players, and that game is full.' });
+    if (room.game === 'diner' && room.players.length >= DIN_MAX_PLAYERS) return ack?.({ ok: false, error: "diner's dilemma is for up to 8 players, and that game is full." });
     if (room.game === 'commons' && room.players.length >= COM_MAX_PLAYERS) return ack?.({ ok: false, error: 'strategy of the commons is for up to 8 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= (room.open ? OPEN_SEATS.dilemma : DIL_MAX_PLAYERS)) return ack?.({ ok: false, error: room.open ? 'That game is full.' : "Prisoner's Dilemma is for up to 8 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
@@ -2328,6 +2521,13 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       fourStart(room, mode);
+      return broadcast(room);
+    }
+    if (room.game === 'diner') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length < 2 || here.length > DIN_MAX_PLAYERS) return;
+      room.players = here;
+      dinStart(room);
       return broadcast(room);
     }
     if (room.game === 'commons') {
@@ -2566,6 +2766,35 @@ io.on('connection', (socket) => {
     if (!room || room.game !== 'dilemma' || room.phase !== 'choosing' || !['C', 'D'].includes(choice) || player.booted) return;
     room.dil.picks[player.token] = choice;
     dilCheck(room);
+    broadcast(room);
+  });
+
+  // ----- bots for the dilemma games -----
+  // In the lobby, the game master can add up to two bots, or take one out.
+  on('add-bot', ({ add } = {}) => {
+    const { room, player } = ctx();
+    if (!room || !DILEMMA_GAMES[room.game] || room.phase !== 'lobby' || room.open || room.gm !== player.token) return;
+    const bots = room.players.filter((p) => p.bot);
+    if (!add) {
+      if (!bots.length) return;
+      room.players = room.players.filter((p) => p !== bots.at(-1));
+    } else {
+      const most = { dilemma: DIL_MAX_PLAYERS, commons: COM_MAX_PLAYERS, diner: DIN_MAX_PLAYERS }[room.game];
+      const robot = ROBOTS.find((r) => !room.players.some((p) => p.name.toLowerCase() === r.name.toLowerCase()));
+      if (bots.length >= MAX_BOTS || room.players.length >= most || !robot) return;
+      room.players.push({ ...newPlayer(`bot-${crypto.randomUUID()}`, robot.name, null, robotAvatar(robot.color)), bot: true });
+    }
+    io.to(room.code).emit('avatars', avatarsOf(room));
+    broadcast(room);
+  });
+
+  // ----- diner's dilemma -----
+  // An order can be changed until everyone's in.
+  on('din-order', ({ choice } = {}) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'diner' || room.phase !== 'din-order' || !(choice in DIN_MENU) || player.booted || !(player.token in room.din.paid)) return;
+    room.din.picks[player.token] = choice;
+    dinCheck(room);
     broadcast(room);
   });
 
@@ -3150,6 +3379,7 @@ function afterDeparture(room) {
   if (room.game === 'blackout' && room.blackout) blackoutCheck(room);
   if (room.game === 'dilemma' && room.dil) dilCheck(room);
   if (room.game === 'commons' && room.com) comCheck(room);
+  if (room.game === 'diner' && room.din) dinCheck(room);
   // Pages can't go around one person: show what there is.
   if (room.pass && room.phase === 'pass-make') { if (connected.length < 2) passShow(room); else passCheck(room); }
   if (room.game === 'plume' && room.plume) {

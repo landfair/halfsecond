@@ -13,6 +13,7 @@ The landing page is a board-game trail with a stop for each game and a box for j
 - **Anthill:** a building game by Rowan, for 2–4 players. See below.
 - **Prisoner's Dilemma:** 2–8 players. See below.
 - **strategy of the commons:** 2–8 players. See below.
+- **diner's dilemma:** 2–8 players. See below.
 - **Simpatico:** 4–6 players. By Alexander and Rowan. See below.
 - **Any Four:** 2–10 players. Connect Four meets Tetris. See below.
 - **Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
@@ -36,7 +37,9 @@ With three or more (after the three-prisoner version on [Cornell's Networks cour
 | Some defect, not all | 2 each for them, 0 for the rest |
 | Everyone defects | 1 each |
 
-Two players get the same table as before, since "some, not all" can't happen. Whatever the others do, defecting pays you more, yet everyone cooperating beats everyone defecting. If someone drops out, the rest play on and they sit out the rounds they miss; with three or more, the game master can remove a player.
+Two players get the same table as before, since "some, not all" can't happen. Whatever the others do, defecting pays you more, yet everyone cooperating beats everyone defecting.
+
+Everyone who averages 3 points a round or better (what cooperating every time earns) wins, so there can be several winners, or none. (With "most points wins", defecting could never leave you behind, so there'd be no reason not to.) If someone drops out, the rest play on and they sit out the rounds they miss; with three or more, the game master can remove a player.
 
 The game lasts between 5 and 11 rounds. The number is picked at random when the game starts and never sent to anyone's phone or the big screen until the game is over, so the last round arrives without warning. The end screen shows how many rounds it was and every round's choices.
 
@@ -51,6 +54,20 @@ A tragedy of the commons for 2 to 8 players. Everyone shares a pasture that feed
 Every cow weighs the same: 1000 lb, less 100 lb for each cow over what the pasture feeds. As the pasture catches up, the weight comes back, up to 1000 lb. New cows weigh what the others weigh, and grazing counts heads, not pounds: if thin cows ate less, the pasture would settle by itself and could never be ruined.
 
 If the cows' weight reaches 0, the pasture is ruined and nobody wins. Otherwise, after 8 to 13 years (picked at random and kept secret, like the rounds in Prisoner's Dilemma), the most cow-pounds (cows × weight) wins. Adding a cow always grows your own herd, and whoever fertilizes falls behind, but someone has to, or everyone loses. Anyone who drops out does nothing in the years they miss; a removed player's cows leave the pasture.
+
+## diner's dilemma
+
+The [unscrupulous diner's dilemma](https://en.wikipedia.org/wiki/Unscrupulous_diner%27s_dilemma) for 2 to 8 players, on a cruise of 5 to 9 nights (picked at random and kept secret). Every night, everyone secretly orders a cheap dish ($20, 20 hedons of enjoyment) or an expensive one ($40, 32 hedons), the orders are turned over together, and the bill is split evenly. The dishes change every night; the prices and hedons don't.
+
+The expensive dish is worse value (0.8 hedons a dollar against 1.0), but you pay only your share of what it adds to the bill, so ordering it always improves your own hedons per dollar, and makes everyone else's worse. Everyone who ends the cruise with at least 1 hedon per dollar has got their money's worth and wins: if the whole table eats cheaply, everyone wins; if everyone splurges, nobody does. Anyone who drops out misses the meals, and the bills, of the nights they're gone.
+
+## Bots in the dilemma games
+
+In prisoner's dilemma, strategy of the commons and diner's dilemma, the game master can add one or two bots in the lobby (Rob the bot and Ruth the bot), so one person can play, or a small group can have a bigger table. A bot chooses on its own a few seconds into each round.
+
+Each bot gets a secret personality for the game, picked at random (two bots never share one), and nobody finds out which until the end screen: always cooperates; always betrays; flips a coin; alternates; tit for tat; tit for two tats (hits back only after two betrayals in a row); two tits for a tat (hits back twice); suspicious tit for tat (betrays first); generous tit for tat (forgives 1 time in 3); cooperates until betrayed; cooperates until betrayed twice; betrays until it's cooperated with, then cooperates for good; Pavlov (repeats what it did unless someone betrayed it); and sneaky (betrays at random 1 time in 5).
+
+A betrayal is someone defecting in prisoner's dilemma, someone splurging in diner's dilemma, and in the commons someone adding a cow to a pasture that ends the year crowded. In the commons, a bot that cooperates fertilizes a crowded pasture, adds a cow only when there's room, and otherwise does nothing; one that betrays adds a cow regardless.
 
 ## Anthill
 
