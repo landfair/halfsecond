@@ -14,6 +14,7 @@ The landing page is a board-game trail with a stop for each game and a box for j
 - **Prisoner's Dilemma:** 2–8 players. See below.
 - **strategy of the commons:** 2–8 players. See below.
 - **diner's dilemma:** 2–8 players. See below.
+- **gerryxander:** 2 players. A districting game. See below.
 - **Simpatico:** 4–6 players. By Alexander and Rowan. See below.
 - **Any Four:** 2–10 players. Connect Four meets Tetris. See below.
 - **Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
@@ -63,6 +64,14 @@ The rules were tuned by simulation. With sowing paying back two for one, a table
 The [unscrupulous diner's dilemma](https://en.wikipedia.org/wiki/Unscrupulous_diner%27s_dilemma) for 2 to 8 players, on a cruise of 5 to 9 nights (picked at random and kept secret). Every night, everyone secretly orders a cheap dish ($20, 20 hedons of enjoyment) or an expensive one ($40, 32 hedons), the orders are turned over together, and the bill is split evenly. The dishes change every night; the prices and hedons don't.
 
 The expensive dish is worse value (0.8 hedons a dollar against 1.0), but you pay only your share of what it adds to the bill, so ordering it always improves your own hedons per dollar, and makes everyone else's worse. Everyone who ends the cruise with at least 1 hedon per dollar has got their money's worth and wins: if the whole table eats cheaply, everyone wins; if everyone splurges, nobody does. Anyone who drops out misses the meals, and the bills, of the nights they're gone.
+
+## gerryxander
+
+A two-player game about drawing districts, played by cut and freeze (after Pegden, Procaccia and Yu's "I-cut-you-freeze" protocol). The map is 8 × 8 towns, each with up to 4 dots, and each dot is 100 voters: exactly 4,500 red and 4,500 blue, clustered into towns of each party. It has to be split into 9 districts of 900 to 1,100 people, each in one piece (squares joined side to side).
+
+One player is red and the other blue; the cutter is picked at random and turns a plain starting map into any 9 legal districts. Then the players take turns: freeze one district that isn't frozen (it can never change again), and redraw everything else that isn't frozen. When two are left, freezing one freezes the other, and the votes are counted: each district goes to the color with more voters in it (a tie goes to neither), and whoever carries more districts wins. The trick is to pack your opponent's voters into a few lopsided districts and spread yours thinly across many.
+
+On the phone you pick a district's color and tap or drag across squares to paint it; the app checks each district's size and shape as you go, and shows how the vote would go if it were held now. The rules engine (the map generator and the legality checks) is in `gerry.js`. This is a prototype: there's no population growth or migration yet.
 
 ## Bots in the dilemma games
 

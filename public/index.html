@@ -1138,6 +1138,37 @@
   body.screen .com-yearno { font-size: 72px; margin: 0; }
   .bot-row { display: flex; gap: 8px; } .bot-row button { margin: 0; }
   .bot-minds .bot-mind { margin: 4px 0; text-align: left; } body.screen .bot-minds .bot-mind { font-size: 22px; } body.screen .bot-minds { max-width: 900px; width: 100%; margin: 12px auto 0; }
+  /* gerryxander: a county planning map. Pale survey paper, navy ink, a sober serif. */
+  body.gerry {
+    --ink: #1f2a44; --ink-soft: #586179; --page: #eef0f4; --paper: #ffffff; --accent: #5a3fa0; --btn: #2c2350; --line: #d5d9e3; --grape-soft: #ebe7f5; --radius: 6px;
+    --display: "Libre Baskerville", Georgia, serif; --display-weight: 700; font-family: "IBM Plex Sans", system-ui, sans-serif;
+    background: linear-gradient(#e3e7ef 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, #e3e7ef 1px, transparent 1px) 0 0 / 24px 24px, var(--page);
+  }
+  .gx-board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; max-width: 380px; margin: 10px auto; aspect-ratio: 1; border: 3px solid #1f2a44; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .gx-board.big { max-width: 470px; }
+  .gx-cell { position: relative; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; padding: 2px; border: 1px solid rgba(31,42,68,.12); }
+  .gx-cell.gx-et { border-top: 3px solid #1f2a44; } .gx-cell.gx-eb { border-bottom: 3px solid #1f2a44; } .gx-cell.gx-el { border-left: 3px solid #1f2a44; } .gx-cell.gx-er { border-right: 3px solid #1f2a44; }
+  .gx-cell.frz::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(31,42,68,.28) 0 2px, transparent 2px 7px); pointer-events: none; }
+  .gx-board.live .gx-cell { cursor: pointer; } .gx-board.live .gx-cell.pick:hover { filter: brightness(.92); }
+  .gx-dot { display: inline-block; width: 30%; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(0,0,0,.35); }
+  .gx-dot.red { background: #d1343b; } .gx-dot.blue { background: #2459b3; } .gx-dot.tie { background: #aaa; }
+  .gx-palette .gx-dot, .gx-results .gx-dot { width: 12px; }
+  .gx-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; max-width: 380px; margin: 6px auto; }
+  body .gx-palette button.gx-swatch { display: flex; align-items: center; gap: 5px; margin: 0; padding: 6px 8px; background: var(--paper); color: var(--ink); border: 2px solid var(--line); font-size: 14px; }
+  body .gx-palette button.gx-swatch.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--accent); }
+  .gx-swatch small { font-variant-numeric: tabular-nums; opacity: .75; } .gx-swatch .ic { width: 14px; height: 14px; color: #c0392b; }
+  .gx-chip { display: inline-block; width: 16px; height: 16px; border-radius: 3px; background: var(--sw); border: 1px solid rgba(0,0,0,.3); vertical-align: middle; }
+  .gx-proj { text-align: center; margin: 6px 0; } .gx-red { color: #c0272f; } .gx-blue { color: #1f4f9f; }
+  .gx-badge { display: inline-block; padding: 1px 8px; border-radius: 99px; color: #fff; font-weight: 600; font-size: 13px; } .gx-badge.red { background: #d1343b; } .gx-badge.blue { background: #2459b3; }
+  .chips.gx-party.red { background: #d1343b; color: #fff; } .chips.gx-party.blue { background: #2459b3; color: #fff; }
+  .gx-errors { color: #b3261e; margin: 6px auto; max-width: 380px; padding-left: 18px; font-size: 15px; }
+  .gx-screen { display: flex; gap: 24px; align-items: flex-start; justify-content: center; width: 100%; }
+  .gx-screen .gx-board { margin: 0; flex: none; width: 470px; }
+  .gx-screen.done .gx-board { width: 430px; }
+  .gx-side { flex: 1; max-width: 360px; text-align: left; } .gx-side .screen-say { margin: 6px 0; text-align: left; }
+  body.screen .gx-title { font-size: 60px; margin: 0 0 8px; text-align: left; } body.screen .gx-proj { font-size: 22px; text-align: left; }
+  .gx-results td { font-variant-numeric: tabular-nums; }
+
   /* diner's dilemma: the menu card in a cruise ship's dining room. Cream card, navy ink, gold rules, a deco serif. */
   body.diner {
     --ink: #1d2b4f; --ink-soft: #55607d; --page: #f4eedf; --paper: #fffdf6; --accent: #b8892f; --btn: #1d2b4f; --line: #e2d6b5; --grape-soft: #f3ecd9; --radius: 2px;
@@ -1232,6 +1263,7 @@
 <symbol id="i-cloche" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 37h40"/><path fill="#e2b84a" d="M8 34a16 16 0 0 1 32 0z"/><path d="M15 27a10 10 0 0 1 6-6" stroke="#fff6d8"/><circle cx="24" cy="15" r="2.700" fill="#e2b84a"/><path d="M14 41h20"/></symbol>
 <symbol id="i-bowl" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 19c0-3 3-4 3-7s-2-4-2-4M24 19c0-3 3-4 3-7s-2-4-2-4M32 19c0-3 3-4 3-7s-2-4-2-4" stroke-width="2.500"/><path fill="#f3d54e" d="M6 23h36c0 9-8 17-18 17S6 32 6 23z"/><path d="M16 40h16"/></symbol>
 <symbol id="i-lobster" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"><path d="M19 20l-5-5M29 20l5-5M19 26l-6 2M19 30l-5 4M29 26l6 2M29 30l5 4" stroke-width="2"/><path fill="#d8412f" d="M14 15C7 15 3 9 6 3c2 4 5 6 9 5-1-3 0-5 2-6 3 4 2 10-3 13z"/><path fill="#d8412f" d="M34 15c7 0 11-6 8-12-2 4-5 6-9 5 1-3 0-5-2-6-3 4-2 10 3 13z"/><path fill="#d8412f" d="M24 15c4 0 6 3 6 8 0 6-2 10-3 13h-6c-1-3-3-7-3-13 0-5 2-8 6-8z"/><path fill="#d8412f" d="M21 36h6l-1 4h-4zM24 40l-6 5h12z"/><circle cx="21.500" cy="19" r="1.200" fill="currentColor" stroke="none"/><circle cx="26.500" cy="19" r="1.200" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-gerry" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="38" height="38" rx="3" fill="#f4f1e8"/><path d="M5 17.700h38M5 30.300h38M17.700 5v38M30.300 5v38" stroke-width="1.500" opacity=".35"/><path fill="#9b7fd6" d="M11 11h13v7h-7v6h14v-7h7v20h-7v-7H17v7h-6z"/><circle cx="14" cy="14" r="2" fill="#d1343b" stroke="none"/><circle cx="34" cy="34" r="2" fill="#2459b3" stroke="none"/><circle cx="34" cy="14" r="2" fill="#d1343b" stroke="none"/></symbol>
 <symbol id="i-cleaver" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(-38 24 24)"><path fill="#d5dde2" d="M2 13h28v22H8a6 6 0 0 1-6-6z"/><circle cx="8.500" cy="19" r="2.400"/><path d="M6 30h20" stroke-width="2" opacity=".45"/><path fill="#9a6440" d="M30 20h14a2.500 2.500 0 0 1 2.500 2.500v3a2.500 2.500 0 0 1-2.500 2.500H30z"/></g></symbol>
 <symbol id="i-cow" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 12c-3-2-4-5-3-8M33 12c3-2 4-5 3-8"/><path fill="#fff" d="M5 15c3-2 7-2 9 0l-1 5c-3 0-6-2-8-5zM43 15c-3-2-7-2-9 0l1 5c3 0 6-2 8-5z"/><path fill="#fff" d="M15 12h18c3 0 5 2 5 5v10c0 2-1 4-2 5H12c-1-1-2-3-2-5V17c0-3 2-5 5-5z"/><path fill="currentColor" stroke="none" d="M16 13.5h7c-1 4-5 6.500-11.500 6.500v-2.500c0-2.500 2-4 4.500-4z"/><circle cx="18" cy="23" r="1.900" fill="currentColor" stroke="none"/><circle cx="30" cy="23" r="1.900" fill="currentColor" stroke="none"/><rect x="12" y="29" width="24" height="14" rx="7" fill="#f2a7b3"/><circle cx="19" cy="36" r="1.600" fill="currentColor" stroke="none"/><circle cx="29" cy="36" r="1.600" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-moon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path fill="#f3d54e" d="M29 6a18 18 0 1 0 13 29A15 15 0 0 1 29 6z"/><path d="M35 9h6l-6 6h6" stroke-width="2.500"/></symbol>

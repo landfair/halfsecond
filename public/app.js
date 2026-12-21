@@ -2036,11 +2036,12 @@
     dilemma: ['choosing'],
     commons: ['com-choose'],
     diner: ['din-order'],
+    gerry: ['gx-turn'],
     blackout: ['bo-write', 'bo-vote'],
     anthill: ['turn', 'choose'],
     four: ['turn'],
   };
-  const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'commons', 'diner', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
+  const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'commons', 'diner', 'gerry', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
   /** A team game that the team lost: the finale ends with a sad trombone, not a fanfare and confetti. */
   const teamLost = (s) => (s.game === 'commons' && s.com?.winners && !s.com.winners.length) || (s.game === 'diner' && s.din?.winners && !s.din.winners.length) || (s.game === 'dilemma' && s.dil?.winners && !s.dil.winners.length) || (s.game === 'four' && s.four?.mode === 'together' && s.four.result !== 'won') || (s.game === 'anthill' && s.ant?.mode === 'team' && s.ant.result !== 'won');
   let stageScores = {};
@@ -2437,6 +2438,182 @@
   /** At the end: who each bot really was. */
   const botsSaid = (bots, big) => (bots && Object.keys(bots).length ? `<div class="card bot-minds"><label>The bots were playing…</label>${Object.entries(bots).map(([n, m]) => `<p class="${big ? 'bot-mind' : 'sub bot-mind'}"><b>${esc(n)}</b>: ${esc(m)}</p>`).join('')}</div>` : '');
   document.addEventListener('click', (e) => { const b = e.target.closest?.('[data-bot]'); if (b) socket.emit('add-bot', { add: b.dataset.bot === 'add' }); });
+
+  // ---------- gerryxander ----------
+  const GX_FILL = ['#f6d55c', '#a8d8a0', '#f6b26b', '#c9b3e6', '#9ed9d6', '#f4b6c2', '#e2c9a0', '#d4e88a', '#b8c4d6'];
+  const GX_WON = { red: '#f2c3c3', blue: '#c3d3f2', tie: '#dcdcdc' };
+  let gxDraft = null; // your move in progress: { code, step, freeze, map, brush }
+  let gxPainting = false;
+  const gxMine = () => state.game === 'gerry' && state.phase === 'gx-turn' && state.gx?.turn === state.me?.name;
+  const gxFrozen = () => [...Object.keys(state.gx.frozen).map(Number), ...(gxDraft?.freeze != null ? [gxDraft.freeze] : [])];
+  const gxOpen = () => [...Array(state.gx.seats).keys()].filter((d) => !gxFrozen().includes(d));
+  const gxNeeds = () => gxMine() && state.gx.step > 0 && gxDraft?.freeze == null; // waiting for you to pick a district to freeze
+  function gxSync() {
+    const g = state.gx;
+    if (!gxMine()) { gxDraft = null; return; }
+    if (!gxDraft || gxDraft.code !== state.code || gxDraft.step !== g.step) gxDraft = { code: state.code, step: g.step, freeze: null, map: [...g.map], brush: null };
+    if (gxDraft.brush == null || gxFrozen().includes(gxDraft.brush)) gxDraft.brush = gxOpen()[0] ?? null;
+  }
+  const gxMap = () => (gxDraft ? gxDraft.map : state.gx.map);
+  const people = (dots) => (dots * 100).toLocaleString('en-US');
+  /** Each district: its voters, who's ahead, and what's wrong with it. */
+  function gxDistricts(map) {
+    const g = state.gx, size = g.size;
+    return [...Array(g.seats).keys()].map((d) => {
+      const squares = map.map((x, i) => (x === d ? i : -1)).filter((i) => i >= 0);
+      const red = squares.reduce((s, i) => s + g.cells[i].red, 0), blue = squares.reduce((s, i) => s + g.cells[i].blue, 0), n = red + blue;
+      let pieces = 0;
+      const seen = new Set();
+      for (const s of squares) {
+        if (seen.has(s)) continue;
+        pieces++;
+        const todo = [s]; seen.add(s);
+        while (todo.length) {
+          const i = todo.pop(), r = Math.floor(i / size), c = i % size;
+          for (const j of [r > 0 && i - size, r < size - 1 && i + size, c > 0 && i - 1, c < size - 1 && i + 1]) if (j !== false && map[j] === d && !seen.has(j)) { seen.add(j); todo.push(j); }
+        }
+      }
+      const problem = !squares.length ? 'is empty' : n < g.min ? `has ${people(n)} people (900 at least)` : n > g.max ? `has ${people(n)} people (1,100 at most)` : pieces > 1 ? 'is in more than one piece' : '';
+      return { d, red, blue, n, squares: squares.length, winner: red > blue ? 'red' : blue > red ? 'blue' : 'tie', problem };
+    });
+  }
+  const gxWho = (color) => Object.entries(state.gx.colors).find(([, c]) => c === color)?.[0] ?? color;
+  const gxYou = (n) => (state.me && n === state.me.name ? 'You' : esc(n));
+  /** "If the vote were today: Sally (red) 5 · Ronny (blue) 4 · 0 tied" */
+  function gxProjection(map) {
+    const t = gxDistricts(map), k = (w) => t.filter((x) => x.winner === w).length;
+    return `<p class="gx-proj">If the vote were today: <b class="gx-red">${esc(gxWho('red'))} ${k('red')}</b> · <b class="gx-blue">${esc(gxWho('blue'))} ${k('blue')}</b>${k('tie') ? ` · ${k('tie')} tied` : ''}</p>`;
+  }
+  /** The map: each square tinted by its district, thick lines between districts, frozen districts hatched. */
+  function gxBoard(map, { result = null, big = false } = {}) {
+    const g = state.gx, size = g.size, frozen = gxFrozen(), freezing = gxNeeds();
+    const cells = g.cells.map((c, i) => {
+      const d = map[i], r = Math.floor(i / size), col = i % size;
+      const edge = (j, ok) => (!ok || map[j] !== d ? ' gx-edge' : '');
+      const cls = `gx-cell${edge(i - size, r > 0).replace('edge', 'et')}${edge(i + size, r < size - 1).replace('edge', 'eb')}${edge(i - 1, col > 0).replace('edge', 'el')}${edge(i + 1, col < size - 1).replace('edge', 'er')}${frozen.includes(d) && !result ? ' frz' : ''}${freezing && !frozen.includes(d) ? ' pick' : ''}`;
+      const fill = result ? GX_WON[result[d].winner] : GX_FILL[d];
+      const dots = `${'<i class="gx-dot red"></i>'.repeat(c.red)}${'<i class="gx-dot blue"></i>'.repeat(c.blue)}`;
+      return `<div class="${cls}" data-cell="${i}" style="background:${fill}">${dots}</div>`;
+    }).join('');
+    return `<div class="gx-board ${big ? 'big' : ''} ${gxMine() && !result ? 'live' : ''}" role="img" aria-label="The map">${cells}</div>`;
+  }
+  /** Your paintbox: one swatch per district you can redraw. */
+  function gxPalette() {
+    const t = gxDistricts(gxDraft.map);
+    return `<div class="gx-palette">${gxOpen().map((d) => {
+      const x = t[d];
+      return `<button type="button" class="gx-swatch ${gxDraft.brush === d ? 'on' : ''}" data-brush="${d}" style="--sw:${GX_FILL[d]}" aria-pressed="${gxDraft.brush === d}">
+        <span class="gx-chip"></span><b>${d + 1}</b><small>${people(x.n)}</small>${x.problem ? I.cross : `<i class="gx-dot ${x.winner}"></i>`}</button>`;
+    }).join('')}</div>`;
+  }
+  function gxLast() {
+    const l = state.gx.last;
+    if (!l) return '';
+    return l.freeze == null ? `${gxYou(l.by)} drew the first map.` : `${gxYou(l.by)} froze district ${l.freeze + 1} and redrew the rest.`;
+  }
+
+  function gxLobbyControls(count) {
+    if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
+    return `<div class="card"><label>${I.gerry} gerryxander</label>
+        <p class="sub" style="text-align:left">A map of 64 towns, each with up to 4 dots of red or blue voters (100 voters a dot), 4,500 of each color.
+        It has to be split into 9 districts of 900 to 1,100 people, each in one piece. One of you, picked at random, draws the first map.
+        Then you take turns: <b>freeze</b> one district (it can never change again) and <b>redraw</b> the rest.
+        When every district is frozen, the votes are counted, and whoever carries more districts wins.
+        Pack your opponent's voters into a few districts, and spread yours thin.</p></div>
+      <button id="start" ${count !== 2 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 2 ? 'gerryxander is for 2 players.' : 'Ready when you are.'}</p>`;
+  }
+
+  function gxStage() {
+    const g = state.gx, me = state.me.name, mine = gxMine();
+    const color = `<span class="gx-badge ${g.myColor}">You're ${g.myColor}</span>`;
+    if (!mine) {
+      const theirs = g.step === 0 ? 'draw the first map' : 'freeze a district and redraw the rest';
+      return `<p class="sub">${color} ${gxLast()}</p>${gxBoard(g.map)}${gxProjection(g.map)}
+        <p class="sub">Waiting for ${esc(g.turn)} to ${theirs}…</p>`;
+    }
+    const open = gxOpen(), t = gxDistricts(gxDraft.map), errors = t.filter((x) => open.includes(x.d) && x.problem);
+    if (gxNeeds()) {
+      return `<p class="sub">${color} ${gxLast()}</p><p class="big">Your turn: freeze a district</p>
+        <p class="sub">Tap a district to freeze it. It will never change again. Then you'll redraw the rest.</p>
+        ${gxBoard(gxDraft.map)}${gxProjection(gxDraft.map)}`;
+    }
+    const last = open.length === 1;
+    const say = g.step === 0 ? `You draw the first map. Pick a district below, then tap or drag across squares to paint them. Each district needs 900 to 1,100 people, in one piece.`
+      : last ? `Freezing district ${gxDraft.freeze + 1} freezes the last one too, and the votes are counted.`
+      : `District ${gxDraft.freeze + 1} is frozen. Now redraw the other ${open.length}: pick a district, then tap or drag to paint.`;
+    return `<p class="sub">${color} ${g.step ? gxLast() : 'You\'re the cutter.'}</p><p class="big">${g.step === 0 ? 'Draw the map' : last ? 'The last freeze' : 'Redraw the rest'}</p>
+      <p class="sub">${say}</p>
+      ${gxBoard(gxDraft.map)}${last ? '' : gxPalette()}${gxProjection(gxDraft.map)}
+      ${errors.length ? `<ul class="gx-errors">${errors.map((x) => `<li>District ${x.d + 1} ${x.problem}.</li>`).join('')}</ul>` : ''}
+      <div class="row"><button type="button" id="gx-done" ${errors.length ? 'disabled' : ''}>${g.step === 0 ? 'Done' : last ? 'Freeze and count the votes' : 'Freeze and redraw'}</button>
+      <button type="button" class="secondary" id="gx-reset">Start over</button></div>`;
+  }
+
+  function renderGerry() {
+    gxSync();
+    const g = state.gx;
+    app.innerHTML = `
+      <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">${I.gerry} Move ${g.step + 1}</span></span><span>Frozen: ${Object.keys(g.frozen).length} of ${g.seats}</span></div>
+      <section class="stage gx-stage">${gxStage()}</section>
+      ${playerList()}
+      <div class="card gx-rules"><label>How it works</label><p class="sub">Each dot is 100 voters. A district needs 900 to 1,100 people, in one piece (squares that touch side to side).
+        Freeze a district and redraw the rest, taking turns. Each district goes to the color with more voters in it; a tie goes to neither.</p></div>
+      <button class="link" id="leave">Leave game</button>`;
+    document.getElementById('leave').onclick = leave;
+    document.getElementById('gx-done')?.addEventListener('click', () => {
+      socket.emit('gx-move', { freeze: gxDraft.freeze, map: gxDraft.map }, (r) => { if (!r?.ok) toast(r?.error ?? 'That map isn’t allowed.'); });
+    });
+    document.getElementById('gx-reset')?.addEventListener('click', () => { gxDraft = null; renderGerry(); });
+    app.querySelectorAll('[data-brush]').forEach((b) => (b.onclick = () => { gxDraft.brush = Number(b.dataset.brush); renderGerry(); }));
+  }
+  /** Paint (or choose a district to freeze) by tapping or dragging across the map. */
+  function gxTouch(e) {
+    const cell = (e.target.closest ? e.target : null)?.closest?.('.gx-board.live [data-cell]') ?? document.elementFromPoint(e.clientX, e.clientY)?.closest('.gx-board.live [data-cell]');
+    if (!cell || !gxDraft) return;
+    const i = Number(cell.dataset.cell), d = gxDraft.map[i];
+    if (gxNeeds()) {
+      if (e.type !== 'pointerdown' || Object.keys(state.gx.frozen).map(Number).includes(d)) return;
+      gxDraft.freeze = d;
+      if (gxFrozen().includes(gxDraft.brush)) gxDraft.brush = gxOpen()[0] ?? null;
+      return renderGerry();
+    }
+    if (gxFrozen().includes(d) || gxDraft.brush == null || d === gxDraft.brush || gxOpen().length < 2) return;
+    gxDraft.map[i] = gxDraft.brush;
+    renderGerry();
+  }
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest?.('.gx-board.live')) return; e.preventDefault(); gxPainting = true; gxTouch(e); });
+  document.addEventListener('pointermove', (e) => { if (gxPainting) gxTouch({ type: 'pointermove', clientX: e.clientX, clientY: e.clientY, target: document.elementFromPoint(e.clientX, e.clientY) ?? document.body }); });
+  document.addEventListener('pointerup', () => { gxPainting = false; });
+  document.addEventListener('pointercancel', () => { gxPainting = false; });
+
+  function screenGerry() {
+    const g = state.gx, frozen = Object.keys(g.frozen).length;
+    return `<div class="gx-screen">${gxBoard(g.map, { big: true })}
+      <div class="gx-side"><p class="screen-big gx-title">Move ${g.step + 1}</p>
+        <p class="screen-say">${g.step === 0 ? `${esc(g.turn)} is drawing the first map.` : `${esc(g.turn)} is freezing a district and redrawing the rest.`}</p>
+        <p class="screen-say">${gxLast()}</p>
+        <p class="screen-say">Frozen: <b>${frozen} of ${g.seats}</b></p>
+        ${gxProjection(g.map)}
+        <p class="gx-legend"><span class="gx-badge red">${esc(gxWho('red'))}: red</span> <span class="gx-badge blue">${esc(gxWho('blue'))}: blue</span></p></div></div>`;
+  }
+
+  /** The vote: every district tinted by who carried it. */
+  function gxOverHtml(big) {
+    const g = state.gx, res = g.result, s = res.seats, red = gxWho('red'), blue = gxWho('blue');
+    const head = s.red === s.blue ? `It's a tie, ${s.red}–${s.blue}!` : `${esc(s.red > s.blue ? red : blue)} wins ${Math.max(s.red, s.blue)}–${Math.min(s.red, s.blue)}!`;
+    const rows = [...res.districts].sort((a, b) => a.d - b.d).map((x) => `<tr><td><span class="gx-chip" style="--sw:${GX_WON[x.winner]}"></span> ${x.d + 1}</td><td class="gx-red">${people(x.red)}</td><td class="gx-blue">${people(x.blue)}</td>
+      <td>${x.winner === 'tie' ? 'tied' : `<b class="gx-${x.winner}">${esc(gxWho(x.winner))}</b> by ${people(Math.abs(x.red - x.blue))}`}</td><td>${g.frozen[x.d] ? `frozen by ${esc(g.frozen[x.d])}` : 'last'}</td></tr>`).join('');
+    const board = `<div class="card"><label>Districts</label><table class="dil-history gx-results"><tr><th>District</th><th>Red</th><th>Blue</th><th>Carried</th><th></th></tr>${rows}</table></div>`;
+    return `${s.red !== s.blue ? stConfetti() : ''}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${head}</p>
+      <p class="${big ? 'screen-say' : 'sub'}">Both colors had exactly 4,500 voters. The districts decided it.</p>
+      ${big ? `<div class="gx-screen done">${gxBoard(g.map, { result: res.districts, big: true })}<div class="gx-side"><div class="final-board card"><label>Districts carried</label>${playerList()}</div></div></div>` : `${gxBoard(g.map, { result: res.districts })}<div class="card"><label>Districts carried</label>${playerList()}</div>${board}`}`;
+  }
+  function renderGxOver() {
+    app.innerHTML = `${gxOverHtml(false)}${againControls()}<button class="link" id="leave">Leave game</button>`;
+    document.getElementById('again')?.addEventListener('click', () => socket.emit('playAgain'));
+    document.getElementById('leave').onclick = leave;
+  }
 
   // ---------- diner's dilemma ----------
   const DIN = { cheap: { name: 'Cheap', icon: I.bowl, did: 'ordered cheap' }, dear: { name: 'Expensive', icon: I.lobster, did: 'splurged' } };
@@ -3299,6 +3476,7 @@
     if (s.game === 'dilemma' && !['lobby', 'over'].includes(s.phase)) return screenDilemma();
     if (s.game === 'commons' && !['lobby', 'over'].includes(s.phase)) return screenCommons();
     if (s.game === 'diner' && !['lobby', 'over'].includes(s.phase)) return screenDiner();
+    if (s.game === 'gerry' && !['lobby', 'over'].includes(s.phase)) return screenGerry();
     if (s.game === 'four' && !['lobby', 'over'].includes(s.phase)) return screenFour();
     if (s.game === 'simpatico' && !['lobby', 'over'].includes(s.phase)) return screenSimpatico();
     if (s.game === 'plume' && !['lobby', 'over'].includes(s.phase)) return screenPlume();
@@ -3369,6 +3547,7 @@
         if (s.game === 'four') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${s.four.draw ? "It's a draw!" : `${I.trophy} ${esc(s.four.winner)} wins!`}</p>${fourOverBoard()}`;
         if (s.game === 'commons') return comOverHtml(true);
         if (s.game === 'diner') return dinOverHtml(true);
+        if (s.game === 'gerry') return gxOverHtml(true);
         if (s.game === 'dilemma') return dilOverHtml(true);
         if (s.game === 'anthill' && s.ant.mode === 'team') return `${stConfetti()}<p class="screen-big sim-flip" ${stWinner()}>${antTeamHeadline()}</p><p class="screen-say">${antTeamSummary()}</p>
           <div class="ant-board-wrap big">${antBoardSvg()}</div>${antScoredCard()}`;
@@ -3390,12 +3569,12 @@
     // Remember where each leaderboard row was, so rows can glide to their new places.
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
-    const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'commons' ? { icon: I.cow, name: 'strategy of the commons' } : state.game === 'diner' ? { icon: I.cloche, name: "diner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
+    const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'commons' ? { icon: I.cow, name: 'strategy of the commons' } : state.game === 'diner' ? { icon: I.cloche, name: "diner's dilemma" } : state.game === 'gerry' ? { icon: I.gerry, name: 'gerryxander' } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
     const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? "Everyone's tokens" : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Points' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
-        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.pass ? `${GAMES[state.game].icon} ${GAMES[state.game].name}` : state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'commons' ? `${I.cow} strategy of the commons · year ${state.com?.year ?? 1}` : state.game === 'diner' ? `${I.cloche} diner's dilemma · night ${state.din?.night ?? 1}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
+        <div class="screen-info">${state.phase === 'lobby' ? '' : `<span class="round-tag">${state.pass ? `${GAMES[state.game].icon} ${GAMES[state.game].name}` : state.game === 'blackout' ? `${I.page} blackout · page ${state.blackout?.roundNo ?? 1}` : state.game === 'sure' ? `half right${state.sure && state.phase !== 'sure-write' ? ` · ${state.sure.no}/${state.sure.of}` : ''}` : state.game === 'plume' ? `nom de plume${state.plume?.roundNo ? ` · round ${state.plume.roundNo}` : ''}` : state.game === 'simpatico' ? `${I.fists} simpatico` : state.game === 'four' ? `${I.four} any four` : state.game === 'dilemma' ? `${I.chain} prisoner's dilemma · Round ${state.dil?.round ?? 1}` : state.game === 'commons' ? `${I.cow} strategy of the commons · year ${state.com?.year ?? 1}` : state.game === 'diner' ? `${I.cloche} diner's dilemma · night ${state.din?.night ?? 1}` : state.game === 'gerry' ? `${I.gerry} gerryxander · ${state.phase === 'over' ? 'the vote' : `move ${(state.gx?.step ?? 0) + 1}`}` : state.game === 'anthill' ? `${I.ant} anthill` : state.game === 'library' ? `${I.books} library · round ${state.lib?.roundNo ?? 1} of ${state.lib?.rounds ?? '?'}` : `Round ${state.round} · ${st.icon} ${st.name}`}</span>`}
           <span>Join: <b>${esc(location.host)}</b> · code <b>${state.code}</b></span></div>
         <div class="screen-actions"><button class="secondary small" id="sound">${soundOn ? `${I.sound} Sound on` : `${I.mute} Turn on sound`}</button>
           <button class="link" id="stop-screen">Stop</button></div>
@@ -3437,7 +3616,7 @@
     // Half Right: a typed quiz card (grey cover, pale gold, ruled index cards, rubber-stamp chips).
     document.body.classList.toggle('sure', !ewp && game === 'sure');
     // The other games (and the join page) share a printed look, each with its own paper, inks and type.
-    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'diner', 'four', 'simpatico', 'blackout', 'consequences', 'corpse'];
+    const printed = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'diner', 'gerry', 'four', 'simpatico', 'blackout', 'consequences', 'corpse'];
     for (const g of printed) document.body.classList.toggle(g, !ewp && game === g);
     document.body.classList.toggle('print', !ewp && (game === 'join' || printed.includes(game)));
     document.querySelector('meta[name="theme-color"]').content = ewp ? '#57068c' : getComputedStyle(document.body).getPropertyValue('--page').trim();
@@ -3561,7 +3740,7 @@
     if (state.open && state.phase === 'lobby') return renderWaitingRoom();
     if (state.open?.deserted) return renderDeserted();
     const screens = { lobby: renderLobby, over: renderOver, roundover: renderRoundOver };
-    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, commons: renderCommons, diner: renderDiner, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout, consequences: renderPass, corpse: renderPass }[state.game] ?? renderGame))();
+    (screens[state.phase] || ({ library: renderLibrary, anthill: renderAnthill, dilemma: renderDilemma, commons: renderCommons, diner: renderDiner, gerry: renderGerry, four: renderFour, simpatico: renderSimpatico, plume: renderPlume, sure: renderSure, blackout: renderBlackout, consequences: renderPass, corpse: renderPass }[state.game] ?? renderGame))();
     if (state.open) openClock();
     bootControls();
     animateScores();
@@ -3579,6 +3758,8 @@
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
     commons: { name: 'strategy of the commons', icon: I.cow, players: '2–8 players', color: '#5b7f2a',
       how: 'Share a pasture. Each year, buy a cow, wait, butcher one, or sow. Too many cows and they all go thin.' },
+    gerry: { name: 'gerryxander', icon: I.gerry, players: '2 players', color: '#5a3fa0',
+      how: 'Draw districts on a map of red and blue voters. Freeze one, redraw the rest, and carry more of them.' },
     diner: { name: "diner's dilemma", icon: I.cloche, players: '2–8 players', color: '#1d2b4f',
       how: 'A cruise where the dinner bill is split evenly. Order cheap or splurge, and try to get your money’s worth.' },
     four: { name: 'any four', icon: I.four, players: '2–10 players', open: 4, color: 'var(--tomato)',
@@ -3844,6 +4025,7 @@
             ? (sm.answered[p.name] ? '<span class="tag done">answered</span>' : '<span class="tag">thinking…</span>')
             : sm.dealerName === p.name && state.phase !== 'sim-first' ? '<span class="tag done">dealer</span>' : '';
         }
+        if (state.game === 'gerry' && state.phase === 'gx-turn') tag = state.gx.turn === p.name ? '<span class="tag">drawing…</span>' : '';
         if (state.game === 'diner' && state.phase === 'din-order') tag = state.din.picked[p.name] ? '<span class="tag done">ordered</span>' : '<span class="tag">ordering…</span>';
         if (state.game === 'commons' && state.phase === 'com-choose') tag = state.com.picked[p.name] ? '<span class="tag done">decided</span>' : '<span class="tag">thinking…</span>';
         if (state.game === 'dilemma' && state.phase === 'choosing') tag = state.dil.picked[p.name] ? '<span class="tag done">locked in</span>' : '<span class="tag">thinking…</span>';
@@ -3858,9 +4040,9 @@
       if (p.bot && state.phase === 'lobby') tag = '<span class="tag">bot</span>';
       else if (handoff && p.connected) tag = `<button class="tag handoff" data-gm="${esc(p.name)}">make ${I.crown}</button>`;
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
-        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'commons', 'diner', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
+        ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'commons', 'diner', 'gerry', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : state.game === 'commons' ? (state.com && p.name in state.com.herds ? `<span class="chips" title="Cows">${I.cow} ${comHerd(p.name).cows.length}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : state.game === 'diner' ? `<span class="score" title="Hedons per dollar">${p.score ? worth(p.score) : '–'}</span>` : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : state.game === 'gerry' ? (state.gx?.colors[p.name] ? `<span class="chips gx-party ${state.gx.colors[p.name]}">${state.gx.colors[p.name]}</span>` : '') : state.game === 'commons' ? (state.com && p.name in state.com.herds ? `<span class="chips" title="Cows">${I.cow} ${comHerd(p.name).cows.length}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : state.game === 'diner' ? `<span class="score" title="Hedons per dollar">${p.score ? worth(p.score) : '–'}</span>` : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }
@@ -3884,7 +4066,7 @@
         <label>${plural(count, 'player')}</label>
         ${count ? playerList({ handoff: state.me.isGM }) : '<p class="sub">Nobody yet. Share the code!</p>'}
       </div>
-      ${GAMES[state.game]?.passes ? passLobbyControls(count) : state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'commons' ? comLobbyControls(count) : state.game === 'diner' ? dinLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
+      ${GAMES[state.game]?.passes ? passLobbyControls(count) : state.game === 'blackout' ? boLobbyControls(count) : state.game === 'library' ? libLobbyControls(count) : state.game === 'anthill' ? antLobbyControls(count) : state.game === 'dilemma' ? dilLobbyControls(count) : state.game === 'commons' ? comLobbyControls(count) : state.game === 'diner' ? dinLobbyControls(count) : state.game === 'gerry' ? gxLobbyControls(count) : state.game === 'four' ? fourLobbyControls(count) : state.game === 'simpatico' ? simLobbyControls(count) : state.game === 'plume' ? plumeLobbyControls(count) : state.game === 'sure' ? sureLobbyControls(count) : state.me.isGM
         ? `${scoringPicker()}${stylePicker(1)}<button id="start" ${count < 2 ? 'disabled' : ''}>Everyone's in — start!</button>
            <p class="sub">${count < 2 ? 'You need at least 2 players (not counting you).' : `You're the game master ${I.crown}: you host and don't play. You'll read each question, open the buzzer the instant you finish it, and void any buzz that came too early.`}</p>`
         : `<p class="sub">Waiting for the game master ${I.crown} to start…</p>`}
@@ -4139,6 +4321,7 @@
     if (state.game === 'sure') return renderSureOver();
     if (state.game === 'commons') return renderComOver();
     if (state.game === 'diner') return renderDinOver();
+    if (state.game === 'gerry') return renderGxOver();
     if (state.game === 'dilemma') return renderDilOver();
     if (antTeam()) return renderAntTeamOver();
     if (state.game === 'four' && state.four.mode === 'together') return renderFourTogetherOver();

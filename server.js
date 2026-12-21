@@ -17,6 +17,7 @@ const Simpatico = require('./simpatico');
 const Sure = require('./sure');
 const SureAI = require('./sure-ai');
 const PlumeBot = require('./plume-bot');
+const Gerry = require('./gerry');
 const store = require('./store');
 
 const PORT = process.env.PORT || 3000;
@@ -146,6 +147,7 @@ function createRoom(code = newCode()) {
     dil: null, // Prisoner's Dilemma state for the current game
     com: null, // strategy of the commons
     din: null, // diner's dilemma
+    gx: null, // gerryxander
     four: null, // Any Four state for the current game
     sim: null, // Simpatico state for the current game
     plume: null, // nom de plume state for the current game
@@ -395,7 +397,7 @@ function checkPricing(room) {
 // Everyone else writes a convincing fake. All answers are shown together, then one at a time;
 // players vote for the one they think is real, then the truth comes out and everyone can ❤️ a favorite.
 // The game master role moves to the next player each round; there are as many rounds as players.
-const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'diner', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'];
+const GAMES = ['trivia', 'library', 'anthill', 'dilemma', 'commons', 'diner', 'gerry', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'];
 const PASSING = { consequences: 'draw', corpse: 'write' }; // games where pages go around the table
 const LIB_SHOW_ALL_MS = Number(process.env.LIB_SHOW_ALL_MS ?? 6000); // all answers together
 const LIB_FLASH_MS = Number(process.env.LIB_FLASH_MS ?? 4500); // then each answer on its own
@@ -780,6 +782,74 @@ function dilView(room, token) {
     bar: DIL_BAR,
     ...(over ? dilStandings(room) : { average: null, winners: null }),
     bots: over ? botsRevealed(room, dil) : null,
+  };
+}
+
+// ---------- gerryxander (2 players) ----------
+// Cut and freeze on a map of red and blue voters (see gerry.js). The cutter, picked at random, turns the plain map
+// into any 9 legal districts. Then the players take turns: freeze one district that isn't frozen (it can never change
+// again), and redraw everything else that isn't frozen. When two districts are left, freezing one freezes the other,
+// and the vote is counted: each district goes to the color with more voters in it (a tie goes to neither), and
+// whoever carries more districts wins.
+function gxStart(room) {
+  const { cells, map } = Gerry.generate();
+  const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
+  room.gx = {
+    cells, map, frozen: {}, // district -> the name of who froze it
+    colors: { [room.players[0].token]: 'red', [room.players[1].token]: 'blue' },
+    cutter: room.players[order[0]].token, turn: room.players[order[0]].token, step: 0, last: null, result: null,
+  };
+  for (const p of room.players) p.score = 0;
+  room.phase = 'gx-turn';
+}
+
+/** A move: the cutter's first map, or a freeze and a redraw of the rest. Returns an error, or nothing. */
+function gxMove(room, player, { freeze, map } = {}) {
+  const gx = room.gx;
+  if (room.phase !== 'gx-turn' || gx.turn !== player.token) return 'It isn’t your turn.';
+  const frozen = Object.keys(gx.frozen).map(Number);
+  if (gx.step === 0) {
+    if (freeze != null) return 'The first map is drawn without freezing anything.';
+  } else {
+    if (!Number.isInteger(freeze) || freeze < 0 || freeze >= Gerry.SEATS || frozen.includes(freeze)) return 'Choose a district to freeze.';
+    frozen.push(freeze);
+  }
+  const open = Gerry.SEATS - frozen.length;
+  let next = gx.map;
+  if (open > 1) {
+    const c = Gerry.check(map, gx.map, gx.cells, frozen);
+    if (!c.ok) return c.errors.map((e) => (typeof e === 'string' ? e : `District ${e.d + 1} ${e.text}.`)).join(' ');
+    next = c.map;
+  }
+  gx.map = next;
+  if (freeze != null) gx.frozen[freeze] = player.name;
+  gx.last = { by: player.name, freeze: freeze ?? null };
+  gx.step++;
+  const other = room.players.find((p) => p.token !== player.token);
+  if (open === 1) { // the last district freezes itself, and the vote is counted
+    const last = [...Array(Gerry.SEATS).keys()].find((d) => !(d in gx.frozen));
+    gx.frozen[last] = null;
+    const districts = Gerry.tally(gx.map, gx.cells);
+    const seats = { red: districts.filter((d) => d.winner === 'red').length, blue: districts.filter((d) => d.winner === 'blue').length };
+    for (const p of room.players) p.score = seats[gx.colors[p.token]] ?? 0;
+    gx.result = { districts, seats };
+    room.phase = 'over';
+  } else {
+    gx.turn = other.token;
+  }
+}
+
+function gxView(room, token) {
+  const gx = room.gx;
+  if (!gx) return null;
+  const name = (t) => room.players.find((p) => p.token === t)?.name ?? null;
+  return {
+    size: Gerry.SIZE, seats: Gerry.SEATS, min: Gerry.MIN_DOTS, max: Gerry.MAX_DOTS,
+    cells: gx.cells, map: gx.map, frozen: gx.frozen, step: gx.step, last: gx.last,
+    cutter: name(gx.cutter), turn: room.phase === 'gx-turn' ? name(gx.turn) : null,
+    colors: Object.fromEntries(Object.entries(gx.colors).map(([t, c]) => [name(t), c])),
+    myColor: token ? gx.colors[token] ?? null : null,
+    result: gx.result,
   };
 }
 
@@ -1197,6 +1267,7 @@ function resetGame(room) {
   room.dil = null;
   room.com = null;
   room.din = null;
+  room.gx = null;
   room.four = null;
   room.sim = null;
   room.plume = null;
@@ -1944,6 +2015,7 @@ function viewFor(room, token) {
     dil: dilView(room, token),
     com: comView(room, token),
     din: dinView(room, token),
+    gx: gxView(room, token),
     four: fourView(room, token),
     sim: simView(room, token),
     plume: plumeView(room, token),
@@ -2531,6 +2603,7 @@ io.on('connection', (socket) => {
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Any Four is for up to 10 players, and that game is full.' });
+    if (room.game === 'gerry' && room.players.length >= 2) return ack?.({ ok: false, error: 'gerryxander is for 2 players, and that game is full.' });
     if (room.game === 'diner' && room.players.length >= DIN_MAX_PLAYERS) return ack?.({ ok: false, error: "diner's dilemma is for up to 8 players, and that game is full." });
     if (room.game === 'commons' && room.players.length >= COM_MAX_PLAYERS) return ack?.({ ok: false, error: 'strategy of the commons is for up to 8 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= (room.open ? OPEN_SEATS.dilemma : DIL_MAX_PLAYERS)) return ack?.({ ok: false, error: room.open ? 'That game is full.' : "Prisoner's Dilemma is for up to 8 players, and that game is full." });
@@ -2552,6 +2625,13 @@ io.on('connection', (socket) => {
       room.players = here;
       for (const p of room.players) p.score = 0;
       fourStart(room, mode);
+      return broadcast(room);
+    }
+    if (room.game === 'gerry') {
+      const here = room.players.filter((p) => p.connected);
+      if (here.length !== 2) return;
+      room.players = here;
+      gxStart(room);
       return broadcast(room);
     }
     if (room.game === 'diner') {
@@ -2817,6 +2897,15 @@ io.on('connection', (socket) => {
     }
     io.to(room.code).emit('avatars', avatarsOf(room));
     broadcast(room);
+  });
+
+  // ----- gerryxander -----
+  on('gx-move', ({ freeze, map } = {}, ack) => {
+    const { room, player } = ctx();
+    if (!room || room.game !== 'gerry' || !room.gx || player.booted) return;
+    const error = gxMove(room, player, { freeze, map });
+    if (typeof ack === 'function') ack(error ? { ok: false, error } : { ok: true });
+    if (!error) broadcast(room);
   });
 
   // ----- diner's dilemma -----
