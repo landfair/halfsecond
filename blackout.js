@@ -1,12 +1,12 @@
-// blackout: erasure poems (1–6 players). Everyone gets a page from a public-domain classic, blacks out most of it,
-// and what's left is a poem. With three or more poems, everyone votes for a favorite that isn't their own.
+// blackout: erasure poems (1–6 players). Everyone gets the same page from a public-domain classic and blacks out most
+// of it, and what's left is a poem. If most of the players vote for it, they all get a new page and start again.
+// With three or more poems, everyone guesses who wrote each one and rates its heat; then they're compared.
 //
 // The pages (classics.json) are passages of about 200 words, taken from Standard Ebooks' editions.
 // Line breaks are decided here, not on each phone, so a poem has the same shape on every screen.
 const PAGES = require('./classics.json');
 
 const MAX_PLAYERS = 6;
-const MAX_SWAPS = 3; // different pages you can ask for each round
 const MIN_POEMS_TO_VOTE = 3; // with two poems, each writer would know who wrote the other
 const HEAT = 5; // the chili scale: 1 mild … 5 blazin' hot
 const GUESS_POINTS = 2; // for naming a poem's poet
@@ -46,7 +46,7 @@ const countWords = (id) => pages[id].lines.reduce((n, l) => n + l.words.length, 
 function drawPage(bo) {
   let left = pages.map((_, i) => i).filter((i) => !bo.used.includes(i));
   if (!left.length) { bo.used = Object.values(bo.pages); left = pages.map((_, i) => i).filter((i) => !bo.used.includes(i)); }
-  // Different books for everyone, as far as possible.
+  // A different book from the last page's, as far as possible.
   const open = Object.values(bo.pages).map((i) => pages[i].title);
   const fresh = left.filter((i) => !open.includes(pages[i].title));
   const from = fresh.length ? fresh : left;
@@ -55,13 +55,22 @@ function drawPage(bo) {
   return id;
 }
 
-const create = () => ({ roundNo: 0, used: [], pages: {}, kept: {}, done: {}, swaps: {}, poems: [], past: [], judge: {}, at: 0 });
+const create = () => ({ roundNo: 0, used: [], pages: {}, kept: {}, done: {}, wants: {}, switched: false, poems: [], past: [], judge: {}, at: 0 });
 
 function newRound(bo, tokens) {
   // Last round's poems stay a while, so a quick game master doesn't cost anyone the chance to share theirs.
-  Object.assign(bo, { roundNo: bo.roundNo + 1, pages: {}, kept: {}, done: {}, swaps: {}, past: bo.poems, poems: [], judge: {}, at: 0 });
-  for (const t of tokens) bo.pages[t] = drawPage(bo);
+  Object.assign(bo, { roundNo: bo.roundNo + 1, past: bo.poems, poems: [], judge: {}, at: 0 });
+  dealPage(bo, tokens);
+  bo.switched = false;
 }
+
+/** The same new page for everyone. Whatever they'd done on the last one is gone. */
+function dealPage(bo, tokens) {
+  const id = drawPage(bo);
+  Object.assign(bo, { pages: Object.fromEntries(tokens.map((t) => [t, id])), kept: {}, done: {}, wants: {}, switched: true });
+}
+/** How many of `n` players have to want a new page: more than half. */
+const newPageNeeds = (n) => Math.floor(n / 2) + 1;
 
 /** The words still showing (by number), tidied; null if that isn't a list of this page's words. */
 function cleanKept(bo, token, kept) {
@@ -72,14 +81,6 @@ function cleanKept(bo, token, kept) {
 
 /** Something blacked out, and something left to read. */
 const isPoem = (bo, token) => token in bo.pages && bo.kept[token]?.length > 0 && bo.kept[token].length < countWords(bo.pages[token]);
-
-function swap(bo, token) {
-  if (bo.done[token] || (bo.swaps[token] ?? 0) >= MAX_SWAPS) return false;
-  bo.swaps[token] = (bo.swaps[token] ?? 0) + 1;
-  bo.pages[token] = drawPage(bo);
-  delete bo.kept[token];
-  return true;
-}
 
 /** Collect the poems in a random order, without saying whose they are. */
 function collect(bo) {
@@ -128,4 +129,4 @@ function sharpest(bo) {
   return top ? Object.keys(n).filter((t) => n[t] === top) : [];
 }
 
-module.exports = { MAX_PLAYERS, MAX_SWAPS, MIN_POEMS_TO_VOTE, HEAT, GUESS_POINTS, LINE_EM, pages, countWords, create, newRound, cleanKept, isPoem, swap, collect, shareable, current, judgments, heatOf, averageHeat, rightGuessers, roundPoints, winners, sharpest };
+module.exports = { MAX_PLAYERS, MIN_POEMS_TO_VOTE, HEAT, GUESS_POINTS, LINE_EM, pages, countWords, create, newRound, dealPage, newPageNeeds, cleanKept, isPoem, collect, shareable, current, judgments, heatOf, averageHeat, rightGuessers, roundPoints, winners, sharpest };

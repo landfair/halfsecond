@@ -907,7 +907,7 @@
   }
 
   /** A book page. `edit` makes the words touchable and leaves the blacked-out ones faintly readable. */
-  function boPage(page, kept, { edit = false } = {}) {
+  function boPage(page, kept, { edit = false, marks = null } = {}) {
     const keep = new Set(kept);
     let n = 0;
     const lines = page.lines.map((l) => {
@@ -915,7 +915,7 @@
       const words = l.words.map((w, i) => {
         const id = n++, off = !keep.has(id), next = i + 1 < l.words.length;
         const gap = next ? `<i class="${off && !keep.has(id + 1) ? 'off' : ''} ${w.endsWith('—') ? 'tight' : ''}"></i>` : '';
-        return `<span class="${off ? 'off' : ''}" ${edit ? `data-w="${id}" role="checkbox" tabindex="${id ? -1 : 0}" aria-checked="${!off}"` : ''}>${esc(w)}</span>${gap}`;
+        return `<span class="${off ? 'off' : marks?.[id] ?? ''}" ${edit ? `data-w="${id}" role="checkbox" tabindex="${id ? -1 : 0}" aria-checked="${!off}"` : ''}>${esc(w)}</span>${gap}`;
       }).join('');
       return `<div class="bo-line ${l.full ? 'full' : ''} ${l.first ? 'first' : ''}" data-start="${start}">${words}</div>`;
     }).join('');
@@ -925,8 +925,8 @@
   }
 
   function boLobbyControls(count) {
-    const rules = `<ol><li>Everyone gets a page from a classic.</li><li>Black out words. Whatever you leave showing is your poem.</li><li>Everyone votes for a favorite, without knowing who wrote it. You can't vote for your own.</li></ol>
-      <p class="sub">With one or two players there's no vote, just poems.</p>`;
+    const rules = `<ol><li>Everyone gets the same page from a classic. If most of you want a different one, vote for a new page.</li><li>Black out words. Whatever you leave showing is your poem.</li><li>Guess who wrote each poem, and rate its heat. Then compare what you all found on the page.</li></ol>
+      <p class="sub">With one or two players there's no guessing, just poems.</p>`;
     if (!state.me.isGM) return `<div class="card bo-rules">${rules}<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p></div>`;
     return `<div class="card bo-rules">${rules}</div>
       <button id="start" ${count > 6 ? 'disabled' : ''}>${count === 1 ? 'Start on my own' : 'Start'}</button>
@@ -1059,6 +1059,30 @@
       <p>${chiliRow(p.heat)} ${heatText(p.heat)}</p><p class="sub">${boGuessed(p)}</p></div>`;
   }
 
+  /** The vote for a new page. Alone, it's just a button. */
+  const boNewPage = ({ votes, need, mine }, solo) => (solo ? '<button class="link" id="bo-new-page">Give me a different page</button>'
+    : `<div class="bo-new-page"><button type="button" class="link" id="bo-new-page">${mine ? 'Take back my vote for a new page' : 'Vote for a new page'}</button>
+      ${votes ? `<p class="sub">${votes} of the ${need} votes needed for a new page</p>` : ''}</div>`);
+  /** What everyone made of the same page: each word that anyone kept, and who kept the ones that more than one did. */
+  function boShared(bo) {
+    const { poems } = bo;
+    if (poems.length < 2 || poems.some((p) => p.page.title !== poems[0].page.title || p.page.lines[0].words.join(' ') !== poems[0].page.lines[0].words.join(' '))) return null;
+    const words = poems[0].page.lines.flatMap((l) => l.words), by = {};
+    for (const p of poems) for (const i of p.kept) (by[i] ??= []).push(p.by);
+    const kept = Object.keys(by).map(Number), shared = kept.filter((i) => by[i].length > 1).sort((a, b) => by[b].length - by[a].length || a - b);
+    return { page: poems[0].page, kept, marks: Object.fromEntries(shared.map((i) => [i, by[i].length === poems.length ? 'all' : 'some'])),
+      shared: shared.map((i) => ({ word: words[i].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || words[i], by: by[i], all: by[i].length === poems.length })) };
+  }
+  function boSharedList(t, most) {
+    if (!t.shared.length) return '<p class="sub">Not one word was kept by more than one of you.</p>';
+    const more = t.shared.length - most;
+    return `<ul class="bo-shared">${t.shared.slice(0, most).map((w) => `<li><b class="${w.all ? 'all' : 'some'}">${esc(w.word)}</b> ${w.all ? (w.by.length > 2 ? 'everyone' : 'both of you') : w.by.map(esc).join(', ')}</li>`).join('')}</ul>${more > 0 ? `<p class="sub">and ${more} more</p>` : ''}`;
+  }
+  function boTogether(bo) {
+    const t = boShared(bo);
+    return t ? `<div class="bo-entry bo-together"><p class="big">All your poems on one page</p><p class="sub">Every word that anyone kept. The highlighted ones were kept by more than one of you.</p>${boPage(t.page, t.kept, { marks: t.marks })}${boSharedList(t, 12)}</div>` : '';
+  }
+
   function renderBlackout() {
     if (boDrag && state.phase === 'bo-write' && !state.blackout.mine?.done) { boStale = true; return; }
     boDrag = null;
@@ -1076,17 +1100,17 @@
         stage = `<p class="big">Your poem is in</p><p class="sub">${boWaitText(left)}</p>${boPage(mine.page, mine.kept)}
           <button class="secondary" id="bo-undo">Keep working on it</button>`;
       } else {
-        stage = `<p class="sub">Touch a word to black it out, or swipe along a line. Touch it again to bring it back.</p>
+        stage = `${bo.newPage.switched && !solo ? '<p class="sub"><b>Most of you voted for a new page, so here it is.</b></p>' : ''}<p class="sub">${solo ? '' : 'Everyone has this same page. '}Touch a word to black it out, or swipe along a line. Touch it again to bring it back.</p>
           <div class="bo-tools"><button type="button" class="secondary" id="bo-all">Black out everything</button><button type="button" class="secondary" id="bo-clear">Start over</button></div>
           ${boPage(mine.page, boWork.kept, { edit: true })}
           <p class="sub" id="bo-count" aria-live="polite"></p>
-          <button id="bo-done">${solo ? 'Finish my poem' : 'Hand in my poem'}</button>
-          ${mine.swaps ? `<button class="link" id="bo-swap">Give me a different page (${mine.swaps} left)</button>` : ''}`;
+          <button id="bo-done">${solo ? 'Finish my poem' : 'Hand in my poem'}</button>`;
       }
+      stage += boNewPage(bo.newPage, solo);
       if (me.isGM && !solo && Object.values(bo.done).some(Boolean) && left.length) stage += `<button class="link" id="bo-close">Call time (unfinished pages are collected as they are)</button>`;
       stage += boInvitation();
     } else if (state.phase === 'bo-write') {
-      stage = '<p class="big">Everyone is writing…</p><p class="sub">You\'ll get a page next round.</p>';
+      stage = '<p class="big">Everyone is writing…</p><p class="sub">You\'ll be in the next round.</p>';
     } else if (state.phase === 'bo-vote' && bo.judging) {
       stage = boJudgeStage(bo, me);
     } else if (state.phase === 'bo-reveal' && boJudged(bo) && !simShowDone()) { // each poem's poet, one at a time
@@ -1100,12 +1124,14 @@
       stage = `${stConfetti()}<p class="big sim-flip" ${stWinner()}>${judged ? boHeadline(bo) : solo ? 'Your poem' : 'The poems'}</p>
         ${judged && bo.sharpest.length ? `<p class="sub">${boSharpest(bo)}</p>` : ''}
         ${boInvitation()}
+        ${judged ? boTogether(bo) : ''}
         ${poems.map((p) => `<div class="bo-entry ${p.won ? 'won' : ''}">${boPage(p.page, p.kept)}
           <div class="bo-by"><span>${p.won ? `${I.trophy} ` : ''}${solo ? '' : `<b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}`}${judged ? ` · ${chiliRow(p.heat)} ${p.heat ?? ''}` : ''}</span>
             <button type="button" class="link" data-bo-save="${p.id}">Save as a picture</button></div>
           ${judged ? `<p class="sub bo-guessed">${boGuessed(p)}</p>` : ''}</div>`).join('')}
-        ${me.isGM ? `<button id="bo-next">${solo ? 'Another page' : 'New pages, same players'}</button><button class="link" id="again">Back to the lobby${solo ? '' : ' (lets more people join, and resets points)'}</button>`
-          : `<p class="sub">${host} can hand out new pages.</p>`}`;
+        ${judged ? '' : boTogether(bo)}
+        ${me.isGM ? `<button id="bo-next">${solo ? 'Another page' : 'New page, same players'}</button><button class="link" id="again">Back to the lobby${solo ? '' : ' (lets more people join, and resets points)'}</button>`
+          : `<p class="sub">${host} can hand out a new page.</p>`}`;
     }
     app.innerHTML = `
       <div class="topbar"><span><b>${state.code}</b> · <span class="round-tag">blackout</span></span><span>Page ${bo.roundNo}</span></div>
@@ -1121,7 +1147,11 @@
     click('bo-clear', () => { boWork.kept = new Set(all()); boPaint(); boSend(); });
     click('bo-done', () => { clearTimeout(boSaveTimer); socket.emit('bo-done', { done: true, page: boWork.page, kept: [...boWork.kept] }); window.scrollTo(0, 0); });
     click('bo-undo', () => socket.emit('bo-done', { done: false }));
-    click('bo-swap', () => { if (boWork.kept.size === boWork.total || confirm('Swap this page for another? What you have done here will be lost.')) { clearTimeout(boSaveTimer); socket.emit('bo-swap'); } });
+    click('bo-new-page', () => {
+      const { votes, need, mine } = bo.newPage, decides = !mine && votes + 1 >= need;
+      const lose = solo ? boWork.kept.size < boWork.total && 'Swap this page for another? What you have done here will be lost.' : 'Yours is the deciding vote: everyone gets a new page, and what you’ve all done on this one will be lost. Go ahead?';
+      if (!decides || !lose || confirm(lose)) socket.emit('bo-new-page', { page: boWork.page, on: !mine });
+    });
     click('bo-close', () => { if (confirm(state.phase === 'bo-vote' ? 'On to the next poem, without whoever hasn’t picked?' : 'Call time? Anyone still working hands in their page as it is.')) socket.emit('bo-close'); });
     click('bo-next', () => { socket.emit('bo-next'); window.scrollTo(0, 0); });
     click('again', () => socket.emit('playAgain'));
@@ -1198,7 +1228,11 @@
     const bo = state.blackout;
     if (state.phase === 'bo-write') {
       const left = boWaiting(bo.done);
-      return `<p class="screen-big">Black out a page.<br>Leave a poem.</p><p class="screen-say">${left.length === state.players.length ? 'Touch a word on your phone, or swipe along a line.' : boWaitText(left)}</p>`;
+      const say = `${left.length === state.players.length ? 'Touch a word on your phone, or swipe along a line.' : boWaitText(left)}${bo.newPage.votes && state.players.length > 1 ? ` ${bo.newPage.votes} of the ${bo.newPage.need} votes needed for a new page.` : ''}`;
+      if (!bo.page) return `<p class="screen-say">${say}</p>`;
+      const words = bo.page.lines.reduce((n, l) => n + l.words.length, 0);
+      return `<div class="bo-show" style="--lines:${bo.page.lines.length};--poem:4">${boPage(bo.page, Array.from({ length: words }, (_, i) => i))}
+        <div class="bo-read"><p class="screen-big">One page.<br>${state.players.length > 1 ? `${state.players.length} poems.` : 'One poem.'}</p><p class="screen-say">${say}</p></div></div>`;
     }
     const from = (p) => `<p>from <em>${esc(p.page.title)}</em></p>`;
     if (state.phase === 'bo-vote' && bo.judging) {
@@ -1213,7 +1247,9 @@
     if (state.phase === 'bo-reveal' && !simFinaleDone()) return stSuspense(true, 'And the hottest poem is…');
     const poems = state.phase === 'bo-reveal' && judged ? [...bo.poems].sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0)) : bo.poems;
     if (!poems.length) return '<p class="screen-say">No poems this time.</p>';
-    const at = boTurn % poems.length, p = poems[at];
+    const together = boShared(bo), slides = poems.length + (together ? 1 : 0), at = boTurn % slides, p = poems[at];
+    if (!p) return `<div class="bo-show" style="--lines:${together.page.lines.length};--poem:8">${boPage(together.page, together.kept, { marks: together.marks })}
+      <div class="bo-read"><p class="screen-big">All together</p><p class="screen-say">Highlighted words were kept by more than one of you.</p>${boSharedList(together, 8)}</div></div>`;
     const credit = p.by ? `<p>${p.won ? `${I.trophy} ` : ''}<b>${esc(p.by)}</b>${judged ? ` · ${chiliRow(p.heat)} ${p.heat ?? ''}` : ''}</p>` : '';
     return `${judged ? stConfetti() : ''}${boShow(p, `${credit}${from(p)}`)}
       <p class="screen-say">${judged ? `${boHeadline(bo)} ${bo.sharpest.length ? `${boSharpest(bo)}. ` : ''}` : ''}${poems.length > 1 ? `Poem ${at + 1} of ${poems.length}. ` : ''}You can put yours in the anthology from your phone.</p>`;
@@ -3940,7 +3976,7 @@
     plume: { name: 'nom de plume', icon: I.feather, players: '3–10 players', color: '#666',
       how: "By Aaron, Alexander & Rowan. Who's behind the words? Write anonymous answers, then unmask each other." },
     blackout: { name: 'blackout', icon: I.page, players: '1–6 players', color: '#1b1b1b',
-      how: 'Get a page from a classic, like Moby-Dick. Black out words until a poem is left, then guess the poets and rate the heat.' },
+      how: 'Everyone gets the same page from a classic, like Moby-Dick. Black out words until a poem is left, then guess the poets and compare.' },
     consequences: { name: 'consequences', icon: I.fold, players: '2–8 players', color: '#e9aaa0', passes: true,
       how: 'Draw for 60 seconds, then pass it on. The next person sees only the bottom edge, and carries on from there.' },
     corpse: { name: 'exquisite corpse', icon: I.letter, players: '2–8 players', color: '#5a1a26', passes: true,

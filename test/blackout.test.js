@@ -74,7 +74,7 @@ const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).nam
 
   await start();
 
-  // Alone: no vote, and as many pages as you like without a repeat.
+  // Alone: no guessing, and as many pages as you like without a repeat.
   const [solo] = await table(1);
   const seen = new Set();
   for (let round = 1; round <= 12; round++) {
@@ -87,31 +87,64 @@ const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).nam
     await solo.until((s) => s.phase === 'bo-write' && s.blackout.roundNo === round + 1, 'another page');
   }
 
-  // Two: no vote, both poems signed.
+  // Two: no guessing, both poems signed.
   let P = await table(2);
   P[0].write([0, 1]); P[1].write([2]);
   await phase(P, 'bo-reveal');
   assert.deepEqual(P[0].state.blackout.poems.map((x) => x.by).sort(), ['Ann', 'Bo']);
 
-  // Six, all with different books.
+  // A new page takes more than half: with two players, both. Votes can be taken back.
+  P = await table(2);
+  const vote = (p, on = true, page = p.mine().id) => p.s.emit('bo-new-page', { page, on });
+  const votes = async (p, n) => p.until((s) => s.blackout.newPage?.votes === n, `${n} votes`);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(Blackout.newPageNeeds), [1, 2, 2, 3, 3, 4]);
+  assert.equal(P[0].mine().id, P[1].mine().id, 'the same page');
+  const firstPage = P[0].mine().id;
+  P[0].write([1, 2], false); P[1].write([3]);
+  await P[0].until((s) => s.blackout.done.Bo, 'Bo’s in');
+  vote(P[0]);
+  await votes(P[1], 1);
+  assert.deepEqual([P[0].state.blackout.newPage.mine, P[1].state.blackout.newPage.mine, P[1].state.blackout.newPage.need], [true, false, 2]);
+  vote(P[0], false);
+  await votes(P[1], 0);
+  vote(P[0]);
+  await votes(P[1], 1);
+  assert.equal(P[1].mine().id, firstPage, 'not yet');
+  vote(P[1]); // even though Bo's already handed in
+  for (const p of P) await p.until((s) => s.phase === 'bo-write' && s.blackout.mine.id !== firstPage, 'a new page');
+  assert.equal(P[0].mine().id, P[1].mine().id, 'the same new page');
+  for (const p of P) assert.deepEqual([p.mine().kept, p.mine().done, p.state.blackout.newPage.votes, p.state.blackout.newPage.switched], [null, false, 0, true]);
+  vote(P[0], true, firstPage); // a late vote about the last page
+  P[0].s.emit('bo-done', { done: true, page: firstPage, kept: [1] });
+  await wait(60);
+  assert.equal(P[0].state.blackout.newPage.votes, 0);
+  assert.equal(P[0].mine().done, false);
+
+  // Six, all with the same page.
   P = await table(6);
   const late = await phone('Gil');
   assert.equal((await late.call('join', { code: P[0].code })).ok, false);
-  assert.equal(new Set(P.map((p) => p.mine().page.title)).size, 6);
-  // You see only your own page while writing.
-  for (const p of P) for (const q of P) if (p !== q) assert.ok(!JSON.stringify(p.state).includes(JSON.stringify(q.mine().page.lines)));
+  assert.equal(new Set(P.map((p) => p.mine().id)).size, 1);
+  // Nobody sees what anyone else has blacked out while they're writing.
+  P[1].write([11, 13, 17, 19], false);
+  await P[1].until(() => true);
+  P[2].s.emit('bo-done', { done: false }); // (anything that makes the server send everyone the state)
+  await wait(60);
+  for (const p of P) if (p !== P[1]) { assert.ok(!JSON.stringify(p.state).includes('[11,13,17,19]')); assert.deepEqual(p.state.blackout.poems, []); }
   // What isn't a poem isn't accepted: nothing left, nothing blacked out, or nonsense.
   const total = Blackout.countWords(P[0].mine().id);
   for (const bad of [[], Array.from({ length: total }, (_, i) => i), [-1], [total], [1.5], ['1'], 'x', null, Array(9999).fill(1)]) P[0].write(bad);
   P[0].s.emit('bo-done', { done: true, page: P[0].mine().id + 1, kept: [1] }); // some other page
   await wait(60);
   assert.equal(P[0].mine().done, false);
-  // A different page, up to three times.
-  for (let k = 3; k > 0; k--) { const was = P[1].mine().id; P[1].s.emit('bo-swap'); await P[1].until((s) => s.blackout.mine.swaps === k - 1 && s.blackout.mine.id !== was, 'a different page'); }
-  const last = P[1].mine().id;
-  P[1].s.emit('bo-swap');
-  await wait(40);
-  assert.equal(P[1].mine().id, last);
+  // Three of six isn't most of them; four is.
+  const sixth = P[0].mine().id;
+  for (const p of P.slice(0, 3)) vote(p);
+  await votes(P[5], 3);
+  assert.equal(P[5].mine().id, sixth);
+  vote(P[3]);
+  for (const p of P) await p.until((s) => s.blackout.mine.id !== sixth, 'a new page');
+  assert.equal(new Set(P.map((p) => p.mine().id)).size, 1);
   // Work in progress survives a refresh.
   P[2].write([3, 4, 8], false);
   await wait(40);
@@ -234,12 +267,20 @@ const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).nam
   await phase(P.slice(0, 3), 'lobby');
   assert.ok((await (await phone('Hal')).call('join', { code: P[0].code })).ok);
 
+  // Someone leaving can make a majority of the votes already in.
+  P = await table(4);
+  const was = P[0].mine().id;
+  vote(P[0]); vote(P[1]);
+  await votes(P[2], 2);
+  P[3].s.emit('leave');
+  await P[0].until((s) => s.phase === 'bo-write' && s.blackout.mine.id !== was, 'two of three');
+
   // If everyone else leaves mid-page, whoever's left isn't stuck.
   P = await table(3);
   P[0].write([1]);
   P[1].s.emit('leave'); P[2].s.emit('leave');
   await P[0].until((s) => s.phase === 'bo-reveal', 'finishing alone');
 
-  console.log(`blackout works: ${Blackout.pages.length} pages from ${new Set(Blackout.pages.map((p) => p.title)).size} books, 1 to 6 players, guesses and chilis, dropouts and restarts.`);
+  console.log(`blackout works: ${Blackout.pages.length} pages from ${new Set(Blackout.pages.map((p) => p.title)).size} books, 1 to 6 players on one page, votes for a new one, guesses and chilis, dropouts and restarts.`);
   finish(0);
 })().catch((e) => { console.error(e); finish(1); });

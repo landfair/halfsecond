@@ -1553,10 +1553,14 @@ function blackoutNextPoem(room) {
   if (bo.at >= bo.poems.length) blackoutReveal(room);
 }
 
-/** Move on once everyone here has finished their poem, or voted. */
+/** The players here who are working on this round's page, and how many of them it takes to get a new one. */
+const blackoutWriters = (room) => room.players.filter((p) => p.connected && p.token in room.blackout.pages);
+/** Move on once everyone here has finished their poem, or voted; or to a new page, once most of them want one. */
 function blackoutCheck(room) {
   const bo = room.blackout;
   const here = room.players.filter((p) => p.connected);
+  const writers = blackoutWriters(room);
+  if (room.phase === 'bo-write' && writers.length && writers.filter((p) => bo.wants?.[p.token]).length >= Blackout.newPageNeeds(writers.length)) return Blackout.dealPage(bo, Object.keys(bo.pages));
   if (room.phase === 'bo-write' && here.every((p) => bo.done[p.token]) && Object.keys(bo.done).length) blackoutCollect(room);
   if (room.phase === 'bo-vote') {
     bo.judge ??= {}; // (a game saved before judging existed)
@@ -1582,8 +1586,11 @@ function blackoutView(room, token) {
     roundNo: bo.roundNo,
     lineEm: Blackout.LINE_EM,
     mine: room.phase === 'bo-write' && token in bo.pages ? {
-      id: bo.pages[token], page: Blackout.pages[bo.pages[token]], kept: bo.kept[token] ?? null, done: !!bo.done[token], swaps: Blackout.MAX_SWAPS - (bo.swaps[token] ?? 0),
+      id: bo.pages[token], page: Blackout.pages[bo.pages[token]], kept: bo.kept[token] ?? null, done: !!bo.done[token],
     } : null,
+    // Everyone has the same page while they write, so the big screen can show it. (What they've blacked out stays private.)
+    page: room.phase === 'bo-write' && !token && Object.keys(bo.pages).length ? Blackout.pages[Object.values(bo.pages)[0]] : null,
+    newPage: room.phase === 'bo-write' ? { votes: blackoutWriters(room).filter((p) => bo.wants?.[p.token]).length, need: Blackout.newPageNeeds(blackoutWriters(room).length), mine: !!bo.wants?.[token], switched: !!bo.switched } : null,
     done: flags(bo.done),
     voted: flags(judging ? judged(judging) : {}), // in on the poem being judged
     // Whose poem is whose stays secret until the reveal.
@@ -2264,7 +2271,7 @@ function removeWords(room, token) {
     for (const id of gone) delete bo.judge?.[id];
     for (const j of Object.values(bo.judge ?? {})) delete j[token];
     if (bo.gained) delete bo.gained[token];
-    for (const part of ['pages', 'kept', 'done', 'swaps']) delete bo[part][token];
+    for (const part of ['pages', 'kept', 'done', 'wants']) delete bo[part]?.[token];
   }
   if (room.phase === 'over' || room.phase === 'lobby') {
     if (su?.last && sureAuthor(room) === token) Object.assign(su.last, { q: REMOVED_TEXT, a: REMOVED_TEXT });
@@ -3241,9 +3248,14 @@ io.on('connection', (socket) => {
     blackoutCheck(room);
     broadcast(room);
   });
-  on('bo-swap', () => {
+  // A vote for a new page for everyone, or taking it back. It names the page, so a late vote never counts against the next one.
+  on('bo-new-page', ({ page, on: wants } = {}) => {
     const { room, player, bo } = boCtx('bo-write');
-    if (room && player.token in bo.pages && Blackout.swap(bo, player.token)) broadcast(room);
+    if (!room || !(player.token in bo.pages) || page !== bo.pages[player.token]) return;
+    bo.wants ??= {};
+    if (wants) bo.wants[player.token] = true; else delete bo.wants[player.token];
+    blackoutCheck(room);
+    broadcast(room);
   });
   // A guess at the poem everyone's on (whose is it?) and its heat, 1 to 5 chilis. Changeable until everyone's in.
   on('bo-judge', ({ id, guess, heat } = {}) => {

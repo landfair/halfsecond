@@ -980,6 +980,11 @@
   .bo-page .off { background: linear-gradient(#131313, #131313) center / 100% 86% no-repeat; color: transparent; border-radius: 0; }
   .bo-page .off { margin: 0 -1px; padding: 0 1px; }
   .bo-page:not(.edit) span.off { user-select: none; }
+  .bo-page span.some, .bo-shared .some { background: #ffe27a; } .bo-page span.all, .bo-shared .all { background: #ffb347; }
+  .bo-together > p { margin: 0; text-align: center; color: var(--on); }
+  .bo-shared { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; color: var(--on); font-size: 15px; }
+  .bo-shared b { color: #1c1915; padding: 1px 6px; border-radius: 3px; } .bo-show .bo-shared { margin-top: 24px; justify-content: center; font-size: 24px; gap: 12px 24px; }
+  .bo-new-page { text-align: center; } .bo-new-page p { margin: 2px 0 0; }
   .bo-page.edit { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
   .bo-page.edit span.off { color: #8d877b; }
   .bo-page.edit span:focus-visible { outline: 3px solid #d8352a; outline-offset: -1px; }
@@ -992,7 +997,7 @@
   .bo-rules ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; text-align: left; }
   .bo-show { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 48px; align-items: center; width: 100%; text-align: left; }
   .bo-show .bo-page { width: min(34vw, (100vh - 210px) / (var(--lines) * .0757 + .16)); max-width: none; } .bo-show .bo-page > * { line-height: 1.6; }
-  .bo-read { color: var(--on, inherit); }
+  .bo-read { color: var(--on, inherit); } .bo-read .screen-big { margin: 0 0 28px; }
   .bo-poem { margin: 0 0 24px; font: 400 min(clamp(22px, 2.6vw, 44px), (100vh - 310px) / (var(--poem) * 1.3))/1.3 "EB Garamond", Garamond, "Times New Roman", serif; }
   .bo-credit { margin: 0; font-size: 20px; opacity: .85; }
   body.blackout {
