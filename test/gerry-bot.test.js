@@ -17,19 +17,24 @@ const finish = (code) => { srv?.kill(); fs.rmSync(STORE_DIR, { recursive: true, 
 setTimeout(() => { console.error('Timed out.'); finish(1); }, 60000).unref();
 
 // Its plans: legal, freezing only what may be frozen, and on the last move better for it than the map it was given.
-const lead = (map, cells, color) => Gerry.tally(map, cells).reduce((t, d) => t + (d.winner === 'tie' ? 0 : d.winner === color ? 1 : -1), 0);
-let gained = 0;
-for (let k = 0; k < 40; k++) {
-  const { cells, map } = Gerry.generate(), atLarge = k % 2 === 1, color = k % 4 < 2 ? 'red' : 'blue';
-  const gx = { cells, map, atLarge, order: [], freezable: [...Array(9).keys()], known: {}, step: k % 3 === 0 ? 0 : 15 };
-  const plan = GerryBot.plan(gx, color);
-  assert.equal(plan.freeze === null, gx.step === 0, 'the first map freezes nothing');
-  const frozen = plan.freeze === null ? [] : [plan.freeze], c = Gerry.check(plan.map, map, cells, frozen, atLarge);
-  assert.ok(c.ok, JSON.stringify(c.errors));
-  assert.deepEqual(c.map, plan.map, 'it leaves the frozen squares alone');
-  if (gx.step === 15) { const g = lead(plan.map, cells, color) - lead(map, cells, color); assert.ok(g >= 0); gained += g; }
+const lead = (G, map, cells, color) => G.tally(map, cells).reduce((t, d) => t + (d.winner === 'tie' ? 0 : d.winner === color ? 1 : -1), 0);
+for (const [G, maxMoves, least] of [[Gerry.big, 16, 20], [Gerry.small, 8, 15]]) {
+  let gained = 0;
+  for (let k = 0; k < 40; k++) {
+    const { cells, map } = G.generate(), atLarge = G === Gerry.big && k % 2 === 1, color = k % 4 < 2 ? 'red' : 'blue';
+    if (G === Gerry.small) for (let c = 0; c < k % 4 && G.repair(map, cells, []); c++) G.grow(cells); // from nearly empty to nearly full
+    const start = G.repair(map, cells, [], { atLarge });
+    if (!start) continue;
+    const gx = { cells, map: start, atLarge, order: [], freezable: [...Array(G.SEATS).keys()], known: {}, step: k % 3 === 0 ? 0 : maxMoves - 1 };
+    const plan = GerryBot.plan(gx, color, { maxMoves });
+    assert.equal(plan.freeze === null, gx.step === 0, 'the first map freezes nothing');
+    const frozen = plan.freeze === null ? [] : [plan.freeze], c = G.check(plan.map, start, cells, frozen, atLarge);
+    assert.ok(c.ok, JSON.stringify(c.errors));
+    assert.deepEqual(c.map, plan.map, 'it leaves the frozen squares alone');
+    if (gx.step) { const g = lead(G, plan.map, cells, color) - lead(G, start, cells, color); assert.ok(g >= 0); gained += g; }
+  }
+  assert.ok(gained > least, `the last move wins it seats (${gained})`);
 }
-assert.ok(gained > 20, `the last move wins it seats (${gained})`);
 
 (async () => {
   srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, STORE_DIR, BOT_MS: 5, ANTHROPIC_API_KEY: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -74,7 +79,7 @@ assert.ok(gained > 20, `the last move wins it seats (${gained})`);
       const g = st.gx, step = g.step;
       if (g.last && g.last.by !== 'Ann') botMoves++;
       const freeze = step && g.freezable.length ? g.freezable[Math.floor(Math.random() * g.freezable.length)] : null;
-      const left = 9 - Object.keys(g.frozen).length - (freeze != null ? 1 : 0);
+      const left = g.seats - Object.keys(g.frozen).length - (freeze != null ? 1 : 0);
       const fix = left > 1 ? await call('gx-fix', { freeze, map: g.map }) : { ok: true, map: g.map };
       assert.ok(fix.ok, fix.error);
       const r = await call('gx-move', { freeze, map: fix.map });

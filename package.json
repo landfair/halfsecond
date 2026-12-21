@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/anthill.test.js && node test/security.test.js && node test/open.test.js && node test/boot.test.js && node test/report.test.js && node test/simpatico.test.js && node test/sure.test.js && node test/sure-ai.test.js && node test/plume-bot.test.js && node test/blackout.test.js && node test/commons.test.js && node test/diner.test.js && node test/gerry.test.js && node test/gerry.test.js large && node test/gerry-bot.test.js && node test/gerry-three.test.js && node test/anthology.test.js && node test/pass.test.js && node test/restart.test.js && node test/simulate.js",
+    "test": "node test/anthill.test.js && node test/security.test.js && node test/open.test.js && node test/boot.test.js && node test/report.test.js && node test/simpatico.test.js && node test/sure.test.js && node test/sure-ai.test.js && node test/plume-bot.test.js && node test/blackout.test.js && node test/commons.test.js && node test/diner.test.js && node test/gerry.test.js && node test/gerry-bot.test.js && node test/gerry-three.test.js && node test/anthology.test.js && node test/pass.test.js && node test/restart.test.js && node test/simulate.js",
     "vendor": "cp node_modules/socket.io-client/dist/socket.io.min.js node_modules/qrcode-generator/dist/qrcode.js public/vendor/"
   },
   "license": "ISC",

@@ -5,12 +5,13 @@ const os = require('os');
 const path = require('path');
 const assert = require('assert');
 const { io } = require('socket.io-client');
-const Gerry = require('../gerry');
+const Gerry = require('../gerry').big;
 const GerryBot = require('../gerry-bot');
 
 const PORT = 3982;
 const STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'gerry-three-'));
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const { dots } = require('../gerry');
 const COLORS = ['red', 'blue', 'green'];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let srv, complaints = '';
@@ -22,7 +23,7 @@ const count = (cells, color) => cells.reduce((t, c) => t + c[color], 0);
 for (let k = 0; k < 60; k++) {
   const g = Gerry.generate(Math.random, 3);
   assert.deepEqual(COLORS.map((c) => count(g.cells, c)), [30, 30, 30]);
-  assert.ok(g.cells.every((c) => Gerry.dots(c) <= 4) && Gerry.check(g.map, g.map, g.cells, []).ok);
+  assert.ok(g.cells.every((c) => dots(c) <= 4) && Gerry.check(g.map, g.map, g.cells, []).ok);
   const replay = g.cells.map((c) => ({ ...c })), { events } = Gerry.grow(g.cells);
   assert.deepEqual(events.map((e) => e.kind), ['add', 'add', 'add', 'move', 'move']);
   for (const e of events) {
@@ -34,7 +35,7 @@ for (let k = 0; k < 60; k++) {
   }
   assert.deepEqual(replay, g.cells);
   assert.deepEqual(COLORS.map((c) => count(g.cells, c)), [31, 31, 31]);
-  assert.ok(g.cells.every((c) => Gerry.dots(c) <= 4 && COLORS.every((x) => c[x] >= 0)));
+  assert.ok(g.cells.every((c) => dots(c) <= 4 && COLORS.every((x) => c[x] >= 0)));
 }
 // The most voters carries a district, majority or not; level at the top is a tie.
 {

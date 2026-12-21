@@ -1145,11 +1145,11 @@
     background: linear-gradient(#e3e7ef 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, #e3e7ef 1px, transparent 1px) 0 0 / 24px 24px, var(--page);
   }
   .gx-wrap { display: grid; grid-template-columns: 14px 1fr; grid-template-rows: 14px auto; width: 100%; max-width: 394px; margin: 10px auto; }
-  .gx-cols { grid-column: 2; display: grid; grid-template-columns: repeat(8, 1fr); padding: 0 3px; } .gx-rows { grid-column: 1; grid-row: 2; display: grid; grid-template-rows: repeat(8, 1fr); padding: 3px 0; }
+  .gx-cols { grid-column: 2; display: grid; grid-template-columns: repeat(var(--gx-n, 8), 1fr); padding: 0 3px; } .gx-rows { grid-column: 1; grid-row: 2; display: grid; grid-template-rows: repeat(var(--gx-n, 8), 1fr); padding: 3px 0; }
   .gx-cols span, .gx-rows span { font: 600 11px/14px var(--body, sans-serif); text-align: center; align-self: center; opacity: .55; }
   .gx-wrap.big { grid-template-columns: 18px 1fr; grid-template-rows: 18px auto; } .gx-wrap.big span { font-size: 14px; line-height: 18px; }
   .gx-wrap .gx-board { grid-column: 2; grid-row: 2; margin: 0; max-width: none; }
-  .gx-board { display: grid; grid-template-columns: repeat(8, 1fr); width: 100%; max-width: 380px; margin: 10px auto; aspect-ratio: 1; border: 3px solid #1f2a44; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .gx-board { display: grid; grid-template-columns: repeat(var(--gx-n, 8), 1fr); width: 100%; max-width: 380px; margin: 10px auto; aspect-ratio: 1; border: 3px solid #1f2a44; touch-action: none; user-select: none; -webkit-user-select: none; }
   .gx-board.big { max-width: 470px; }
   .gx-cell { position: relative; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 2px; padding: 2px; border: 1px solid rgba(31,42,68,.12); }
   .gx-cell.gx-et { border-top: 3px solid #1f2a44; } .gx-cell.gx-eb { border-bottom: 3px solid #1f2a44; } .gx-cell.gx-el { border-left: 3px solid #1f2a44; } .gx-cell.gx-er { border-right: 3px solid #1f2a44; }
@@ -1184,8 +1184,8 @@
   .gx-dice-row { display: flex; gap: 18px; justify-content: center; }
   .gx-die-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; } .gx-die-wrap small { font-size: 13px; opacity: .8; min-height: 1.2em; }
   .gx-die { width: 60px; height: 54px; overflow: visible; }
-  .gx-die polygon { fill: #fff; stroke: #1f2a44; stroke-width: 3.5; stroke-linejoin: round; } .gx-die text { font: 700 24px var(--display, serif); fill: #1f2a44; text-anchor: middle; }
-  .gx-die.dark polygon { fill: #1f2a44; } .gx-die.dark text { fill: #fff; }
+  .gx-die polygon, .gx-die rect { fill: #fff; stroke: #1f2a44; stroke-width: 3.5; stroke-linejoin: round; } .gx-die text { font: 700 24px var(--display, serif); fill: #1f2a44; text-anchor: middle; }
+  .gx-die.dark polygon, .gx-die.dark rect { fill: #1f2a44; } .gx-die.dark text { fill: #fff; }
   .gx-die.rolling { animation: gx-tumble .15s linear infinite alternate; }
   @keyframes gx-tumble { from { transform: rotate(-16deg) translateY(-4px); } to { transform: rotate(16deg) translateY(2px); } }
   .gx-dice.big { max-width: none; text-align: left; } .gx-dice.big .gx-dice-title { font-size: 26px; } .gx-dice.big .gx-dice-row { justify-content: flex-start; gap: 28px; margin: 18px 0; }

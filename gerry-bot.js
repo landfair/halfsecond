@@ -6,13 +6,13 @@
 // voted on, it just wins all it can. The two numbers below were tuned by playing it against itself: it beats a bot
 // that only ever draws the best map for right now about 57% to 29% (the rest are ties).
 const Gerry = require('./gerry');
-const { SQUARES, SEATS, OUT, neighbors } = Gerry;
-const NEAR = Array.from({ length: SQUARES }, (_, i) => neighbors(i));
+const { OUT } = Gerry;
 const PACKING = 0.1; // what one voter's lead, locked away in a frozen district, is worth in seats
 const AVERAGE = 1; // how much the average open district counts, next to the worst one
 
 /** gx: { cells, map, order (frozen districts), freezable, known, atLarge, step }. Returns { freeze, map }. */
 function plan(gx, color, { maxMoves = 16, steps = 25000, rand = Math.random, packing = PACKING, average = AVERAGE } = {}) {
+  const { SQUARES, SEATS, neighbors, check, repair, band } = Gerry.boardOf(gx.cells), NEAR = Array.from({ length: SQUARES }, (_, i) => neighbors(i));
   const { cells, atLarge } = gx, colors = Gerry.colorsOf(cells), N = colors.length, me = colors.indexOf(color), rivals = N - 1;
   const votes = cells.map((c) => colors.map((x) => c[x])), weight = cells.map(Gerry.dots);
   /** The seat (1 for it, 0 for a tie, and a rival's seat shared out as a loss), and its lead over the best rival. */
@@ -32,12 +32,12 @@ function plan(gx, color, { maxMoves = 16, steps = 25000, rand = Math.random, pac
   }
   const frozen = [...gx.order, ...(freeze != null ? [freeze] : [])], open = [...Array(SEATS).keys()].filter((d) => !frozen.includes(d));
   if (open.length < 2) return { freeze, map: gx.map };
-  const legal = (m) => Gerry.check(m, gx.map, cells, frozen, atLarge).ok;
-  const start = legal(gx.map) ? gx.map : gx.known?.[freeze ?? 'none'] ?? Gerry.repair(gx.map, cells, frozen, { atLarge });
+  const legal = (m) => check(m, gx.map, cells, frozen, atLarge).ok;
+  const start = legal(gx.map) ? gx.map : gx.known?.[freeze ?? 'none'] ?? repair(gx.map, cells, frozen, { atLarge });
   if (!start) return null;
 
   // Search: change a square or two at a time, always staying legal, and slowly stop accepting changes for the worse.
-  const [lo, hi] = Gerry.band(cells), m = [...start];
+  const [lo, hi] = band(cells), m = [...start];
   const pop = new Int32Array(SEATS), held = Array.from({ length: SEATS }, () => Array(N).fill(0)), size = new Int32Array(SEATS), apart = new Uint8Array(SEATS);
   const seen = new Int32Array(SQUARES), todo = new Int32Array(SQUARES);
   let mark = 0;

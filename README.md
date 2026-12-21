@@ -67,19 +67,29 @@ The expensive dish is worse value (0.8 hedons a dollar against 1.0), but you pay
 
 ## gerryxander
 
-A game about drawing districts for two or three players, played by cut and freeze (after Pegden, Procaccia and Yu's "I-cut-you-freeze" protocol). The map is 8 × 8 towns, each with up to 4 dots, and each dot is 100 voters: 4,500 red and 4,500 blue to start, clustered into towns of each party. With three players there's a green party too, and 3,000 voters of each. It has to be split into 9 districts, each in one piece (squares joined side to side) and within 15% of the average district, in whole dots (900 to 1,100 people at the start). Any square can be left out of every district, and the people in it don't vote; the districts' minimum size limits how many (at most 900 people at the start).
+A game about drawing districts for two or three players, played by cut and freeze (after Pegden, Procaccia and Yu's "I-cut-you-freeze" protocol). The cutter, picked at random, turns a plain starting map into any legal districts. Then the players take turns: freeze one district that isn't frozen, and redraw everything else that isn't frozen. After every round comes a census, which brings in new voters. A district goes to the color with the most voters in it, majority or not (a tie goes to nobody), and whoever carries the most districts wins. If that's a tie, it goes to whoever has more of their own voters in the districts they carried. The trick is to pack your opponents' voters into a few lopsided districts and spread yours thinly across many.
 
-Each player has a color. The cutter is picked at random and turns a plain starting map into any 9 legal districts. Then the players take turns: freeze one district that isn't frozen, and redraw everything else that isn't frozen. When two are left, freezing one freezes the other. When all 9 are frozen, or after 16 moves (18 with three players), the votes are counted: each district goes to the color with the most voters in it, majority or not (a tie goes to nobody), and whoever carries the most districts wins. The trick is to pack your opponents' voters into a few lopsided districts and spread yours thinly across many.
+Every district has to be in one piece (squares joined side to side) and about the average size. Any square can be left out of every district, and the people in it don't vote; the districts' minimum size limits how many. When two districts are left, freezing one freezes the other. The two boards:
 
-**With three players**, about 40% of games end in a tie for the most districts (in simulation, with the bot in every seat), so there's a tiebreaker: whoever has more of their own voters in the districts they carried. That leaves about 5% shared. If someone leaves, the other two play on; if they come back, they get their turns again.
+| | Two players | Three players |
+|---|---|---|
+| Map | 6 × 6, up to 2 dots a square | 8 × 8, up to 4 dots a square |
+| Districts | 5 | 9 |
+| Voters at the start | 6 dots, 3 of each color | 90 dots, 30 of each color (a dot is 100 voters) |
+| District size | within 1 of the average, rounded | within 15% of the average, in whole dots |
+| Census | every 2 turns: 3 more of each color | every 3 turns: 1 more of each color, and 2 move |
+| Dice | two six-sided | two eight-sided |
+| Longest game | 8 turns, 4 each | 18 turns, 6 each |
 
-The game master can turn on **at large** in the lobby: one district at a time may be scattered in several pieces. Once a scattered district is frozen, it uses that up, unless a census unfreezes it.
+**The census** is rolled with two dice, so it works the same way on a table. One die is the column (a, b, c…), the other the row (1, 2, 3…, top to bottom):
 
-**The census** comes after every 3 moves, and is rolled with two eight-sided dice, so it works the same way on a table. One die is the column (a–h), the other the row (1–8, top to bottom):
-
-1. A new red voter moves in, then a new blue one (then a new green one): roll for a square, and roll again if it's full (4 dots).
-2. Two voters move next door: roll for a square (again if nobody there can move), then roll one die for who goes where: 1 red north, 2 blue north, 3 red east, 4 blue east, 5 red south, 6 blue south, 7 red west, 8 blue west. Roll again if that way is off the board or full. If there's no voter of that color, the other color goes. With three players, roll both dice for this instead: one for the way (1–2 north, 3–4 east, 5–6 south, 7–8 west) and the other for the color (1–2 red, 3–4 blue, 5–6 green, 7–8 roll again). If there's none of that color, the next one in that order goes.
+1. New voters move in, the colors taking turns (red, blue, then green): roll for a square, and roll again if it's full.
+2. With three players, two voters then move next door: roll for a square (again if nobody there can move), then roll both dice for who goes where: one for the way (1–2 north, 3–4 east, 5–6 south, 7–8 west) and the other for the color (1–2 red, 3–4 blue, 5–6 green, 7–8 roll again). Roll again if that way is off the board or full. If there's none of that color, the next one in that order goes.
 3. The average has grown, so the legal range can shift. A frozen district that's now out of bounds unfreezes. If no legal map is possible, the most recently frozen districts unfreeze, one at a time, until there is one.
+
+On the small board the dice also place the first 6 voters, and the last round has its census too, just before the vote. That last one matters: without it, whoever moved last won far more often. In simulation, with the bot in both seats, the first and second player win about equally often (45% and 48%). Two smaller changes were tried and dropped: sizing districts by squares instead of voters (the second player won about 80%), and three players on the small board (someone was shut out in about 60% of games).
+
+With three players, about 40% of games are settled by the tiebreaker, which leaves about 5% shared. If someone leaves, the other two play on; if they come back, they get their turns again. The game master can also turn on **at large**: one district at a time may be scattered in several pieces. Once a scattered district is frozen, it uses that up, unless a census unfreezes it.
 
 Only a district that's within bounds, and leaves a legal map possible for the rest, can be frozen. Every screen plays the dice back from the server's rolls.
 
