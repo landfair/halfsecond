@@ -1,4 +1,4 @@
-// gerryxander: the map generator, the legality checks, and cut and freeze from first map to the vote. Run: node test/gerry.test.js
+// gerryxander: the map generator, the legality checks, and cut and freeze from first map to the vote. Run: node test/gerry.test.js [large]
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -7,7 +7,8 @@ const assert = require('assert');
 const { io } = require('socket.io-client');
 const Gerry = require('../gerry');
 
-const PORT = 3985;
+const LARGE = process.argv[2] === 'large'; // the whole game, with the at-large option on
+const PORT = LARGE ? 3984 : 3985;
 const STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'gerry-'));
 const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,6 +42,34 @@ for (let k = 0; k < 200; k++) {
   const far = g.map.findIndex((d, i) => d !== 0 && !Gerry.neighbors(i).some((j) => g.map[j] === 0));
   const split = [...g.map]; split[far] = 0;
   assert.ok(Gerry.check(split, g.map, g.cells, []).errors.some((e) => e.d === 0 && e.text === 'is in more than one piece'));
+  // Squares can be left out, but a district still has to be big enough; and a left-out square isn't in any tally.
+  {
+    let i = -1;
+    for (let k = 0; k < 64 && i < 0; k++) { const m = [...g.map]; m[k] = Gerry.OUT; if (Gerry.check(m, g.map, g.cells, []).ok) i = k; }
+    const m = [...g.map]; if (i >= 0) m[i] = Gerry.OUT;
+    assert.equal(Gerry.tally(m, g.cells).reduce((s, t) => s + t.red + t.blue, 0), 90 - (i >= 0 ? g.cells[i].red + g.cells[i].blue : 0));
+    const none = g.map.map((d) => (d === 3 ? Gerry.OUT : d));
+    assert.ok(Gerry.check(none, g.map, g.cells, []).errors.some((e) => e.d === 3 && e.text === 'is empty'), 'a whole district can’t be left out');
+  }
+  // At large: one district may be in pieces, two may not, and a frozen one uses it up.
+  {
+    const swap = (m, a, b) => { const n = [...m]; [n[a], n[b]] = [n[b], n[a]]; return n; };
+    const base = Gerry.generate();
+    let single = null, double = null;
+    for (let t = 0; t < 20000 && !(single && double); t++) {
+      const m = swap(base.map, Math.floor(Math.random() * 64), Math.floor(Math.random() * 64));
+      if (t % 2) m[Math.floor(Math.random() * 64)] = Math.floor(Math.random() * 9);
+      const e = Gerry.check(m, base.map, base.cells, []).errors.filter((x) => /piece/.test(x.text)).map((x) => x.d);
+      if (e.length === 1) single ??= { m, d: e[0] };
+      if (e.length === 2) double ??= { m, d: e };
+    }
+    assert.ok(single && double, 'found maps with one and two scattered districts');
+    const pieces = (m, large, frozen = []) => Gerry.check(m, m, base.cells, frozen, large).errors.filter((x) => /piece/.test(x.text)).length;
+    assert.equal(pieces(single.m, false), 1);
+    assert.equal(pieces(single.m, true), 0, 'one scattered district is fine at large');
+    assert.equal(pieces(double.m, true), 2, 'two are not');
+    assert.equal(pieces(double.m, true, [double.d[0]]), 1, 'a frozen scattered district uses it up');
+  }
   const tally = Gerry.tally(g.map, g.cells);
   assert.equal(tally.reduce((s, t) => s + t.red + t.blue, 0), 90);
 }
@@ -81,11 +110,12 @@ function nudge(gx, frozen) {
   assert.ok((await B.call('join', { code })).ok);
   assert.equal((await C.call('join', { code })).ok, false, 'two players only');
   await A.until((s) => s.players.length === 2, 'both in');
-  A.s.emit('start', {});
+  A.s.emit('start', { atLarge: LARGE });
   await A.until((s) => s.phase === 'gx-turn', 'started');
   await B.until((s) => s.phase === 'gx-turn', 'started');
   let g = A.state.gx;
   assert.equal(g.step, 0);
+  assert.equal(g.atLarge, LARGE);
   assert.equal(g.turn, g.cutter);
   assert.deepEqual(Object.values(g.colors).sort(), ['blue', 'red']);
   assert.deepEqual(g.frozen, {});
@@ -101,6 +131,11 @@ function nudge(gx, frozen) {
   assert.match(r.error, /District 2 is empty/);
   // The cutter redraws one square.
   const first = nudge(g, []) ?? g.map;
+  for (let k = 0; k < 64; k++) { // and leaves a square out, if the districts are big enough without it
+    const m = [...first]; m[k] = Gerry.OUT;
+    if (Gerry.check(m, g.map, g.cells, []).ok) { first[k] = Gerry.OUT; break; }
+  }
+  assert.equal((await cutter.move({ freeze: null, map: g.map.map((d) => (d === 4 ? Gerry.OUT : d)) })).ok, false, 'a whole district can’t be left out');
   assert.ok((await cutter.move({ freeze: null, map: first })).ok);
   await A.until((s) => s.gx.step === 1, 'first map in');
   assert.deepEqual(A.state.gx.map, first);
@@ -121,14 +156,16 @@ function nudge(gx, frozen) {
     if (outside != null) assert.match((await turn.move({ freeze: outside, map: g.map })).error, /can’t be frozen/);
     if (g.freezable.length) assert.equal((await turn.move({ freeze: null, map: g.map })).ok, false);
     const pick = g.freezable[0] ?? null, after = pick == null ? frozen : [...frozen, pick];
-    const legal = after.length === 9 ? g.map : Gerry.repair(g.map, g.cells, after);
-    if (after.length < 9) { // the "make it legal" helper returns a legal map that keeps every frozen district
-      const fix = await new Promise((r) => turn.s.emit('gx-fix', { freeze: pick, map: g.map.map(() => open[0]) }, r));
-      assert.ok(fix.ok, fix.error);
-      assert.ok(Gerry.check(fix.map, g.map, g.cells, after).ok);
-      assert.deepEqual(fix.map.filter((_, i) => after.includes(g.map[i])), g.map.filter((d) => after.includes(d)));
+    let legal = g.map;
+    if (after.length < 9) { // "make it legal" always has a legal map to give, and it keeps every frozen district
+      for (const draft of [g.map.map(() => open[0]), g.map]) {
+        const fix = await new Promise((r) => turn.s.emit('gx-fix', { freeze: pick, map: draft }, r));
+        assert.ok(fix.ok, fix.error);
+        assert.ok(Gerry.check(fix.map, g.map, g.cells, after, LARGE).ok);
+        assert.deepEqual(fix.map.filter((_, i) => after.includes(g.map[i])), g.map.filter((d) => after.includes(d)));
+        legal = fix.map;
+      }
     }
-    assert.ok(legal, 'the server promises a legal map exists');
     // Changing a frozen square is ignored: it keeps its district.
     const fi = pick == null ? -1 : g.map.findIndex((d) => d === pick), m = [...legal];
     if (fi >= 0) m[fi] = open.find((d) => d !== pick) ?? pick;
@@ -148,7 +185,7 @@ function nudge(gx, frozen) {
         const [l2, h2] = Gerry.band(now.cells);
         for (const d of Object.keys(now.frozen).map(Number)) { const n = Gerry.population(now.map, now.cells, d); assert.ok(n >= l2 && n <= h2, 'frozen districts out of bounds unfreeze'); }
         for (const d of now.census.unfrozen) assert.ok(!(d in now.frozen));
-        assert.ok(Gerry.repair(now.map, now.cells, Object.keys(now.frozen).map(Number)), 'a legal map still exists');
+        assert.ok(Gerry.repair(now.map, now.cells, Object.keys(now.frozen).map(Number), { atLarge: LARGE, tries: 200 }), 'a legal map still exists');
       } else {
         assert.deepEqual(now.cells, g.cells, 'no census between');
         if (pick != null) assert.equal(now.frozen[pick], turn.name);
@@ -167,10 +204,11 @@ function nudge(gx, frozen) {
   for (const d of res.districts) assert.equal(d.winner, d.red > d.blue ? 'red' : d.blue > d.red ? 'blue' : 'tie');
   assert.equal(res.seats.red + res.seats.blue + res.districts.filter((d) => d.winner === 'tie').length, 9);
   for (const p of A.state.players) assert.equal(p.score, res.seats[g.colors[p.name]]);
-  assert.equal(res.districts.reduce((t, d) => t + d.red + d.blue, 0), Gerry.total(g.cells));
+  const left = g.map.reduce((t, d, i) => t + (d === Gerry.OUT ? g.cells[i].red + g.cells[i].blue : 0), 0);
+  assert.equal(res.districts.reduce((t, d) => t + d.red + d.blue, 0), Gerry.total(g.cells) - left, 'left-out voters don’t vote');
   // No moves after the vote.
   assert.equal((await A.move({ freeze: 0, map: g.map })).ok, false);
 
-  console.log('gerryxander works: maps, legality, cut and freeze, the census, unfreezing, and the vote.');
+  console.log(`gerryxander works${LARGE ? ' at large' : ''}: maps, legality, left-out squares, cut and freeze, the census, unfreezing, and the vote.`);
   finish(0);
 })().catch((e) => { console.error(e); finish(1); });

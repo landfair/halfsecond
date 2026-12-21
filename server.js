@@ -791,17 +791,19 @@ function dilView(room, token) {
 // again, unless it falls out of bounds), and redraw everything else that isn't frozen. Every 3 moves comes a census:
 // a new red voter and a new blue voter move in, and two voters move next door, so a district's legal size (within
 // 15% of the average) shifts, and a frozen district that's now out of bounds unfreezes. Only a district within
-// bounds can be frozen; if none can, the mover just redraws. If the census leaves no legal map at all, the most
+// bounds can be frozen; if none can, the mover just redraws. Any square may be left out of every district (its voters
+// don't vote), as long as each district is big enough. With the at-large option, one district at a time may be in
+// more than one piece. If the census leaves no legal map at all, the most
 // recently frozen districts unfreeze, one at a time, until there is one. When every district is frozen (freezing the second-last
 // freezes the last), or after 16 moves, the vote is counted: each district goes to the color with more voters in it
 // (a tie goes to neither), and whoever carries more districts wins.
 const GX_CENSUS_EVERY = 3;
 const GX_MAX_MOVES = 16;
-function gxStart(room) {
+function gxStart(room, { atLarge = false } = {}) {
   const { cells, map } = Gerry.generate();
   const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
   room.gx = {
-    cells, map, frozen: {}, order: [], // district -> the name of who froze it; the districts in the order they froze
+    cells, map, atLarge, frozen: {}, order: [], // district -> the name of who froze it; the districts in the order they froze
     colors: { [room.players[0].token]: 'red', [room.players[1].token]: 'blue' },
     cutter: room.players[order[0]].token, turn: room.players[order[0]].token, step: 0, last: null, census: null, result: null,
   };
@@ -815,10 +817,15 @@ function gxStart(room) {
  * per move. When the map is legal as it stands (no census has upset it), every district that isn't frozen qualifies.
  */
 function gxFreezable(gx) {
+  gx.known = {}; // a legal map for each choice (a district to freeze, or 'none'), for "make it legal" to fall back on
   const open = [...Array(Gerry.SEATS).keys()].filter((d) => !(d in gx.frozen));
-  if (Gerry.check(gx.map, gx.map, gx.cells, gx.order).ok) return open;
+  if (Gerry.check(gx.map, gx.map, gx.cells, gx.order, gx.atLarge).ok) return open;
   const [lo, hi] = Gerry.band(gx.cells), ok = (d) => { const n = Gerry.population(gx.map, gx.cells, d); return n >= lo && n <= hi; };
-  return open.filter((d) => ok(d) && Gerry.repair(gx.map, gx.cells, [...gx.order, d]));
+  // Freezing the second-last freezes the last as it's drawn, so that one has to be legal already.
+  const rest = (d) => (open.length > 2 ? (gx.known[d] = Gerry.repair(gx.map, gx.cells, [...gx.order, d], { atLarge: gx.atLarge })) : Gerry.check(gx.map, gx.map, gx.cells, [...gx.order, d], gx.atLarge).ok);
+  const can = open.filter((d) => ok(d) && rest(d));
+  if (!can.length) gx.known.none = gx.legal;
+  return can;
 }
 
 function gxVote(room) {
@@ -847,7 +854,7 @@ function gxMove(room, player, { freeze, map } = {}) {
   }
   const open = Gerry.SEATS - frozen.length;
   if (open > 1) {
-    const c = Gerry.check(map, gx.map, gx.cells, frozen);
+    const c = Gerry.check(map, gx.map, gx.cells, frozen, gx.atLarge);
     if (!c.ok) return c.errors.map((e) => (typeof e === 'string' ? e : `District ${e.d + 1} ${e.text}.`)).join(' ');
     gx.map = c.map;
   }
@@ -859,14 +866,14 @@ function gxMove(room, player, { freeze, map } = {}) {
     // Roll the census (again, in the rare case that it leaves no legal map even with nothing frozen).
     const before = JSON.stringify(gx.cells);
     let changes;
-    for (let t = 0; t < 8; t++) { gx.cells = JSON.parse(before); changes = Gerry.grow(gx.cells); if (Gerry.repair(gx.map, gx.cells, [])) break; }
+    for (let t = 0; t < 8; t++) { gx.cells = JSON.parse(before); changes = Gerry.grow(gx.cells); if (Gerry.repair(gx.map, gx.cells, [], { atLarge: gx.atLarge })) break; }
     const [lo, hi] = Gerry.band(gx.cells), unfrozen = [], stuck = [];
     const thaw = (d) => { delete gx.frozen[d]; gx.order = gx.order.filter((x) => x !== d); };
     for (const d of [...gx.order]) {
       const n = Gerry.population(gx.map, gx.cells, d);
       if (n < lo || n > hi) { thaw(d); unfrozen.push(d); }
     }
-    while (gx.order.length && !Gerry.repair(gx.map, gx.cells, gx.order)) { const d = gx.order.at(-1); thaw(d); stuck.push(d); }
+    while (!(gx.legal = Gerry.repair(gx.map, gx.cells, gx.order, { atLarge: gx.atLarge })) && gx.order.length) { const d = gx.order.at(-1); thaw(d); stuck.push(d); }
     gx.census = { step: gx.step, ...changes, unfrozen, stuck };
   }
   gx.freezable = gxFreezable(gx);
@@ -878,7 +885,7 @@ function gxView(room, token) {
   if (!gx) return null;
   const name = (t) => room.players.find((p) => p.token === t)?.name ?? null;
   return {
-    size: Gerry.SIZE, seats: Gerry.SEATS,
+    size: Gerry.SIZE, seats: Gerry.SEATS, atLarge: gx.atLarge,
     cells: gx.cells, map: gx.map, frozen: gx.frozen, step: gx.step, last: gx.last,
     band: Gerry.band(gx.cells), freezable: room.phase === 'gx-turn' ? gx.freezable : [],
     census: gx.census, censusEvery: GX_CENSUS_EVERY, maxMoves: GX_MAX_MOVES,
@@ -2652,7 +2659,7 @@ io.on('connection', (socket) => {
     enter(room, player, ack);
   });
 
-  on('start', ({ style, scoring, flatValue, mode, level, deck } = {}) => {
+  on('start', ({ style, scoring, flatValue, mode, level, deck, atLarge } = {}) => {
     const { room, player } = ctx();
     if (!room || room.gm !== player.token || room.phase !== 'lobby') return;
     if (room.game === 'four') {
@@ -2667,7 +2674,7 @@ io.on('connection', (socket) => {
       const here = room.players.filter((p) => p.connected);
       if (here.length !== 2) return;
       room.players = here;
-      gxStart(room);
+      gxStart(room, { atLarge: atLarge === true });
       return broadcast(room);
     }
     if (room.game === 'diner') {
@@ -2945,8 +2952,8 @@ io.on('connection', (socket) => {
     if (gx.fixes?.step !== gx.step) gx.fixes = { step: gx.step, n: 0 }; // it's a search: a few per move are plenty
     if (++gx.fixes.n > 30) return ack({ ok: false, error: 'That’s enough help for one move. Start over, or paint it by hand.' });
     const frozen = [...gx.order, ...(freeze != null ? [freeze] : [])];
-    const start = map.map((d, i) => (frozen.includes(gx.map[i]) ? gx.map[i] : Number.isInteger(d) && d >= 0 && d < Gerry.SEATS && !frozen.includes(d) ? d : gx.map[i]));
-    const fixed = Gerry.repair(start, gx.cells, frozen) ?? Gerry.repair(gx.map, gx.cells, frozen);
+    const start = map.map((d, i) => (frozen.includes(gx.map[i]) ? gx.map[i] : d === Gerry.OUT || (Number.isInteger(d) && d >= 0 && d < Gerry.SEATS && !frozen.includes(d)) ? d : gx.map[i]));
+    const fixed = Gerry.repair(start, gx.cells, frozen, { atLarge: gx.atLarge }) ?? gx.known[freeze ?? 'none'] ?? Gerry.repair(gx.map, gx.cells, frozen, { atLarge: gx.atLarge });
     ack(fixed ? { ok: true, map: fixed } : { ok: false, error: 'No legal map found. Start over and try again.' });
   });
   on('gx-move', ({ freeze, map } = {}, ack) => {
