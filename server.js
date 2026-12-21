@@ -788,8 +788,8 @@ function dilView(room, token) {
 // or two bots. Each gets a secret personality for the game (two bots never share one), revealed only at the end.
 // A personality decides whether to cooperate or betray from how the others treated it: in prisoner's dilemma a
 // betrayal is someone defecting; in diner's dilemma, someone splurging; in the commons, someone adding a cow to a
-// pasture that ends the year crowded. Cooperating in the commons means fertilizing a crowded pasture, adding a cow
-// only when there's room, and otherwise leaving it be; betraying means adding a cow regardless.
+// pasture that ends the year crowded. Cooperating in the commons means butchering a cow when the pasture is crowded,
+// buying one only when there's room, and otherwise sowing; betraying means buying a cow regardless.
 const DILEMMA_GAMES = { dilemma: 'choosing', commons: 'com-choose', diner: 'din-order' }; // game -> the phase they choose in
 const MAX_BOTS = 2;
 const ROBOTS = [{ name: 'Rob the bot', color: '#7aa6c2' }, { name: 'Ruth the bot', color: '#c9a0dc' }];
@@ -846,8 +846,8 @@ function botChoice(room, bot, st) {
   const move = MINDS[st.minds[bot.token]].play(botMemory(room, bot));
   if (room.game === 'dilemma') return move;
   if (room.game === 'diner') return move === 'C' ? 'cheap' : 'dear';
-  const cows = comCows(st);
-  return move === 'D' ? 'add' : cows > st.feeds ? 'fertilize' : cows < st.feeds ? 'add' : 'wait';
+  const cows = comCows(st), feeds = comFeeds(st);
+  return move === 'D' ? 'add' : cows > feeds ? (st.herd[bot.token].length ? 'butcher' : 'wait') : cows < feeds ? 'add' : 'sow';
 }
 /** At the end: which bot was which. */
 const botsRevealed = (room, st) => Object.fromEntries(room.players.filter((p) => p.bot && st?.minds?.[p.token]).map((p) => [p.name, MINDS[st.minds[p.token]].name]));
@@ -956,48 +956,76 @@ function dinView(room, token) {
 
 // ---------- strategy of the commons (2–8 players) ----------
 // Everyone shares a pasture that feeds one cow each, and starts with one 1000 lb cow. Each year everyone secretly
-// adds a cow, does nothing, or fertilizes (the pasture feeds one more cow), and the choices are revealed together.
-// Every cow weighs the same: 1000 lb, less 100 lb for each cow over what the pasture feeds (so it comes back as the
-// pasture catches up). Grazing counts heads, not pounds. If the cows' weight reaches 0, the pasture is ruined and
-// nobody wins. Otherwise, after a secret 8–13 years, the most cow-pounds wins.
+// buys a cow (1000 lb), waits, butchers their thinnest cow (half its weight goes in their larder), or sows the
+// pasture (it feeds one cow fewer that year, then two more for good), and the choices are revealed together.
+// Then the cows graze. Grazing counts heads, not pounds: if there are more cows than the pasture feeds, every cow
+// loses 100 lb for each cow over; otherwise every cow gains 100 lb, up to 1000. A cow that starves to 0 lb dies,
+// and if every cow starves, the pasture is ruined and the game ends. After a secret 8–13 years, everyone with at
+// least 3000 cow-pounds (their herd plus their larder) wins. Simulations put the bar there: tables that take turns
+// sowing clear it at every size, while greedy tables never do, and neither do most players a greedy one exploits.
 const COM_MIN_YEARS = 8;
 const COM_MAX_YEARS = 13;
 const COM_MAX_PLAYERS = 8;
 const COW_LB = 1000;
 const COW_LOSS = 100; // lb off every cow, for each cow over what the pasture feeds
-const COM_RESULT_MS = Number(process.env.COM_RESULT_MS ?? 7000); // how long each year's result shows
-const COM_CHOICES = ['add', 'wait', 'fertilize'];
-const comWeight = (cows, feeds) => Math.max(0, COW_LB - COW_LOSS * Math.max(0, cows - feeds));
-const comCows = (com) => Object.values(com.herd).reduce((n, c) => n + c, 0);
+const COW_GAIN = 100; // lb on every cow in a year with grass to spare
+const COM_SOW = { now: -1, later: 2 }; // what one sowing does to the cows the pasture feeds: this year, and every year after
+const COM_BAR = 3000;
+const COM_RESULT_MS = Number(process.env.COM_RESULT_MS ?? 8000); // how long each year's result shows
+const COM_CHOICES = ['add', 'wait', 'butcher', 'sow'];
+const comCows = (com) => Object.values(com.herd).reduce((n, h) => n + h.length, 0);
+const comFeeds = (com) => com.base + COM_SOW.later * com.sown; // this year, before anyone sows
+const comLb = (com, token) => (com.herd[token] ?? []).reduce((a, b) => a + b, 0) + (com.larder[token] ?? 0);
 
 function comStart(room) {
-  const herd = Object.fromEntries(room.players.map((p) => [p.token, 1]));
   room.com = {
     years: COM_MIN_YEARS + Math.floor(Math.random() * (COM_MAX_YEARS - COM_MIN_YEARS + 1)), // secret
-    year: 1, feeds: room.players.length, herd, picks: {}, history: [], ruined: false,
+    year: 1, base: room.players.length, sown: 0, picks: {}, history: [], ruined: false,
+    herd: Object.fromEntries(room.players.map((p) => [p.token, [COW_LB]])), // each cow's weight
+    larder: Object.fromEntries(room.players.map((p) => [p.token, 0])),
   };
   for (const p of room.players) p.score = COW_LB;
   room.phase = 'com-choose';
 }
 
-/** The year is in when everyone still here has chosen. Anyone gone does nothing this year. */
+/** The year is in when everyone still here has chosen. Anyone gone waits this year. */
 function comCheck(room) {
   const com = room.com;
   if (room.phase !== 'com-choose') return;
   const here = room.players.filter((p) => p.connected && !p.booted);
   if (!here.length || here.some((p) => !(p.token in com.picks))) return;
-  const before = { feeds: com.feeds, cows: comCows(com), weight: comWeight(comCows(com), com.feeds) };
-  const picks = {};
-  for (const p of room.players.filter((x) => !x.booted && x.token in com.herd)) {
-    const c = com.picks[p.token] ?? 'wait';
+  const before = { feeds: comFeeds(com), cows: comCows(com) };
+  const farmers = room.players.filter((p) => !p.booted && p.token in com.herd);
+  const picks = {}, butchered = {}, died = {};
+  let sowing = 0;
+  for (const p of farmers) {
+    const herd = com.herd[p.token];
+    let c = com.picks[p.token] ?? 'wait';
+    if (c === 'butcher' && !herd.length) c = 'wait';
     picks[p.name] = c;
-    if (c === 'add') com.herd[p.token] += 1;
-    if (c === 'fertilize') com.feeds += 1;
+    if (c === 'add') herd.push(COW_LB);
+    if (c === 'butcher') {
+      herd.sort((x, y) => x - y);
+      butchered[p.name] = herd.shift() / 2;
+      com.larder[p.token] += butchered[p.name];
+    }
+    if (c === 'sow') sowing++;
   }
-  const after = { feeds: com.feeds, cows: comCows(com), weight: comWeight(comCows(com), com.feeds) };
-  com.ruined = after.weight === 0;
-  for (const p of room.players) p.score = (com.herd[p.token] ?? 0) * after.weight;
-  com.history.push({ year: com.year, picks, herds: Object.fromEntries(room.players.filter((p) => p.token in com.herd).map((p) => [p.name, com.herd[p.token]])), before, after });
+  const feeds = Math.max(0, before.feeds + COM_SOW.now * sowing), cows = comCows(com), over = Math.max(0, cows - feeds);
+  for (const p of farmers) {
+    const grazed = com.herd[p.token].map((w) => (over ? w - COW_LOSS * over : Math.min(COW_LB, w + COW_GAIN)));
+    com.herd[p.token] = grazed.filter((w) => w > 0);
+    if (grazed.length > com.herd[p.token].length) died[p.name] = grazed.length - com.herd[p.token].length;
+  }
+  com.sown += sowing;
+  com.ruined = cows > 0 && comCows(com) === 0;
+  for (const p of room.players) p.score = comLb(com, p.token);
+  com.history.push({
+    year: com.year, picks, butchered, died,
+    before, after: { feeds, cows, over, left: comCows(com), next: comFeeds(com), sowing },
+    herds: Object.fromEntries(farmers.map((p) => [p.name, [...com.herd[p.token]]])),
+    larders: Object.fromEntries(farmers.map((p) => [p.name, com.larder[p.token]])),
+  });
   room.phase = 'com-year';
   clearTimeout(room.timer);
   room.timer = setTimeout(() => comAdvance(room), COM_RESULT_MS);
@@ -1016,19 +1044,22 @@ function comAdvance(room) {
 function comView(room, token) {
   const com = room.com;
   if (!com) return null;
-  const over = room.phase === 'over', cows = comCows(com);
+  const over = room.phase === 'over', farmers = room.players.filter((p) => !p.booted && p.token in com.herd);
   return {
     year: com.year,
     years: over ? com.years : null, // never sent before the end
-    feeds: com.feeds, cows, weight: comWeight(cows, com.feeds),
-    herds: Object.fromEntries(room.players.filter((p) => !p.booted && p.token in com.herd).map((p) => [p.name, com.herd[p.token]])),
+    feeds: comFeeds(com), cows: comCows(com),
+    herds: Object.fromEntries(farmers.map((p) => [p.name, com.herd[p.token]])),
+    larders: Object.fromEntries(farmers.map((p) => [p.name, com.larder[p.token]])),
     history: com.history,
     myPick: token ? com.picks[token] ?? null : null,
     picked: Object.fromEntries(room.players.map((p) => [p.name, p.token in com.picks])),
     ruined: com.ruined,
+    bar: COM_BAR,
+    winners: over ? farmers.filter((p) => comLb(com, p.token) >= COM_BAR).map((p) => p.name) : null,
     bots: over ? botsRevealed(room, com) : null,
     lastYear: room.phase === 'com-year' && (com.ruined || com.year >= com.years),
-    cowLb: COW_LB, loss: COW_LOSS,
+    cowLb: COW_LB, loss: COW_LOSS, gain: COW_GAIN, sow: COM_SOW,
   };
 }
 
@@ -2028,7 +2059,7 @@ function renameIn(value, from, to) {
 function removeWords(room, token) {
   const { lib, plume: pl, sure: su, blackout: bo } = room;
   if (room.pass) Pass.forget(room.pass, token);
-  if (room.com) { delete room.com.herd[token]; delete room.com.picks[token]; } // their cows leave the pasture
+  if (room.com) { delete room.com.herd[token]; delete room.com.picks[token]; delete room.com.larder[token]; } // their cows leave the pasture
   if (room.din) delete room.din.picks[token];
   if (bo) {
     const gone = bo.poems.filter((p) => p.by === token).map((p) => p.id);

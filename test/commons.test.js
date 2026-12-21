@@ -60,12 +60,13 @@ async function year(P, picks) {
   let P = await table(['Ann', 'Bo', 'Cy', 'Di']);
   let c = P[0].state.com;
   // A pasture that feeds one cow each, one 1000 lb cow each, and a secret number of years.
-  assert.deepEqual([c.year, c.years, c.feeds, c.cows, c.weight], [1, null, 4, 4, 1000]);
-  assert.deepEqual(c.herds, { Ann: 1, Bo: 1, Cy: 1, Di: 1 });
+  assert.deepEqual([c.year, c.years, c.feeds, c.cows, c.bar, c.winners], [1, null, 4, 4, 3000, null]);
+  assert.deepEqual(c.herds, { Ann: [1000], Bo: [1000], Cy: [1000], Di: [1000] });
+  assert.deepEqual(c.larders, { Ann: 0, Bo: 0, Cy: 0, Di: 0 });
   assert.ok(P[0].state.players.every((p) => p.score === 1000));
 
-  // Only the three choices count, and a choice can be changed. Nobody sees anyone else's.
-  for (const bad of ['eat', null, 3, { add: 1 }]) P[0].s.emit('com-pick', { choice: bad });
+  // Only the four choices count, and a choice can be changed. Nobody sees anyone else's.
+  for (const bad of ['eat', 'fertilize', null, 3, { add: 1 }]) P[0].s.emit('com-pick', { choice: bad });
   await wait(40);
   assert.equal(P[0].state.com.myPick, null);
   P[0].pick('wait'); P[0].pick('add');
@@ -74,49 +75,83 @@ async function year(P, picks) {
   assert.equal(P[1].state.com.myPick, null);
   assert.ok(!JSON.stringify(P[1].state).includes('"add"'), 'what Ann chose stays secret');
 
-  // Year 1: two add a cow, one fertilizes. 6 cows on a pasture for 5: 900 lb each.
-  let r = await year(P, { Bo: 'add', Cy: 'fertilize', Di: 'wait' });
-  assert.deepEqual(r.picks, { Ann: 'add', Bo: 'add', Cy: 'fertilize', Di: 'wait' });
-  assert.deepEqual(r.before, { feeds: 4, cows: 4, weight: 1000 });
-  assert.deepEqual(r.after, { feeds: 5, cows: 6, weight: 900 });
-  assert.deepEqual(['Ann', 'Bo', 'Cy', 'Di'].map((n) => score(P[0], n)), [1800, 1800, 900, 900]);
-  // Year 2: two fertilize, so the pasture catches up and the weight comes back, but never over 1000.
-  r = await year(P, { Ann: 'wait', Bo: 'wait', Cy: 'fertilize', Di: 'fertilize' });
-  assert.deepEqual(r.after, { feeds: 7, cows: 6, weight: 1000 });
-  assert.deepEqual(['Ann', 'Bo', 'Cy', 'Di'].map((n) => score(P[0], n)), [2000, 2000, 1000, 1000]);
+  // Year 1: two buy, one sows. The pasture feeds 3 this year (4, less 1 for the sowing): 6 cows, 3 over, every cow loses 300 lb.
+  let r = await year(P, { Bo: 'add', Cy: 'sow', Di: 'wait' });
+  assert.deepEqual(r.picks, { Ann: 'add', Bo: 'add', Cy: 'sow', Di: 'wait' });
+  assert.deepEqual(r.before, { feeds: 4, cows: 4 });
+  assert.deepEqual(r.after, { feeds: 3, cows: 6, over: 3, left: 6, next: 6, sowing: 1 });
+  assert.deepEqual(P[0].state.com.herds.Ann, [700, 700]);
+  assert.equal(P[0].state.com.feeds, 6, 'then it feeds 2 more for good');
+  assert.deepEqual(['Ann', 'Bo', 'Cy', 'Di'].map((n) => score(P[0], n)), [1400, 1400, 700, 700]);
+  // Year 2: Ann butchers a cow (half its 700 lb goes in her larder); with grass to spare, every cow gains 100 lb.
+  r = await year(P, { Ann: 'butcher', Bo: 'wait', Cy: 'wait', Di: 'wait' });
+  assert.deepEqual(r.butchered, { Ann: 350 });
+  assert.deepEqual(r.after, { feeds: 6, cows: 5, over: 0, left: 5, next: 6, sowing: 0 });
+  assert.deepEqual([P[0].state.com.herds.Ann, P[0].state.com.larders.Ann], [[800], 350]);
+  assert.deepEqual(['Ann', 'Bo', 'Cy', 'Di'].map((n) => score(P[0], n)), [1150, 1600, 800, 800]);
+  // ...but never past 1000 lb.
+  r = await year(P, { Ann: 'wait', Bo: 'wait', Cy: 'wait', Di: 'wait' });
+  r = await year(P, { Ann: 'wait', Bo: 'wait', Cy: 'wait', Di: 'wait' });
+  r = await year(P, { Ann: 'wait', Bo: 'wait', Cy: 'wait', Di: 'wait' });
+  assert.deepEqual(P[0].state.com.herds.Bo, [1000, 1000]);
 
-  // Someone who leaves does nothing; their cows stay on the pasture.
+  // Someone who leaves waits; their cows stay on the pasture. New cows come in at 1000 lb.
   P[3].s.emit('leave');
   await P[0].until((s) => !s.players.find((x) => x.name === 'Di').connected, 'Di gone');
   r = await year(P.slice(0, 3), { Ann: 'add', Bo: 'add', Cy: 'add' });
   assert.equal(r.picks.Di, 'wait');
-  assert.deepEqual(r.after, { feeds: 7, cows: 9, weight: 800 });
+  assert.deepEqual([r.after.cows, r.after.over], [8, 2]);
+  assert.deepEqual(P[0].state.com.herds.Ann.sort(), [800, 800]);
   assert.equal(score(P[0], 'Di'), 800);
-
-  // Everyone adds until the cows are down to nothing: the pasture is ruined and nobody wins.
-  P = P.slice(0, 3);
-  while (P[0].state.phase !== 'over') r = await year(P, { Ann: 'add', Bo: 'add', Cy: 'add' });
-  c = P[0].state.com;
-  assert.ok(c.ruined);
-  assert.equal(r.after.weight, 0);
-  assert.ok(c.years >= 8 && c.years <= 13, 'the length is revealed at the end');
-  assert.ok(c.history.length < c.years, 'it ended early');
-  assert.ok(P[0].state.players.every((p) => p.score === 0));
-
-  // A full game with nobody overgrazing lasts 8 to 13 years; the most cow-pounds wins.
+  // You can't butcher a cow you don't have: it counts as waiting.
   P.forEach((p) => p.s.close());
+
+  // Ruin: both buy twice, then both sow. Six cows on a pasture that feeds none this year, so every one starves.
+  P = await table(['Mo', 'Ned']);
+  await year(P, { Mo: 'add', Ned: 'add' });
+  await year(P, { Mo: 'add', Ned: 'add' });
+  assert.deepEqual(P[0].state.com.herds.Mo.sort(), [400, 400, 600]);
+  r = await year(P, { Mo: 'sow', Ned: 'sow' });
+  c = P[0].state.com;
+  assert.equal(P[0].state.phase, 'over');
+  assert.ok(c.ruined);
+  assert.deepEqual([r.after.feeds, r.after.cows, r.after.left], [0, 6, 0]);
+  assert.deepEqual(r.died, { Mo: 3, Ned: 3 });
+  assert.ok(c.years >= 8 && c.years <= 13, 'the length is revealed at the end');
+  assert.deepEqual(c.winners, []);
+  assert.ok(P[0].state.players.every((p) => p.score === 0));
+  P.forEach((p) => p.s.close());
+
+  // A larder outlasts the herd, and a player with no cows can't butcher.
+  P = await table(['Oz', 'Pia']);
+  await year(P, { Oz: 'butcher', Pia: 'wait' });
+  assert.deepEqual([P[0].state.com.herds.Oz, P[0].state.com.larders.Oz], [[], 500]);
+  r = await year(P, { Oz: 'butcher', Pia: 'wait' });
+  assert.equal(r.picks.Oz, 'wait');
+  assert.equal(score(P[0], 'Oz'), 500);
+  P.forEach((p) => p.s.close());
+
+  // A full game: three players take turns sowing, and buy when there's room. Everyone ends over 3000 lb and wins.
   P = await table(['Eve', 'Fay', 'Gus']);
-  while (P[0].state.phase !== 'over') await year(P, { Eve: 'add', Fay: 'fertilize', Gus: 'fertilize' });
+  while (P[0].state.phase !== 'over') {
+    const s = P[0].state.com, sower = (s.year - 1) % 3, room = s.feeds - 1 - s.cows, names = ['Eve', 'Fay', 'Gus'];
+    const picks = {};
+    names.forEach((n, i) => { const order = (i - sower - 1 + 3) % 3; picks[n] = i === sower ? 'sow' : room < 0 ? (order < -room ? 'butcher' : 'wait') : order < room ? 'add' : 'wait'; });
+    await year(P, picks);
+  }
   c = P[0].state.com;
   assert.ok(!c.ruined);
   assert.ok(c.history.length >= 8 && c.history.length <= 13 && c.history.length === c.years);
-  // Eve adds a cow a year while the other two fertilize two spots a year: never over, always 1000 lb.
-  assert.ok(c.history.every((h) => h.after.weight === 1000));
-  assert.equal(score(P[0], 'Eve'), (1 + c.years) * 1000);
-  assert.equal(score(P[0], 'Fay'), 1000);
+  assert.deepEqual(c.winners.sort(), ['Eve', 'Fay', 'Gus']);
+  assert.ok(P[0].state.players.every((p) => p.score >= 3000));
+  // Grabbing never wins alone: a greedy table ends far below the bar.
+  P.forEach((p) => p.s.close());
+  P = await table(['Hu', 'Ivy', 'Jay']);
+  while (P[0].state.phase !== 'over') await year(P, { Hu: 'add', Ivy: 'add', Jay: 'add' });
+  assert.deepEqual(P[0].state.com.winners, []);
+  P.forEach((p) => p.s.close());
 
   // Removing a player takes their cows off the pasture.
-  P.forEach((p) => p.s.close());
   P = await table(['Hal', 'Ida', 'Jo', 'Kim']);
   await year(P, { Hal: 'wait', Ida: 'wait', Jo: 'wait', Kim: 'add' });
   assert.equal(P[0].state.com.cows, 5);
@@ -139,6 +174,6 @@ async function year(P, picks) {
   const ninth = await phone('Li');
   assert.equal((await ninth.call('join', { code })).ok, false, 'eight at most');
 
-  console.log('strategy of the commons works: choices, weights, the cap, dropouts, removals, ruin and full games.');
+  console.log('strategy of the commons works: buying, waiting, butchering and sowing, weights, dropouts, removals, ruin, larders and the 3000 lb bar.');
   finish(0);
 })().catch((e) => { console.error(e); finish(1); });

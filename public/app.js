@@ -2042,7 +2042,7 @@
   };
   const FINALES = ['library', 'sure', 'trivia', 'dilemma', 'commons', 'diner', 'anthill', 'four']; // a drum roll before the winner (plume's is in its own show)
   /** A team game that the team lost: the finale ends with a sad trombone, not a fanfare and confetti. */
-  const teamLost = (s) => (s.game === 'diner' && s.din?.winners && !s.din.winners.length) || (s.game === 'dilemma' && s.dil?.winners && !s.dil.winners.length) || (s.game === 'four' && s.four?.mode === 'together' && s.four.result !== 'won') || (s.game === 'anthill' && s.ant?.mode === 'team' && s.ant.result !== 'won');
+  const teamLost = (s) => (s.game === 'commons' && s.com?.winners && !s.com.winners.length) || (s.game === 'diner' && s.din?.winners && !s.din.winners.length) || (s.game === 'dilemma' && s.dil?.winners && !s.dil.winners.length) || (s.game === 'four' && s.four?.mode === 'together' && s.four.result !== 'won') || (s.game === 'anthill' && s.ant?.mode === 'team' && s.ant.result !== 'won');
   let stageScores = {};
 
   /** A show from steps, one after another: each is drummed (for `drum` ms, if any) and turned over with a sound. Then, if `finale`, the winner. */
@@ -2129,7 +2129,7 @@
     <p class="sim-drumline" aria-hidden="true">${I.coin}${I.coin}${I.coin}</p><p class="sub"><button type="button" class="link" data-sim-skip>skip ahead</button></p>`;
   const stConfetti = () => (simShow?.plan.final && !simShow.plan.sad && Number.isFinite(simT()) && simT() < simShow.plan.names + 4500 ? simConfetti() : '');
   const stWinner = () => simAt(simShow?.plan.names ?? 0); // the winner's line flips in as the drum roll ends
-  const stFinaleWords = (s) => (s.game === 'diner' ? 'Who got their money’s worth?' : s.game === 'dilemma' ? 'Who averaged 3 a round?' : teamLost(s) || (s.game === 'four' && s.four?.mode === 'together') || (s.game === 'anthill' && s.ant?.mode === 'team') ? 'How did the team do?' : 'And the winner is…');
+  const stFinaleWords = (s) => (s.game === 'commons' ? 'Who made 3,000 lb?' : s.game === 'diner' ? 'Who got their money’s worth?' : s.game === 'dilemma' ? 'Who averaged 3 a round?' : teamLost(s) || (s.game === 'four' && s.four?.mode === 'together') || (s.game === 'anthill' && s.ant?.mode === 'team') ? 'How did the team do?' : 'And the winner is…');
 
   function simConfetti() {
     const colors = state.sim ? Object.values(state.sim.colors) : ['#e63946', '#f4a261', '#e9c46a', '#2a9d8f', '#457b9d', '#8ab17d'];
@@ -2558,69 +2558,82 @@
 
   // ---------- strategy of the commons ----------
   const COM = {
-    add: { name: 'Add a cow', did: 'added a cow', what: 'One more cow for you', icon: I.cow },
-    wait: { name: 'Do nothing', did: 'did nothing', what: 'Leave things as they are', icon: I.moon },
-    fertilize: { name: 'Fertilize', did: 'fertilized', what: 'The pasture feeds one more cow', icon: I.sprout },
+    add: { name: 'Buy a cow', did: 'bought a cow', what: 'A new 1,000 lb cow', icon: I.cow },
+    wait: { name: 'Wait', did: 'waited', what: 'Leave things as they are', icon: I.moon },
+    butcher: { name: 'Butcher', did: 'butchered', what: 'Your thinnest cow: half its weight goes in your larder', icon: I.cleaver },
+    sow: { name: 'Sow', did: 'sowed', what: 'The pasture feeds 1 cow fewer this year, then 2 more for good', icon: I.sprout },
   };
-  const COM_ORDER = ['add', 'wait', 'fertilize'];
-  const lb = (n) => `${Number(n).toLocaleString('en-US')} lb`;
-  /** Everyone with cows: on a phone, you first; on the big screen, join order. */
+  const COM_ORDER = ['add', 'wait', 'butcher', 'sow'];
+  const lb = (n) => `${Math.round(Number(n)).toLocaleString('en-US')}\u00a0lb`;
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  /** Everyone with a herd: on a phone, you first; on the big screen, join order. */
   const comNames = () => {
     const all = state.players.filter((p) => !p.booted && p.name in state.com.herds).map((p) => p.name);
     return state.me ? [state.me.name, ...all.filter((n) => n !== state.me.name)].filter((n) => all.includes(n)) : all;
   };
-  /** While a year is being turned over, nobody's new cows show yet. */
-  const comRevealing = () => state.phase === 'com-year' && !stShown('picks');
+  /** While a year is being turned over, everyone's herd stays as it was. */
+  const comRevealing = () => state.phase === 'com-year' && !stShown('pasture');
   const comHerd = (n) => {
-    const c = state.com, r = c.history.at(-1);
-    return comRevealing() && r ? (r.herds[n] ?? 0) - (r.picks[n] === 'add' ? 1 : 0) : c.herds[n] ?? 0;
+    const c = state.com;
+    if (!comRevealing()) return { cows: c.herds[n] ?? [], larder: c.larders[n] ?? 0 };
+    const r = c.history.at(-2);
+    return { cows: r ? r.herds[n] ?? [] : [c.cowLb], larder: r ? r.larders[n] ?? 0 : 0 };
   };
+  /** "2 cows (1,800 lb) + 500 lb in the larder = 2,300 lb" */
+  function comHerdText(n, short = false) {
+    const { cows, larder } = comHerd(n), total = sum(cows) + larder;
+    if (short) return `${plural(cows.length, 'cow')}${larder ? ` + larder` : ''} · ${lb(total)}`;
+    return `${plural(cows.length, 'cow')} (${lb(sum(cows))})${larder ? ` + ${lb(larder)} in the larder` : ''} = <b>${lb(total)}</b>`;
+  }
 
   /** The pasture: a spot of grass for each cow it feeds, and every cow on it (the ones over are on bare ground). */
-  function comPasture({ feeds, cows, weight }, big = false) {
+  function comPasture({ feeds, cows }, big = false, note = '') {
     const over = Math.max(0, cows - feeds);
     const spots = Array.from({ length: Math.max(feeds, cows) }, (_, i) => `<span class="com-spot ${i < feeds ? 'grass' : 'bare'}">${i < cows ? I.cow : ''}</span>`).join('');
     return `<div class="card com-pasture ${big ? 'wide' : ''}"><label>The pasture</label>
       <div class="com-field" role="img" aria-label="${cows} cows on a pasture that feeds ${feeds}">${spots}</div>
-      <p class="com-facts">Feeds <b>${feeds}</b> · <b>${cows}</b> cows${over ? ` · <span class="com-over">${over} too many</span>` : ''} · each cow <b>${lb(weight)}</b></p></div>`;
+      <p class="com-facts">Feeds <b>${feeds}</b> · <b>${cows}</b> cows${over ? ` · <span class="com-over">${over} too many</span>` : ''}${note}</p></div>`;
   }
 
-  /** "Everyone added a cow!", "2 added a cow, 1 fertilized." */
+  /** "Everyone bought a cow!", "2 bought a cow, 1 sowed." */
   function comOutcome(r) {
     const v = Object.values(r.picks);
-    for (const k of COM_ORDER) if (v.every((x) => x === k)) return k === 'wait' ? 'Everyone did nothing.' : `Everyone ${COM[k].did}!`;
+    for (const k of COM_ORDER) if (v.length > 1 && v.every((x) => x === k)) return `Everyone ${COM[k].did}!`;
     return `${COM_ORDER.filter((k) => v.includes(k)).map((k) => `${v.filter((x) => x === k).length} ${COM[k].did}`).join(', ')}.`;
   }
   /** What happened to the cows. */
   function comNews(r) {
-    const c = state.com, { before: b, after: a } = r;
-    const what = c.ruined && r === c.history.at(-1) ? '<b>The pasture is grazed bare. The herd is lost, and nobody wins.</b>'
-      : a.weight < b.weight ? `Too many cows: each one is down to <b>${lb(a.weight)}</b>.`
-      : a.weight > b.weight ? `The grass is catching up: each cow is back up to <b>${lb(a.weight)}</b>.`
-      : `Each cow still weighs <b>${lb(a.weight)}</b>.`;
-    return `${what}${c.ruined ? '' : c.lastYear ? ' <b>That was the last year!</b>' : ' Next year coming up…'}`;
+    const c = state.com, a = r.after, dead = sum(Object.values(r.died));
+    const grazing = a.over ? `${plural(a.over, 'cow')} too many: every cow lost <b>${lb(c.loss * a.over)}</b>.`
+      : a.cows ? `Grass to spare: every cow gained up to ${lb(c.gain)}.` : '';
+    const starved = dead ? ` <b>${dead === a.cows ? 'Every cow' : plural(dead, 'cow')} starved.</b>` : '';
+    const sown = a.sowing ? ` From next year the pasture feeds <b>${a.next}</b>.` : '';
+    const end = c.ruined && r === c.history.at(-1) ? ' <b>The pasture is ruined.</b>' : c.lastYear ? ' <b>That was the last year!</b>' : ' Next year coming up…';
+    return `${grazing}${starved}${sown}${end}`;
   }
 
   /** A player's choice this year: face down (drumming) until it's turned over. */
   function comCard(r, n, shown, label) {
     if (!shown) return `<div class="card dil-card com-card"><label>${label}</label><span class="dil-icon">${stHidden('picks')}</span></div>`;
     const k = r.picks[n];
-    return `<div class="card dil-card com-card ${k} st-in" ${stAt('picks')}><label>${label}</label><span class="dil-icon">${COM[k].icon}</span><b>${COM[k].name}</b><span class="com-herd">${plural(r.herds[n], 'cow')}</span></div>`;
+    return `<div class="card dil-card com-card ${k} st-in" ${stAt('picks')}><label>${label}</label><span class="dil-icon">${COM[k].icon}</span><b>${COM[k].name}</b>
+      <span class="com-herd">${comHerdText(n, true)}</span></div>`;
   }
-  /** The year just played: everyone's choice turned over at once, then the pasture. */
+  /** The year just played: everyone's choice turned over at once, then the grazing. */
   function comYearHtml(big) {
     const c = state.com, r = c.history.at(-1), shown = stShown('picks'), done = stShown('pasture');
     const names = comNames().filter((n) => n in r.picks);
     const you = (n) => (state.me && n === state.me.name ? 'You' : esc(n));
+    const mine = state.me && !big && done && state.me.name in r.picks ? `<p class="com-mine">Your herd: ${comHerdText(state.me.name)}</p>` : '';
     return `${big ? '' : `<p class="sub">Year ${r.year}</p>`}
       <p class="${big ? 'screen-big' : 'big'} com-outcome">${shown ? `<span class="sim-flip" ${stAt('picks')}>${comOutcome(r)}</span>` : 'And they chose…'}</p>
       <div class="row dil-reveal ${names.length > 2 ? 'many' : ''}">${names.map((n) => comCard(r, n, shown, you(n))).join('')}</div>
-      <div class="${done ? 'st-in' : ''}" ${done ? stAt('pasture') : ''}>${comPasture(done ? r.after : r.before, big)}</div>
-      ${done ? `<p class="${big ? 'screen-say' : 'sub'} sim-flip" ${stAt('pasture')}>${comNews(r)}</p>` : stSkip()}`;
+      <div class="${done ? 'st-in' : ''}" ${done ? stAt('pasture') : ''}>${comPasture(done ? { feeds: r.after.feeds, cows: r.after.cows } : r.before, big)}</div>
+      ${done ? `<p class="${big ? 'screen-say' : 'sub'} sim-flip" ${stAt('pasture')}>${comNews(r)}</p>${mine}` : stSkip()}`;
   }
   function comPlan(r, ruined) {
-    const { before: b, after: a } = r;
-    return stagePlan([{ id: 'picks', drum: 1300 }, { id: 'pasture', gap: 900, sound: ruined ? 'aww' : a.weight < b.weight ? 'wrong' : a.weight > b.weight ? 'right' : 'tick' }]);
+    const dead = sum(Object.values(r.died));
+    return stagePlan([{ id: 'picks', drum: 1300 }, { id: 'pasture', gap: 900, sound: ruined || dead ? 'aww' : r.after.over ? 'wrong' : 'right' }]);
   }
 
   /** Every year so far (the one being turned over joins once it has been). */
@@ -2628,36 +2641,39 @@
     const h = state.com.history.slice(0, state.phase === 'com-year' && !stShown('pasture') ? -1 : undefined);
     if (!h.length) return '';
     const n = (r, k) => Object.values(r.picks).filter((x) => x === k).length;
+    const change = (r) => (r.after.over ? `−${lb(state.com.loss * r.after.over)}` : r.after.cows ? `+${lb(state.com.gain)}` : '–');
     return `<div class="card"><label>${state.phase === 'over' ? 'Every year' : 'Years so far'}</label><table class="dil-history com-history">
-      <tr><th>Year</th><th>${I.cow} added</th><th>${I.sprout} fertilized</th><th>Cows / feeds</th><th>Each cow</th></tr>
-      ${h.map((r) => `<tr><td>${r.year}</td><td>${n(r, 'add')}</td><td>${n(r, 'fertilize')}</td><td>${r.after.cows} / ${r.after.feeds}</td><td>${lb(r.after.weight)}</td></tr>`).join('')}
+      <tr><th>Year</th><th>${I.cow} bought</th><th>${I.cleaver} butchered</th><th>${I.sprout} sowed</th><th>Cows / feeds</th><th>Each cow</th></tr>
+      ${h.map((r) => `<tr><td>${r.year}</td><td>${n(r, 'add')}</td><td>${n(r, 'butcher')}</td><td>${n(r, 'sow')}</td><td>${r.after.cows} / ${r.after.feeds}</td><td>${change(r)}</td></tr>`).join('')}
     </table></div>`;
   }
-  const comRules = () => `<div class="card com-rules"><label>How it works</label><p class="sub">Every cow weighs the same: ${lb(1000)}, less ${lb(100)} for each cow over what the pasture feeds.
-    If they get down to 0, the pasture is ruined and nobody wins. Otherwise, when the years run out (nobody knows when), the most cow-pounds wins.</p></div>`;
+  const comRules = () => `<div class="card com-rules"><label>How it works</label><p class="sub">Grazing counts heads. With more cows than the pasture feeds, every cow loses ${lb(100)} for each cow over;
+    otherwise every cow gains ${lb(100)}, up to ${lb(1000)}. A cow that gets down to 0 starves, and if they all do, the pasture is ruined.
+    When the years run out (nobody knows when), everyone with at least <b>${lb(3000)}</b> of cows and larder wins.</p></div>`;
 
   function comLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     return `<div class="card"><label>${I.cow} strategy of the commons</label>
         <p class="sub" style="text-align:left">You share a pasture that feeds one cow for each of you, and you each start with one ${lb(1000)} cow.
-        Each year, everyone secretly chooses: <b>add a cow</b>, <b>do nothing</b>, or <b>fertilize</b> the pasture so it feeds one more cow.
-        Every cow over what the pasture feeds takes ${lb(100)} off every cow. If they get down to 0, the pasture is ruined and nobody wins.
-        Otherwise, after somewhere between 8 and 13 years (nobody knows how many), the most cow-pounds wins.</p></div>
+        Each year, everyone secretly chooses: <b>buy a cow</b>, <b>wait</b>, <b>butcher</b> your thinnest cow (half its weight goes in your larder),
+        or <b>sow</b> the pasture (it feeds one cow fewer this year, then two more for good).
+        Too many cows and they all go thin; a cow that gets down to 0 starves.
+        After somewhere between 8 and 13 years (nobody knows how many), everyone with at least ${lb(3000)} of cows and larder wins.</p></div>
       ${botControls()}<button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
       <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 8 ? 'strategy of the commons is for up to 8 players.' : 'Ready when you are. Two to eight can play.'}</p>`;
   }
 
   function renderCommons() {
-    const c = state.com, me = state.me.name, mine = comHerd(me);
+    const c = state.com, me = state.me.name;
     let stage;
     if (state.phase === 'com-choose') {
-      const waiting = comNames().filter((n) => n !== me && !c.picked[n]);
+      const waiting = comNames().filter((n) => n !== me && !c.picked[n]), none = !(c.herds[me] ?? []).length;
       stage = `<p class="big">Year ${c.year}</p>
         ${comPasture(c)}
-        <p class="com-mine">Your herd: <b>${plural(mine, 'cow')}</b> × ${lb(c.weight)} = <b>${lb(mine * c.weight)}</b></p>
+        <p class="com-mine">Your herd: ${comHerdText(me)}${(c.herds[me] ?? []).length > 1 ? `<br><small>${c.herds[me].map(lb).join(' · ')}</small>` : ''}</p>
         <p class="sub">${c.myPick ? `You chose ${COM[c.myPick].icon} <b>${COM[c.myPick].name}</b>. ${waiting.length ? `Waiting for ${waiting.map(esc).join(', ')}… You can still change your mind.` : 'Revealing…'}`
-          : 'What will you do this year? Everyone is deciding at once.'}</p>
-        <div class="com-choices">${COM_ORDER.map((k) => `<button type="button" class="${c.myPick === k ? '' : 'secondary'}" data-com="${k}" aria-pressed="${c.myPick === k}">${COM[k].icon}<b>${COM[k].name}</b><small>${COM[k].what}</small></button>`).join('')}</div>`;
+          : `What will you do this year? Everyone is deciding at once. Winning takes ${lb(c.bar)}.`}</p>
+        <div class="com-choices">${COM_ORDER.map((k) => `<button type="button" class="${c.myPick === k ? '' : 'secondary'}" data-com="${k}" aria-pressed="${c.myPick === k}" ${k === 'butcher' && none ? 'disabled' : ''}>${COM[k].icon}<b>${COM[k].name}</b><small>${COM[k].what}</small></button>`).join('')}</div>`;
     } else {
       stage = comYearHtml(false);
     }
@@ -2675,25 +2691,25 @@
     const c = state.com;
     if (state.phase === 'com-choose') {
       const names = comNames();
-      return `<p class="screen-big">Year ${c.year}</p>
+      return `<p class="screen-big com-yearno">Year ${c.year}</p>
         ${comPasture(c, true)}
         <div class="row dil-reveal ${names.length > 2 ? 'many' : ''}">${names.map((n) => `<div class="card dil-card com-card"><label>${esc(n)}</label>${avatar(n, true)}
-          <b>${c.picked[n] ? 'Decided' : 'Thinking…'}</b><span class="com-herd">${plural(c.herds[n], 'cow')}</span></div>`).join('')}</div>
-        <p class="screen-say">Add a cow, do nothing, or fertilize? Nobody knows how many years are left.</p>${comHistory()}`;
+          <b>${c.picked[n] ? 'Decided' : 'Thinking…'}</b><span class="com-herd">${comHerdText(n, true)}</span></div>`).join('')}</div>
+        <p class="screen-say">Buy, wait, butcher or sow? Winning takes ${lb(c.bar)}.</p>`;
     }
-    return comYearHtml(true); // the history comes back between years
+    return comYearHtml(true);
   }
 
-  /** The end: the most cow-pounds wins, unless the pasture was ruined. */
+  /** The end: everyone with 3,000 lb of cows and larder wins. */
   function comOverHtml(big) {
-    const c = state.com, ranked = [...state.players].filter((p) => !p.booted).sort((a, b) => b.score - a.score);
-    const top = ranked.filter((p) => p.score === ranked[0].score);
-    const head = c.ruined ? `${I.heartbreak} The pasture is ruined` : top.length > 1 ? `It's a tie between ${top.map((p) => esc(p.name)).join(' & ')}!` : `${esc(top[0].name)} wins!`;
-    const say = c.ruined ? `It was grazed bare in year ${c.history.at(-1).year}, so nobody wins. The game would have lasted ${c.years} years.`
-      : `The game lasted <b>${c.years} years</b>. ${top.length > 1 ? 'They have' : `${esc(top[0].name)} has`} ${lb(top[0].score)} of cow.`;
-    return `${c.ruined ? '' : stConfetti()}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${head}</p>
-      <p class="${big ? 'screen-say' : 'sub'}">${say}</p>${comPasture(c, big)}
-      <div class="${big ? 'final-board ' : ''}card"><label>Cow-pounds</label>${playerList()}</div>${botsSaid(c.bots, big)}${comHistory()}`;
+    const c = state.com, everyone = comNames();
+    const head = c.ruined ? `${I.heartbreak} The pasture is ruined` : barHeadline(c.winners, everyone);
+    const say = c.ruined ? `Every cow starved in year ${c.history.at(-1).year}. ${c.winners.length ? `Only larders were left, and ${c.winners.map(esc).join(' and ')} had enough.` : 'Only larders were left, and nobody had enough.'} The game would have lasted ${c.years} years.`
+      : `The game lasted <b>${c.years} years</b>. Winning took ${lb(c.bar)} of cows and larder.`;
+    return `${c.winners.length ? stConfetti() : ''}<p class="${big ? 'screen-big' : 'big'} sim-flip" ${stWinner()}>${head}</p>
+      <p class="${big ? 'screen-say' : 'sub'}">${say}</p>${big ? '' : comPasture(c)}
+      <div class="${big ? 'final-board ' : ''}card"><label>Cow-pounds</label>${playerList()}</div>${botsSaid(c.bots, big)}
+      ${big ? '' : `<div class="card"><label>Herds and larders</label><table class="dil-history">${everyone.map((n) => `<tr><td>${esc(n)}</td><td>${plural(c.herds[n].length, 'cow')}</td><td>${lb(c.larders[n])} larder</td><td><b>${lb(sum(c.herds[n]) + c.larders[n])}</b> ${c.winners.includes(n) ? I.check : I.cross}</td></tr>`).join('')}</table></div>${comHistory()}`}`;
   }
   function renderComOver() {
     app.innerHTML = `${comOverHtml(false)}${againControls()}<button class="link" id="leave">Leave game</button>`;
@@ -3562,7 +3578,7 @@
     dilemma: { name: "prisoner's dilemma", icon: I.chain, players: '2–8 players', open: 2, color: 'var(--sunny)',
       how: 'Cooperate or defect, round after round. Nobody knows when it ends.' },
     commons: { name: 'strategy of the commons', icon: I.cow, players: '2–8 players', color: '#5b7f2a',
-      how: 'Share a pasture. Each year, add a cow, do nothing, or fertilize. Too many cows and they all go thin.' },
+      how: 'Share a pasture. Each year, buy a cow, wait, butcher one, or sow. Too many cows and they all go thin.' },
     diner: { name: "diner's dilemma", icon: I.cloche, players: '2–8 players', color: '#1d2b4f',
       how: 'A cruise where the dinner bill is split evenly. Order cheap or splurge, and try to get your money’s worth.' },
     four: { name: 'any four', icon: I.four, players: '2–10 players', open: 4, color: 'var(--tomato)',
@@ -3844,7 +3860,7 @@
       return `<li data-name="${esc(p.name)}" class="${p.isMe ? 'me' : ''} ${p.connected ? '' : 'off'} ${p.isBuzzer ? 'buzzed' : ''}">
         ${avatar(p.name)}<span class="name">${p.isGM && (!['anthill', 'dilemma', 'commons', 'diner', 'four', 'simpatico', 'plume', 'sure', 'blackout', 'consequences', 'corpse'].includes(state.game) || state.phase === 'lobby') ? `${I.crown} ` : ''}${esc(p.name)}${p.isMe ? ' (you)' : ''}</span>
         ${tag}
-        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : state.game === 'commons' ? (state.com && p.name in state.com.herds ? `<span class="chips" title="Cows">${I.cow} ${comHerd(p.name)}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : state.game === 'diner' ? `<span class="score" title="Hedons per dollar">${p.score ? worth(p.score) : '–'}</span>` : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
+        ${state.phase === 'lobby' || state.pass ? '' : `${state.game === 'sure' ? `<span class="chips sure-left" title="Chips left">${(state.sure?.chips[p.name] ?? []).length} left</span>` : state.game === 'plume' ? `<span class="chips">${I.clip}</span>` : state.game === 'simpatico' ? (state.sim ? simTray(p.name) : '') : state.game === 'four' ? (state.four?.mode === 'together' ? '' : '<span class="chips">points</span>') : state.game === 'anthill' ? `<span class="chips">${I.block} ${p.handCount ?? 0}</span>` : state.game === 'library' ? (p.likes ? `<span class="chips">${I.heart} ${p.likes}</span>` : '') : state.game === 'commons' ? (state.com && p.name in state.com.herds ? `<span class="chips" title="Cows">${I.cow} ${comHerd(p.name).cows.length}</span>` : '') : noChips() ? '' : `<span class="chips">${plural(p.chipsLeft, 'chip')}</span>`}${fourTogether() || state.game === 'simpatico' ? '' : state.game === 'diner' ? `<span class="score" title="Hedons per dollar">${p.score ? worth(p.score) : '–'}</span>` : `<span class="score" data-score="${p.score}">${fmt(p.score)}</span>`}`}
       </li>`;
     }).join('')}</ul>`;
   }

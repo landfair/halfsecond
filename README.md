@@ -45,15 +45,18 @@ The game lasts between 5 and 11 rounds. The number is picked at random when the 
 
 ## strategy of the commons
 
-A tragedy of the commons for 2 to 8 players. Everyone shares a pasture that feeds one cow for each player, and starts with one 1000 lb cow. Each year, everyone secretly chooses one of three things (a choice can be changed until everyone's in), and the choices are revealed together:
+A tragedy of the commons for 2 to 8 players. Everyone shares a pasture that feeds one cow for each player, and starts with one 1000 lb cow. Each year, everyone secretly chooses one of four things (a choice can be changed until everyone's in), and the choices are revealed together:
 
-- **Add a cow** to your herd.
-- **Do nothing.**
-- **Fertilize** the pasture, so it feeds one more cow.
+- **Buy a cow:** a new 1000 lb cow joins your herd.
+- **Wait.**
+- **Butcher** your thinnest cow: half its weight goes in your larder.
+- **Sow** the pasture: it feeds one cow fewer this year, then two more for good.
 
-Every cow weighs the same: 1000 lb, less 100 lb for each cow over what the pasture feeds. As the pasture catches up, the weight comes back, up to 1000 lb. New cows weigh what the others weigh, and grazing counts heads, not pounds: if thin cows ate less, the pasture would settle by itself and could never be ruined.
+Then the cows graze. Grazing counts heads, not pounds: with more cows than the pasture feeds that year, every cow loses 100 lb for each cow over; otherwise every cow gains 100 lb, up to 1000. Each cow keeps its own weight from year to year, so an overgrazed pasture takes years to recover. A cow that gets down to 0 lb starves, and if every cow starves in the same year, the pasture is ruined and the game ends.
 
-If the cows' weight reaches 0, the pasture is ruined and nobody wins. Otherwise, after 8 to 13 years (picked at random and kept secret, like the rounds in Prisoner's Dilemma), the most cow-pounds (cows × weight) wins. Adding a cow always grows your own herd, and whoever fertilizes falls behind, but someone has to, or everyone loses. Anyone who drops out does nothing in the years they miss; a removed player's cows leave the pasture.
+After 8 to 13 years (picked at random and kept secret, like the rounds in prisoner's dilemma), everyone with at least 3000 cow-pounds (their herd plus their larder) wins. Sowing helps everyone and costs the sower this year, so it pays to let others sow while you buy; a table that does that thins every herd. Butchering is the lifeboat: the larder keeps whatever the pasture does. Anyone who drops out waits in the years they miss; a removed player's cows leave the pasture.
+
+The rules were tuned by simulation. With sowing paying back two for one, a table that takes turns sowing (and buys only when there's room) clears 3000 lb at every size from 2 to 8, a table where everyone buys every year never gets past 800 lb, and a single greedy player among cooperators doubles their herd while most of the others fall short. Selling a cow for nothing and fertilizing were tried too: once sowing exists, nobody ever sells, and fertilizing (free, with no downside) left nothing to decide.
 
 ## diner's dilemma
 
@@ -67,7 +70,7 @@ In prisoner's dilemma, strategy of the commons and diner's dilemma, the game mas
 
 Each bot gets a secret personality for the game, picked at random (two bots never share one), and nobody finds out which until the end screen: always cooperates; always betrays; flips a coin; alternates; tit for tat; tit for two tats (hits back only after two betrayals in a row); two tits for a tat (hits back twice); suspicious tit for tat (betrays first); generous tit for tat (forgives 1 time in 3); cooperates until betrayed; cooperates until betrayed twice; betrays until it's cooperated with, then cooperates for good; Pavlov (repeats what it did unless someone betrayed it); and sneaky (betrays at random 1 time in 5).
 
-A betrayal is someone defecting in prisoner's dilemma, someone splurging in diner's dilemma, and in the commons someone adding a cow to a pasture that ends the year crowded. In the commons, a bot that cooperates fertilizes a crowded pasture, adds a cow only when there's room, and otherwise does nothing; one that betrays adds a cow regardless.
+A betrayal is someone defecting in prisoner's dilemma, someone splurging in diner's dilemma, and in the commons someone buying a cow for a pasture that ends the year crowded. In the commons, a bot that cooperates butchers a cow when the pasture is crowded, buys one only when there's room, and otherwise sows; one that betrays buys a cow regardless.
 
 ## Anthill
 
