@@ -640,44 +640,65 @@ const score = (st, n) => st.players.find((p) => p.name === n).score;
   for (const [names, level] of [[['Ida', 'Ian'], 'easy'], [['Jo', 'Jay', 'Jen'], 'normal'], [['Kai', 'Kim', 'Kit', 'Kat'], 'easy']]) antTeamResults.push(await antTeamGame(names, level));
   console.log(`Anthill team mode works: ${antTeamResults.join(', ')}.`);
 
-  // Prisoner's Dilemma: 2 players, a secret 5–11 rounds, standard payoffs.
-  const dilGame = async () => {
-    const [P1, P2] = ['Pia', 'Pax'].map((n) => Object.assign(player(n), { autoNext: false }));
-    const dc = (await P1.call('create', { name: 'Pia', game: 'dilemma' })).code;
-    assert.ok((await P2.call('join', { code: dc, name: 'Pax' })).ok);
-    const third = player('Pip');
-    assert.equal((await third.call('join', { code: dc, name: 'Pip' })).ok, false, 'two players only');
-    third.s.close();
-    await P1.until((s) => s.players.length === 2);
-    P1.s.emit('start', {});
-    let s1 = await P1.until(phase('choosing'));
-    const expect = { Pia: 0, Pax: 0 };
-    const PAY = { C: { C: [3, 3], D: [0, 5] }, D: { C: [5, 0], D: [1, 1] } };
-    let played = 0;
+  // Prisoner's Dilemma: 2 to 8 players, a secret 5–11 rounds. With two, the standard table; with more,
+  // everyone cooperating is 3 each, a lone defector 5, several 2, everyone 1, and cooperators 0 once anyone defects.
+  const dilPts = (picks) => {
+    const v = Object.values(picks), n = v.length, d = v.filter((c) => c === 'D').length;
+    const pts = d === 0 ? 3 : d === n ? 1 : d === 1 ? 5 : 2;
+    return Object.fromEntries(Object.entries(picks).map(([k, c]) => [k, c === 'D' || d === 0 ? pts : 0]));
+  };
+  const dilGame = async (names, { dropAfter } = {}) => {
+    const P = names.map((n) => Object.assign(player(n), { autoNext: false }));
+    const dc = (await P[0].call('create', { name: names[0], game: 'dilemma' })).code;
+    for (const p of P.slice(1)) assert.ok((await p.call('join', { code: dc, name: p.name })).ok);
+    await P[0].until((s) => s.players.length === names.length);
+    P[0].s.emit('start', {});
+    let s1 = await P[0].until(phase('choosing'));
+    const expect = Object.fromEntries(names.map((n) => [n, 0]));
+    let played = 0, here = P;
     while (s1.phase !== 'over') {
       assert.equal(s1.dil.rounds, null, 'the number of rounds stays secret');
-      const a = Math.random() < 0.5 ? 'C' : 'D';
-      const b = Math.random() < 0.5 ? 'C' : 'D';
-      P1.s.emit('dil-pick', { choice: a === 'C' ? 'D' : 'C' }); // change of mind…
-      P1.s.emit('dil-pick', { choice: a }); // …only the final choice counts
-      await P1.until((s) => s.dil.myPick === a);
-      P2.s.emit('dil-pick', { choice: b });
+      if (played === dropAfter) { // someone leaves: the rest go on without them
+        const gone = here.at(-1);
+        gone.s.emit('leave');
+        here = here.slice(0, -1);
+        await P[0].until((s) => !s.players.find((x) => x.name === gone.name)?.connected);
+      }
+      const picks = Object.fromEntries(here.map((p) => [p.name, Math.random() < 0.5 ? 'C' : 'D']));
+      const a = picks[names[0]];
+      P[0].s.emit('dil-pick', { choice: a === 'C' ? 'D' : 'C' }); // change of mind…
+      P[0].s.emit('dil-pick', { choice: a }); // …only the final choice counts
+      await P[0].until((s) => s.dil.myPick === a);
+      for (const p of here.slice(1)) p.s.emit('dil-pick', { choice: picks[p.name] });
       const round = s1.dil.round;
-      s1 = await P1.until((s) => s.phase === 'result' && s.dil.history.length === round);
-      [expect.Pia, expect.Pax] = [expect.Pia + PAY[a][b][0], expect.Pax + PAY[a][b][1]];
-      assert.deepEqual(s1.dil.history.at(-1).picks, { Pia: a, Pax: b });
+      s1 = await P[0].until((s) => s.phase === 'result' && s.dil.history.length === round);
+      const pts = dilPts(picks);
+      for (const n in pts) expect[n] += pts[n];
+      assert.deepEqual(s1.dil.history.at(-1).picks, picks);
+      assert.deepEqual(s1.dil.history.at(-1).points, pts);
       played++;
-      s1 = await P1.until((s) => s.phase === 'over' || (s.phase === 'choosing' && s.dil.round === round + 1));
+      s1 = await P[0].until((s) => s.phase === 'over' || (s.phase === 'choosing' && s.dil.round === round + 1));
     }
     assert.ok(played >= 5 && played <= 11, `5–11 rounds (got ${played})`);
     assert.equal(s1.dil.rounds, played, 'revealed at the end');
     for (const p of s1.players) assert.equal(p.score, expect[p.name]);
-    [P1, P2].forEach((p) => p.s.close());
+    P.forEach((p) => p.s.close());
     return played;
   };
+  // Two is the classic; a ninth can't join a game of eight.
   const lengths = [];
-  for (let g = 0; g < 4; g++) lengths.push(await dilGame());
-  console.log(`Prisoner's Dilemma works: games of ${lengths.join(', ')} rounds.`);
+  for (let g = 0; g < 2; g++) lengths.push(await dilGame(['Pia', 'Pax']));
+  lengths.push(await dilGame(['Pia', 'Pax', 'Pip']));
+  lengths.push(await dilGame(['Ola', 'Oz', 'Ova', 'Oak', 'Oro'], { dropAfter: 2 }));
+  {
+    const eight = ['Ra', 'Rb', 'Rc', 'Rd', 'Re', 'Rf', 'Rg', 'Rh'].map((n) => player(n));
+    const rc = (await eight[0].call('create', { name: 'Ra', game: 'dilemma' })).code;
+    for (const p of eight.slice(1)) assert.ok((await p.call('join', { code: rc, name: p.name })).ok);
+    const ninth = player('Ri');
+    assert.equal((await ninth.call('join', { code: rc, name: 'Ri' })).ok, false, 'eight at most');
+    [...eight, ninth].forEach((p) => p.s.close());
+  }
+  console.log(`Prisoner's Dilemma works: 2, 2, 3 and 5 players (one leaving), games of ${lengths.join(', ')} rounds.`);
 
   // Any Four: Connect Four where everyone plays every color; the board and palette grow with the players.
   const fourGame = async (names, mode) => {

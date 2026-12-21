@@ -2088,10 +2088,10 @@
       { id: 'bonus', gap: 300, sound: L.cancelled ? 'tick' : L.bonus > 0 ? 'chime' : L.bonus < 0 ? 'aww' : 'tick' }]);
   }
 
-  /** prisoner's dilemma: both choices face down, a drum roll, then both at once. */
+  /** prisoner's dilemma: every choice face down, a drum roll, then all at once. */
   function dilPlan(r) {
-    const [x, y] = Object.values(r.picks);
-    return stagePlan([{ id: 'picks', drum: 1300 }], { after: x === 'C' && y === 'C' ? 'chime' : x === 'D' && y === 'D' ? 'aww' : null });
+    const all = Object.values(r.picks);
+    return stagePlan([{ id: 'picks', drum: 1300 }], { after: all.every((c) => c === 'C') ? 'chime' : all.every((c) => c === 'D') ? 'aww' : null });
   }
 
   function stageShowFor(s) {
@@ -2297,14 +2297,22 @@
   function dilLobbyControls(count) {
     if (!state.me.isGM) return `<p class="sub">Waiting for ${I.crown} ${esc(state.host?.name ?? 'the host')} to start…</p>`;
     return `<div class="card"><label>${I.chain} prisoner's dilemma</label>
-        <p class="sub" style="text-align:left">Each round, you and the other player secretly choose to <b>cooperate</b> or <b>defect</b>.
-        Both cooperate: 3 points each. Both defect: 1 each. If one defects and the other cooperates, the defector gets 5 and the cooperator 0.
+        <p class="sub" style="text-align:left">Each round, everyone secretly chooses to <b>cooperate</b> or <b>defect</b>.
+        ${count > 2 ? `Everyone cooperates: 3 points each. One defects: 5 for them, 0 for the rest. Some defect, not all: 2 each for them, 0 for the rest. Everyone defects: 1 each.`
+          : 'Both cooperate: 3 points each. Both defect: 1 each. If one defects and the other cooperates, the defector gets 5 and the cooperator 0.'}
         The game lasts somewhere between 5 and 11 rounds, and nobody knows how many until it's over.</p></div>
-      <button id="start" ${count !== 2 ? 'disabled' : ''}>Everyone's in — start!</button>
-      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 2 ? "prisoner's dilemma is for exactly 2 players." : 'Ready when you are.'}</p>`;
+      <button id="start" ${count < 2 || count > 8 ? 'disabled' : ''}>Everyone's in — start!</button>
+      <p class="sub">${count < 2 ? 'Waiting for a second player.' : count > 8 ? "prisoner's dilemma is for up to 8 players." : 'Ready when you are. Two to eight can play.'}</p>`;
   }
 
-  const dilMatrix = (you = 'You', them = 'Them') => `<div class="card dil-matrix-card"><label>Points (${esc(you)} / ${esc(them)})</label>
+  /** The points: a two-way table for two players, the four outcomes for more. */
+  const dilMatrix = (you = 'You', them = 'Them') => (state.players.length > 2 ? `<div class="card dil-matrix-card"><label>Points each round</label>
+    <table class="dil-matrix dil-rules">
+      <tr><th>Everyone ${DIL.C.icon}</th><td>3 each</td></tr>
+      <tr><th>One ${DIL.D.icon}</th><td>5 for them, 0 for the rest</td></tr>
+      <tr><th>Some ${DIL.D.icon}, not all</th><td>2 each for them, 0 for the rest</td></tr>
+      <tr><th>Everyone ${DIL.D.icon}</th><td>1 each</td></tr></table></div>` : dilMatrix2(you, them));
+  const dilMatrix2 = (you, them) => `<div class="card dil-matrix-card"><label>Points (${esc(you)} / ${esc(them)})</label>
     <table class="dil-matrix"><tr><th></th><th>${esc(them)} ${DIL.C.icon}</th><th>${esc(them)} ${DIL.D.icon}</th></tr>
     <tr><th>${esc(you)} ${DIL.C.icon}</th><td>3 / 3</td><td>0 / 5</td></tr>
     <tr><th>${esc(you)} ${DIL.D.icon}</th><td>5 / 0</td><td>1 / 1</td></tr></table></div>`;
@@ -2313,15 +2321,29 @@
   function dilHistory() {
     const h = state.dil.history;
     if (!h.length) return '';
-    const names = state.me ? [state.me.name, state.players.find((p) => !p.isMe)?.name] : state.players.map((p) => p.name);
+    const names = dilNames();
     return `<div class="card"><label>${state.phase === 'over' ? 'Every round' : 'Rounds so far'}</label><table class="dil-history">
       <tr><th>Round</th>${names.map((n) => `<th>${esc(n)}${state.me && n === state.me.name ? ' (you)' : ''}</th>`).join('')}</tr>
-      ${h.map((r) => `<tr><td>${r.round}</td>${names.map((n) => `<td>${DIL[r.picks[n]].icon} <small>+${r.points[n]}</small></td>`).join('')}</tr>`).join('')}
+      ${h.map((r) => `<tr><td>${r.round}</td>${names.map((n) => `<td>${r.picks[n] ? `${DIL[r.picks[n]].icon} <small>+${r.points[n]}</small>` : '<small>out</small>'}</td>`).join('')}</tr>`).join('')}
     </table></div>`;
   }
 
-  /** "You both cooperated", "Bo defected on you"… */
+  /** Everyone in the game: on a phone, you first; on the big screen, join order. Removed players are left out. */
+  const dilNames = () => {
+    const all = state.players.filter((p) => !p.booted).map((p) => p.name);
+    return state.me ? [state.me.name, ...all.filter((n) => n !== state.me.name)] : all;
+  };
+  /** "Everyone cooperated", "Bo defected on everyone!", "You and Cy defected"… */
   function dilOutcome(r, me, other) {
+    const who = Object.keys(r.picks);
+    if (who.length > 2 || !other) {
+      const d = who.filter((n) => r.picks[n] === 'D'), you = (n) => (state.me && n === state.me.name ? 'You' : esc(n));
+      if (!d.length) return 'Everyone cooperated.';
+      if (d.length === who.length) return 'Everyone defected.';
+      if (d.length === 1) return `${you(d[0])} defected on everyone!`;
+      const named = [...d].sort((a, b) => (state.me && a === state.me.name ? -1 : state.me && b === state.me.name ? 1 : 0)).map(you);
+      return `${named.slice(0, -1).join(', ')} and ${named.at(-1).replace(/^You$/, 'you')} defected.`;
+    }
     const a = r.picks[me], b = r.picks[other];
     if (a === 'C' && b === 'C') return state.me ? 'You both cooperated.' : `${esc(me)} and ${esc(other)} both cooperated.`;
     if (a === 'D' && b === 'D') return state.me ? 'You both defected.' : `${esc(me)} and ${esc(other)} both defected.`;
@@ -2333,22 +2355,22 @@
   function renderDilemma() {
     const d = state.dil;
     const me = state.me.name;
-    const other = state.players.find((p) => !p.isMe)?.name ?? 'Them';
+    const others = dilNames().slice(1), group = others.length > 1;
+    const other = group ? 'Them' : others[0] ?? 'Them';
+    const waitingOn = others.filter((n) => !d.picked[n]);
     let stage;
     if (state.phase === 'choosing') {
       stage = d.myPick
         ? `<p class="big">You chose ${DIL[d.myPick].icon} ${DIL[d.myPick].name}</p>
-           <p class="sub">${d.picked[other] ? 'Revealing…' : `Waiting for ${esc(other)}… You can still change your mind.`}</p>
+           <p class="sub">${!waitingOn.length ? 'Revealing…' : `Waiting for ${waitingOn.map(esc).join(', ')}… You can still change your mind.`}</p>
            <button class="secondary" data-pick="${d.myPick === 'C' ? 'D' : 'C'}">Switch to ${DIL[d.myPick === 'C' ? 'D' : 'C'].icon} ${DIL[d.myPick === 'C' ? 'D' : 'C'].name}</button>`
-        : `<p class="big">Round ${d.round}</p><p class="sub">Cooperate or defect? ${esc(other)} is deciding too.</p>
+        : `<p class="big">Round ${d.round}</p><p class="sub">Cooperate or defect? ${group ? 'Everyone else is' : `${esc(other)} is`} deciding too.</p>
            <div class="row dil-choices"><button class="yes" data-pick="C">${DIL.C.icon}<br>Cooperate</button><button class="no" data-pick="D">${DIL.D.icon}<br>Defect</button></div>`;
     } else {
       const r = d.history.at(-1), shown = stShown('picks');
-      stage = `<p class="sub">Round ${r.round}</p><p class="big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, me, other)}</span>` : `${esc(other)} chose…`}</p>
-        <div class="row dil-reveal">
-          <div class="card dil-card ${r.picks[me]}"><label>You</label><span class="dil-icon">${DIL[r.picks[me]].icon}</span><b>${DIL[r.picks[me]].name}</b>${shown ? `<span class="dil-pts">+${r.points[me]}</span>` : ''}</div>
-          ${dilCard(r, other, esc(other), shown)}
-        </div>
+      const mine = r.picks[me] ? `<div class="card dil-card ${r.picks[me]}"><label>You</label><span class="dil-icon">${DIL[r.picks[me]].icon}</span><b>${DIL[r.picks[me]].name}</b>${shown ? `<span class="dil-pts">+${r.points[me]}</span>` : ''}</div>` : '';
+      stage = `<p class="sub">Round ${r.round}</p><p class="big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, me, group ? null : other)}</span>` : group ? 'And they chose…' : `${esc(other)} chose…`}</p>
+        <div class="row dil-reveal ${group ? 'many' : ''}">${mine}${others.filter((n) => r.picks[n]).map((n) => dilCard(r, n, esc(n), shown)).join('')}</div>
         <p class="sub">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>`;
     }
     app.innerHTML = `
@@ -2369,16 +2391,16 @@
 
   function screenDilemma() {
     const d = state.dil;
-    const [a, b] = state.players.map((p) => p.name);
+    const names = dilNames(), [a, b] = names, many = names.length > 2 ? 'many' : '';
     if (state.phase === 'choosing') {
       return `<p class="screen-big">Round ${d.round}</p>
-        <div class="row dil-reveal">${[a, b].map((n) => `<div class="card dil-card"><label>${esc(n)}</label>${avatar(n, true)}
+        <div class="row dil-reveal ${many}">${names.map((n) => `<div class="card dil-card"><label>${esc(n)}</label>${avatar(n, true)}
           <b>${d.picked[n] ? '✓ Locked in' : 'Thinking…'}</b></div>`).join('')}</div>
         <p class="screen-say">Cooperate or defect? Nobody knows how many rounds are left.</p>${dilHistory()}`;
     }
     const r = d.history.at(-1), shown = stShown('picks');
-    return `<p class="screen-say">Round ${r.round}</p><p class="screen-big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, a, b)}</span>` : 'And they chose…'}</p>
-      <div class="row dil-reveal">${[a, b].map((n) => dilCard(r, n, esc(n), shown)).join('')}</div>
+    return `<p class="screen-say">Round ${r.round}</p><p class="screen-big">${shown ? `<span class="sim-flip" ${stAt('picks')}>${dilOutcome(r, a, many ? null : b)}</span>` : 'And they chose…'}</p>
+      <div class="row dil-reveal ${many}">${names.filter((n) => r.picks[n]).map((n) => dilCard(r, n, esc(n), shown)).join('')}</div>
       <p class="screen-say">${d.lastRound ? '<b>That was the last round!</b>' : 'Next round coming up…'}</p>${dilHistory()}`;
   }
 

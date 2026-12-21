@@ -11,7 +11,7 @@ The landing page is a board-game trail with a stop for each game and a box for j
 - **Buzzer:** an all-purpose buzzer, for trivia or any other game, described below. (Its id in the code and links is still `trivia`; `#buzzer` works too.)
 - **Library / Dictionary:** see below.
 - **Anthill:** a building game by Rowan, for 2–4 players. See below.
-- **Prisoner's Dilemma:** 2 players. See below.
+- **Prisoner's Dilemma:** 2–8 players. See below.
 - **Simpatico:** 4–6 players. By Alexander and Rowan. See below.
 - **Any Four:** 2–10 players. Connect Four meets Tetris. See below.
 - **Half Right:** 3–10 players. Trivia you write yourselves, with confidence bets. See below.
@@ -19,12 +19,23 @@ The landing page is a board-game trail with a stop for each game and a box for j
 
 ## Prisoner's Dilemma
 
-Two players. Each round both secretly choose **Cooperate** or **Defect** (a choice can be changed until both are in), then both choices are revealed:
+2 to 8 players. Each round everyone secretly chooses **Cooperate** or **Defect** (a choice can be changed until everyone's in), then all the choices are revealed together. With two players:
 
 | | They cooperate | They defect |
 |---|---|---|
 | **You cooperate** | 3 each | you 0, they 5 |
 | **You defect** | you 5, they 0 | 1 each |
+
+With three or more (after the three-prisoner version on [Cornell's Networks course blog](https://blogs.cornell.edu/info2040/2011/09/20/three-player-prisoner%e2%80%99s-dilemma/)):
+
+| This round | Points |
+|---|---|
+| Everyone cooperates | 3 each |
+| One defects | 5 for them, 0 for the rest |
+| Some defect, not all | 2 each for them, 0 for the rest |
+| Everyone defects | 1 each |
+
+Two players get the same table as before, since "some, not all" can't happen. Whatever the others do, defecting pays you more, yet everyone cooperating beats everyone defecting. If someone drops out, the rest play on and they sit out the rounds they miss; with three or more, the game master can remove a player.
 
 The game lasts between 5 and 11 rounds. The number is picked at random when the game starts and never sent to anyone's phone or the big screen until the game is over, so the last round arrives without warning. The end screen shows how many rounds it was and every round's choices.
 

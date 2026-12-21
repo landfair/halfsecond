@@ -696,14 +696,24 @@ function antView(room, token) {
   };
 }
 
-// ---------- Prisoner's Dilemma (2 players) ----------
-// Each round both players secretly choose to cooperate or defect, then both choices are revealed.
+// ---------- Prisoner's Dilemma (2–8 players) ----------
+// Each round everyone secretly chooses to cooperate or defect, then all the choices are revealed.
 // The game lasts 5–11 rounds, picked at random and kept secret until it's over.
 const DIL_MIN_ROUNDS = 5;
 const DIL_MAX_ROUNDS = 11;
 const DIL_RESULT_MS = Number(process.env.DIL_RESULT_MS ?? 5000); // how long each round's result shows
-// [my points, their points] for [my choice][their choice]
+const DIL_MAX_PLAYERS = 8;
+// [my points, their points] for [my choice][their choice]: two players
 const DIL_PAYOFF = { C: { C: [3, 3], D: [0, 5] }, D: { C: [5, 0], D: [1, 1] } };
+// Any number (with two, the same table): everyone cooperates, 3 each. One defects: 5 for them, 0 for the rest.
+// Some defect but not all: 2 each for them, 0 for the rest. Everyone defects: 1 each.
+// Defecting always pays you more, but everyone cooperating beats everyone defecting.
+const DIL_POINTS = { allC: 3, lone: 5, some: 2, allD: 1, sucker: 0 };
+function dilPoints(picks) {
+  const n = Object.keys(picks).length, d = Object.values(picks).filter((c) => c === 'D').length;
+  const pts = d === 0 ? DIL_POINTS.allC : d === n ? DIL_POINTS.allD : d === 1 ? DIL_POINTS.lone : DIL_POINTS.some;
+  return Object.fromEntries(Object.entries(picks).map(([k, c]) => [k, c === 'D' || d === 0 ? pts : DIL_POINTS.sucker]));
+}
 
 function dilStart(room) {
   room.dil = {
@@ -715,16 +725,16 @@ function dilStart(room) {
   room.phase = 'choosing';
 }
 
+/** The round is in when everyone still here has chosen (and at least two have). Anyone gone sits it out. */
 function dilCheck(room) {
   if (room.phase !== 'choosing') return;
-  const [a, b] = room.players;
-  if (!(a.token in room.dil.picks) || !(b.token in room.dil.picks)) return;
-  const pa = room.dil.picks[a.token];
-  const pb = room.dil.picks[b.token];
-  const [ga, gb] = DIL_PAYOFF[pa][pb];
-  a.score += ga;
-  b.score += gb;
-  room.dil.history.push({ round: room.dil.round, picks: { [a.name]: pa, [b.name]: pb }, points: { [a.name]: ga, [b.name]: gb } });
+  const { picks } = room.dil;
+  const playing = room.players.filter((p) => p.token in picks && !p.booted);
+  if (playing.length < 2 || room.players.some((p) => p.connected && !p.booted && !(p.token in picks))) return;
+  const byName = Object.fromEntries(playing.map((p) => [p.name, picks[p.token]]));
+  const points = dilPoints(byName);
+  for (const p of playing) p.score += points[p.name];
+  room.dil.history.push({ round: room.dil.round, picks: byName, points });
   room.phase = 'result';
   clearTimeout(room.timer);
   room.timer = setTimeout(() => dilAdvance(room), DIL_RESULT_MS);
@@ -753,6 +763,7 @@ function dilView(room, token) {
     picked: Object.fromEntries(room.players.map((p) => [p.name, p.token in dil.picks])),
     lastRound: room.phase === 'result' && dil.round >= dil.rounds,
     payoff: DIL_PAYOFF,
+    points: DIL_POINTS,
   };
 }
 
@@ -1714,7 +1725,7 @@ const bootTarget = (room, by, name) => room.players.find((p) => p.name === name 
 const canVoteOut = (room, target) => bootVoters(room, target).length >= 2 && target.connected
   && !(room.open && room.phase === 'lobby') && !(room.game === 'trivia' && room.gm === target.token);
 const canRemove = (room, by) => !room.open && room.gm === by.token
-  && (room.phase === 'lobby' || !['library', 'dilemma'].includes(room.game)); // a two-player game can't go on without one of them
+  && (room.phase === 'lobby' || room.game !== 'library') && !(room.game === 'dilemma' && room.phase !== 'lobby' && room.players.filter((p) => !p.booted).length < 3); // two can't go on without one of them
 
 function bootView(room, token) {
   const me = token && find(room, token);
@@ -2215,7 +2226,7 @@ io.on('connection', (socket) => {
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Any Four is for up to 10 players, and that game is full.' });
-    if (room.game === 'dilemma' && room.players.length >= 2) return ack?.({ ok: false, error: "Prisoner's Dilemma is for 2 players, and that game is full." });
+    if (room.game === 'dilemma' && room.players.length >= (room.open ? OPEN_SEATS.dilemma : DIL_MAX_PLAYERS)) return ack?.({ ok: false, error: room.open ? 'That game is full.' : "Prisoner's Dilemma is for up to 8 players, and that game is full." });
     if (room.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
       return ack?.({ ok: false, error: 'Someone in that game already has that name.' });
     }
@@ -2238,7 +2249,7 @@ io.on('connection', (socket) => {
     }
     if (room.game === 'dilemma') {
       const here = room.players.filter((p) => p.connected);
-      if (here.length !== 2) return;
+      if (here.length < 2 || here.length > DIL_MAX_PLAYERS) return;
       room.players = here;
       for (const p of room.players) p.score = 0;
       dilStart(room);
@@ -2459,10 +2470,10 @@ io.on('connection', (socket) => {
   });
 
   // ----- Prisoner's Dilemma -----
-  // A choice can be changed until both are in.
+  // A choice can be changed until everyone's in.
   on('dil-pick', ({ choice } = {}) => {
     const { room, player } = ctx();
-    if (!room || room.game !== 'dilemma' || room.phase !== 'choosing' || !['C', 'D'].includes(choice)) return;
+    if (!room || room.game !== 'dilemma' || room.phase !== 'choosing' || !['C', 'D'].includes(choice) || player.booted) return;
     room.dil.picks[player.token] = choice;
     dilCheck(room);
     broadcast(room);
@@ -3037,6 +3048,7 @@ function afterDeparture(room) {
     sureCheckChallenge(room);
   }
   if (room.game === 'blackout' && room.blackout) blackoutCheck(room);
+  if (room.game === 'dilemma' && room.dil) dilCheck(room);
   // Pages can't go around one person: show what there is.
   if (room.pass && room.phase === 'pass-make') { if (connected.length < 2) passShow(room); else passCheck(room); }
   if (room.game === 'plume' && room.plume) {
