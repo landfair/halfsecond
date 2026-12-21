@@ -7,7 +7,9 @@ const PAGES = require('./classics.json');
 
 const MAX_PLAYERS = 6;
 const MAX_SWAPS = 3; // different pages you can ask for each round
-const MIN_POEMS_TO_VOTE = 3; // with two poems, each writer could only vote for the other
+const MIN_POEMS_TO_VOTE = 3; // with two poems, each writer would know who wrote the other
+const HEAT = 5; // the chili scale: 1 mild … 5 blazin' hot
+const GUESS_POINTS = 2; // for naming a poem's poet
 
 // ---------- setting a page ----------
 const LINE_EM = 19; // the width of a line, in ems (the page's styles use the same number)
@@ -53,11 +55,11 @@ function drawPage(bo) {
   return id;
 }
 
-const create = () => ({ roundNo: 0, used: [], pages: {}, kept: {}, done: {}, swaps: {}, poems: [], past: [], votes: {} });
+const create = () => ({ roundNo: 0, used: [], pages: {}, kept: {}, done: {}, swaps: {}, poems: [], past: [], judge: {}, at: 0 });
 
 function newRound(bo, tokens) {
   // Last round's poems stay a while, so a quick game master doesn't cost anyone the chance to share theirs.
-  Object.assign(bo, { roundNo: bo.roundNo + 1, pages: {}, kept: {}, done: {}, swaps: {}, past: bo.poems, poems: [], votes: {} });
+  Object.assign(bo, { roundNo: bo.roundNo + 1, pages: {}, kept: {}, done: {}, swaps: {}, past: bo.poems, poems: [], judge: {}, at: 0 });
   for (const t of tokens) bo.pages[t] = drawPage(bo);
 }
 
@@ -84,18 +86,46 @@ function collect(bo) {
   const by = Object.keys(bo.pages).filter((t) => isPoem(bo, t));
   for (let i = by.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [by[i], by[j]] = [by[j], by[i]]; }
   bo.poems = by.map((token, id) => ({ id, by: token, page: bo.pages[token], kept: bo.kept[token] }));
-  bo.votes = {};
+  bo.judge = {};
+  bo.at = 0;
 }
 
 /** The poem this player could put in the anthology: the one just revealed, or last round's while they write the next. */
 const shareable = (bo, token, phase) => ({ 'bo-reveal': bo.poems, 'bo-write': bo.past ?? [] }[phase] ?? []).find((p) => p.by === token);
 
-const canVote = (bo, token) => bo.poems.some((p) => p.by !== token);
-const votesFor = (bo, id) => Object.values(bo.votes).filter((v) => v === id).length;
-/** The poem or poems with the most votes (none if nobody voted). */
+// ----- the judging: each poem in turn, everyone guesses who wrote it and rates it 1-5 chilis -----
+// (The poet picks too, so nobody can tell whose it is; their own picks don't count.)
+const current = (bo) => bo.poems[bo.at ?? 0] ?? null;
+/** The judgments that count for a poem: not its poet's. { token: { guess, heat } } */
+const judgments = (bo, poem) => Object.fromEntries(Object.entries(bo.judge?.[poem.id] ?? {}).filter(([t]) => t !== poem.by));
+const heatOf = (bo, poem) => Object.values(judgments(bo, poem)).reduce((n, j) => n + j.heat, 0);
+/** The average, to one decimal; null if nobody rated it. */
+function averageHeat(bo, poem) {
+  const all = Object.values(judgments(bo, poem));
+  return all.length ? Math.round((heatOf(bo, poem) / all.length) * 10) / 10 : null;
+}
+const rightGuessers = (bo, poem) => Object.entries(judgments(bo, poem)).filter(([, j]) => j.guess === poem.by).map(([t]) => t);
+/** What each player earns this round: every chili for their poem, and points for each right guess. */
+function roundPoints(bo) {
+  const pts = {};
+  for (const poem of bo.poems) {
+    pts[poem.by] = (pts[poem.by] ?? 0) + heatOf(bo, poem);
+    for (const t of rightGuessers(bo, poem)) pts[t] = (pts[t] ?? 0) + GUESS_POINTS;
+  }
+  return pts;
+}
+/** The hottest poem or poems, by average heat (none if nobody rated). */
 function winners(bo) {
-  const most = Math.max(0, ...bo.poems.map((p) => votesFor(bo, p.id)));
-  return most ? bo.poems.filter((p) => votesFor(bo, p.id) === most).map((p) => p.id) : [];
+  const avg = bo.poems.map((p) => averageHeat(bo, p) ?? 0);
+  const top = Math.max(0, ...avg);
+  return top ? bo.poems.filter((_, i) => avg[i] === top).map((p) => p.id) : [];
+}
+/** Whoever named the most poets (none if nobody got one). */
+function sharpest(bo) {
+  const n = {};
+  for (const poem of bo.poems) for (const t of rightGuessers(bo, poem)) n[t] = (n[t] ?? 0) + 1;
+  const top = Math.max(0, ...Object.values(n));
+  return top ? Object.keys(n).filter((t) => n[t] === top) : [];
 }
 
-module.exports = { MAX_PLAYERS, MAX_SWAPS, MIN_POEMS_TO_VOTE, LINE_EM, pages, countWords, create, newRound, cleanKept, isPoem, swap, collect, shareable, canVote, votesFor, winners };
+module.exports = { MAX_PLAYERS, MAX_SWAPS, MIN_POEMS_TO_VOTE, HEAT, GUESS_POINTS, LINE_EM, pages, countWords, create, newRound, cleanKept, isPoem, swap, collect, shareable, current, judgments, heatOf, averageHeat, rightGuessers, roundPoints, winners, sharpest };

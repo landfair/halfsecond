@@ -1036,11 +1036,20 @@ function blackoutCollect(room) {
   else blackoutReveal(room);
 }
 
-/** Each vote is a point for the poet. */
+/** Every chili is a point for the poet, and each right guess is points for the guesser. */
 function blackoutReveal(room) {
   const bo = room.blackout;
-  for (const p of room.players) for (const poem of bo.poems) if (poem.by === p.token) p.score += Blackout.votesFor(bo, poem.id);
+  const pts = Blackout.roundPoints(bo);
+  for (const p of room.players) p.score += pts[p.token] ?? 0;
+  bo.gained = pts;
   room.phase = 'bo-reveal';
+}
+
+/** On to the next poem, or the reveal after the last. */
+function blackoutNextPoem(room) {
+  const bo = room.blackout;
+  bo.at = (bo.at ?? 0) + 1;
+  if (bo.at >= bo.poems.length) blackoutReveal(room);
 }
 
 /** Move on once everyone here has finished their poem, or voted. */
@@ -1048,7 +1057,14 @@ function blackoutCheck(room) {
   const bo = room.blackout;
   const here = room.players.filter((p) => p.connected);
   if (room.phase === 'bo-write' && here.every((p) => bo.done[p.token]) && Object.keys(bo.done).length) blackoutCollect(room);
-  if (room.phase === 'bo-vote' && here.every((p) => p.token in bo.votes || !Blackout.canVote(bo, p.token))) blackoutReveal(room);
+  if (room.phase === 'bo-vote') {
+    bo.judge ??= {}; // (a game saved before judging existed)
+    while (room.phase === 'bo-vote') {
+      const poem = Blackout.current(bo);
+      if (poem && !here.every((p) => p.token in (bo.judge[poem.id] ?? {}))) break;
+      blackoutNextPoem(room);
+    }
+  }
 }
 
 function blackoutView(room, token) {
@@ -1056,6 +1072,9 @@ function blackoutView(room, token) {
   if (!bo) return null;
   const reveal = room.phase === 'bo-reveal';
   const top = reveal ? Blackout.winners(bo) : [];
+  const judging = room.phase === 'bo-vote' ? Blackout.current(bo) : null;
+  const judged = (poem) => (bo.judge ?? {})[poem?.id] ?? {};
+  const mineOf = (poem) => { const j = token && judged(poem)[token]; return j ? { guess: nameOf(room, j.guess), heat: j.heat } : null; };
   const own = token && Blackout.shareable(bo, token, room.phase);
   const flags = (of) => Object.fromEntries(room.players.map((p) => [p.name, p.token in of]));
   return {
@@ -1065,15 +1084,25 @@ function blackoutView(room, token) {
       id: bo.pages[token], page: Blackout.pages[bo.pages[token]], kept: bo.kept[token] ?? null, done: !!bo.done[token], swaps: Blackout.MAX_SWAPS - (bo.swaps[token] ?? 0),
     } : null,
     done: flags(bo.done),
-    voted: flags(bo.votes),
-    // Whose poem is whose stays secret until the votes are in.
+    voted: flags(judging ? judged(judging) : {}), // in on the poem being judged
+    // Whose poem is whose stays secret until the reveal.
     poems: ['bo-vote', 'bo-reveal'].includes(room.phase) ? bo.poems.map((p) => ({
       id: p.id, page: Blackout.pages[p.page], kept: p.kept, mine: !!token && p.by === token,
-      by: reveal ? nameOf(room, p.by) : null, votes: reveal ? Blackout.votesFor(bo, p.id) : null, won: top.includes(p.id),
+      by: reveal ? nameOf(room, p.by) : null, won: top.includes(p.id),
+      heat: reveal ? Blackout.averageHeat(bo, p) : null,
+      right: reveal ? Blackout.rightGuessers(bo, p).map((t) => nameOf(room, t)) : null,
+      my: reveal ? mineOf(p) : null, // what this player guessed and rated
     })) : [],
+    // The poem everyone's on: who could have written it, and this player's picks so far.
+    judging: judging ? {
+      at: bo.at, of: bo.poems.length, id: judging.id,
+      poets: bo.poems.map((p) => nameOf(room, p.by)).filter((n) => n !== nameOf(room, token)).sort(),
+      my: mineOf(judging),
+    } : null,
+    heat: Blackout.HEAT, guessPoints: Blackout.GUESS_POINTS,
+    sharpest: reveal ? Blackout.sharpest(bo).map((t) => nameOf(room, t)) : [],
+    gained: reveal ? Object.fromEntries(Object.entries(bo.gained ?? {}).map(([t, n]) => [nameOf(room, t), n])) : {},
     share: own ? { id: own.shared ?? null, busy: !!own.sharing, initial: Anthology.initialOf(nameOf(room, token)) } : null, // the invitation to the anthology
-    myVote: token ? bo.votes[token] ?? null : null,
-    canVote: room.phase === 'bo-vote' && !!token && Blackout.canVote(bo, token),
   };
 }
 
@@ -1721,9 +1750,14 @@ function removeWords(room, token) {
   if (room.pass) Pass.forget(room.pass, token);
   if (bo) {
     const gone = bo.poems.filter((p) => p.by === token).map((p) => p.id);
+    // The poem everyone's on stays put: poems before it that go move it up one.
+    bo.at = Math.max(0, (bo.at ?? 0) - bo.poems.slice(0, bo.at ?? 0).filter((p) => p.by === token).length);
     bo.poems = bo.poems.filter((p) => p.by !== token);
     bo.past = (bo.past ?? []).filter((p) => p.by !== token);
-    for (const [t, id] of Object.entries(bo.votes)) if (gone.includes(id)) delete bo.votes[t];
+    // Their poem's judging goes too, and so do their own picks.
+    for (const id of gone) delete bo.judge?.[id];
+    for (const j of Object.values(bo.judge ?? {})) delete j[token];
+    if (bo.gained) delete bo.gained[token];
     for (const part of ['pages', 'kept', 'done', 'swaps']) delete bo[part][token];
   }
   if (room.phase === 'over' || room.phase === 'lobby') {
@@ -2604,11 +2638,14 @@ io.on('connection', (socket) => {
     const { room, player, bo } = boCtx('bo-write');
     if (room && player.token in bo.pages && Blackout.swap(bo, player.token)) broadcast(room);
   });
-  on('bo-vote', ({ id } = {}) => {
+  // A guess at the poem everyone's on (whose is it?) and its heat, 1 to 5 chilis. Changeable until everyone's in.
+  on('bo-judge', ({ id, guess, heat } = {}) => {
     const { room, player, bo } = boCtx('bo-vote');
-    const poem = bo?.poems.find((p) => p.id === id);
-    if (!poem || poem.by === player.token) return;
-    bo.votes[player.token] = id;
+    const poem = bo && Blackout.current(bo);
+    if (!poem || poem.id !== id || !Number.isInteger(heat) || heat < 1 || heat > Blackout.HEAT) return;
+    const poet = bo.poems.map((p) => room.players.find((x) => x.token === p.by)).find((x) => x?.name === guess && x.token !== player.token);
+    if (!poet) return;
+    (bo.judge[poem.id] ??= {})[player.token] = { guess: poet.token, heat };
     blackoutCheck(room);
     broadcast(room);
   });
@@ -2617,7 +2654,7 @@ io.on('connection', (socket) => {
     const { room, player } = ctx();
     if (!room?.blackout || room.gm !== player.token) return;
     if (room.phase === 'bo-write' && Object.keys(room.blackout.pages).some((t) => Blackout.isPoem(room.blackout, t))) blackoutCollect(room);
-    else if (room.phase === 'bo-vote') blackoutReveal(room);
+    else if (room.phase === 'bo-vote') blackoutNextPoem(room); // on without whoever's still deciding
     else return;
     broadcast(room);
   });

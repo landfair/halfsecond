@@ -49,6 +49,16 @@ async function table(n) {
 }
 const phase = (P, want) => Promise.all(P.map((p) => p.until((s) => s.phase === want, want)));
 const poemOf = (viewer, author) => viewer.state.blackout.poems.find((x) => x.kept.join() === author.kept.join());
+/** Who wrote the poem everyone's on. */
+const authorNow = (P) => { const bo = P[0].state.blackout; const poem = bo.poems.find((x) => x.id === bo.judging.id); return P.find((a) => a.kept.join() === poem.kept.join()); };
+/** Everyone in P judges the poem everyone's on with rule(p, author) -> [guess, heat]; waits for the next one. */
+async function judgeNow(P, rule) {
+  const { id } = P[0].state.blackout.judging, author = authorNow(P);
+  for (const p of P) { const [guess, heat] = rule(p, author); p.s.emit('bo-judge', { id, guess, heat }); }
+  await P[0].until((s) => s.phase !== 'bo-vote' || s.blackout.judging.id !== id, 'the next poem');
+  return author;
+}
+const someoneElse = (P, p, author) => P.find((x) => x !== p && x !== author).name;
 
 (async () => {
   // The pages: about 200 words each, every word kept in order, no two alike.
@@ -128,30 +138,55 @@ const poemOf = (viewer, author) => viewer.state.blackout.poems.find((x) => x.kep
   P.forEach((p, i) => { p.kept = [i, 20 + i, 60 + i]; p.write(p.kept); });
   await phase(P, 'bo-vote');
   for (const p of P) {
-    assert.equal(p.state.blackout.poems.length, 6);
-    assert.ok(p.state.blackout.poems.every((x) => x.by === null && x.votes === null && !x.won));
-    assert.equal(p.state.blackout.poems.filter((x) => x.mine).length, 1);
+    const bo = p.state.blackout;
+    assert.equal(bo.poems.length, 6);
+    assert.ok(bo.poems.every((x) => x.by === null && x.heat === null && x.right === null && !x.won));
+    assert.equal(bo.poems.filter((x) => x.mine).length, 1);
+    // One poem at a time, and the choices are everyone who wrote one, but you.
+    assert.deepEqual([bo.judging.at, bo.judging.of, bo.judging.my], [0, 6, null]);
+    assert.deepEqual(bo.judging.poets, P.filter((x) => x !== p).map((x) => x.name).sort());
   }
-  // Nobody votes for themself; a vote can be changed.
-  P[0].s.emit('bo-vote', { id: poemOf(P[0], P[0]).id });
-  for (const id of [99, -1, '0', null, {}]) P[0].s.emit('bo-vote', { id });
+  // Only a real poet (not yourself) and 1 to 5 chilis count, on the poem everyone's on.
+  const { id } = P[0].state.blackout.judging;
+  for (const bad of [{ guess: 'Bo', heat: 0 }, { guess: 'Bo', heat: 6 }, { guess: 'Bo', heat: 2.5 }, { guess: 'Bo', heat: '3' },
+    { guess: 'Ann', heat: 3 }, { guess: 'Zed', heat: 3 }, { guess: null, heat: 3 }, { guess: 'Bo', heat: 3, id: id + 1 }]) P[0].s.emit('bo-judge', { id, ...bad });
   await wait(40);
-  assert.equal(P[0].state.blackout.myVote, null);
-  P[0].s.emit('bo-vote', { id: poemOf(P[0], P[2]).id });
-  P[0].s.emit('bo-vote', { id: poemOf(P[0], P[1]).id });
-  for (const p of P.slice(2)) p.s.emit('bo-vote', { id: poemOf(p, P[1]).id });
-  P[1].s.emit('bo-vote', { id: poemOf(P[1], P[5]).id });
+  assert.equal(P[0].state.blackout.judging.my, null);
+  // A pick can be changed, and the others see only that you're in.
+  P[0].s.emit('bo-judge', { id, guess: 'Cy', heat: 2 });
+  P[0].s.emit('bo-judge', { id, guess: 'Di', heat: 4 });
+  await P[0].until((s) => s.blackout.judging.my?.guess === 'Di' && s.blackout.judging.my.heat === 4, 'changed pick');
+  await P[1].until((s) => Object.values(s.blackout.voted).filter(Boolean).length === 1, 'one in');
+  assert.equal(P[1].state.blackout.judging.my, null, 'nobody else sees Ann’s pick');
+  // Everyone rates Bo's poem 5 chilis and the rest 1. Ann names every poet; Cy only Bo; the rest guess wrong.
+  // (Each poet picks too, so nobody can tell; that pick doesn't count.)
+  const order = [];
+  while (P[0].state.phase === 'bo-vote') {
+    order.push((await judgeNow(P, (p, author) => [
+      p === author ? p.state.blackout.judging.poets[0] : p.name === 'Ann' || (p.name === 'Cy' && author.name === 'Bo') ? author.name : someoneElse(P, p, author),
+      author.name === 'Bo' ? 5 : 1,
+    ])).name);
+  }
+  assert.equal(new Set(order).size, 6, 'each poem once');
   await phase(P, 'bo-reveal');
   const score = (n) => P[0].state.players.find((x) => x.name === n).score;
-  assert.deepEqual([score('Bo'), score('Flo'), score('Ann')], [5, 1, 0]);
-  assert.deepEqual(P[0].state.blackout.poems.filter((x) => x.won).map((x) => x.by), ['Bo']);
+  // Bo: 5 judges × 5 chilis. Ann: 5 chilis + 5 right guesses × 2. Cy: 5 + one right guess. The rest: 5.
+  assert.deepEqual(['Bo', 'Ann', 'Cy', 'Di', 'Ed', 'Flo'].map(score), [25, 15, 7, 5, 5, 5]);
+  const bo = P[0].state.blackout;
+  assert.deepEqual(bo.poems.filter((x) => x.won).map((x) => x.by), ['Bo']);
+  assert.equal(bo.poems.find((x) => x.by === 'Bo').heat, 5);
+  assert.equal(bo.poems.find((x) => x.by === 'Ann').heat, 1);
+  assert.deepEqual(bo.poems.find((x) => x.by === 'Bo').right.sort(), ['Ann', 'Cy']);
+  assert.deepEqual(bo.sharpest, ['Ann']);
+  assert.deepEqual(bo.gained, { Bo: 25, Ann: 15, Cy: 7, Di: 5, Ed: 5, Flo: 5 });
+  assert.deepEqual(bo.poems.find((x) => x.by === 'Bo').my, { guess: 'Bo', heat: 5 }, 'what Ann picked');
   // Only the game master hands out new pages; points carry over.
   P[3].s.emit('bo-next');
   await wait(40);
   assert.equal(P[0].state.phase, 'bo-reveal');
   P[0].s.emit('bo-next');
   await phase(P, 'bo-write');
-  assert.equal(score('Bo'), 5);
+  assert.equal(score('Bo'), 25);
 
   // Calling time collects started pages and skips untouched ones. Only the game master can.
   P[0].write([1]);
@@ -163,22 +198,38 @@ const poemOf = (viewer, author) => viewer.state.blackout.poems.find((x) => x.kep
   P[0].s.emit('bo-close');
   await phase(P, 'bo-vote');
   assert.equal(P[0].state.blackout.poems.length, 4, 'two never started');
-  // Someone votes and one leaves: the rest are enough.
+  // The game master can move on without someone; only the game master.
+  P[1].s.emit('bo-close');
+  await wait(40);
+  assert.equal(P[0].state.blackout.judging.at, 0);
+  P[0].s.emit('bo-close');
+  await P[0].until((s) => s.blackout.judging.at === 1, 'moved on');
+  // One leaves: the rest are enough.
   P[5].s.emit('leave');
-  for (const p of P.slice(0, 5)) p.s.emit('bo-vote', { id: p.state.blackout.poems.find((x) => !x.mine).id });
+  while (P[0].state.phase === 'bo-vote') await judgeNow(P.slice(0, 5), (p) => [p.state.blackout.judging.poets[0], 3]);
   await phase(P.slice(0, 5), 'bo-reveal');
 
   // A removed player's poem goes with them, votes and all.
   P = await table(4);
   P.forEach((p, i) => { p.kept = [10 + i]; p.write(p.kept); });
   await phase(P, 'bo-vote');
-  P[0].s.emit('bo-vote', { id: poemOf(P[0], P[3]).id });
+  // Judge the first poem, then Di is removed: her poem and her picks go, and the poem everyone's on stays put.
+  const first = await judgeNow(P, (p, author) => [p.state.blackout.judging.poets[0], 2]);
+  const onNow = authorNow(P);
   P[0].s.emit('boot-vote', { name: 'Di', on: true }); P[1].s.emit('boot-vote', { name: 'Di', on: true });
-  await P[0].until((s) => s.blackout.poems.length === 3 && s.blackout.myVote === null, 'their poem gone');
+  await P[0].until((s) => s.blackout.poems.length === 3, 'their poem gone');
   assert.ok(P[3].booted);
-  // Back to the lobby, where someone new can join.
-  P[0].s.emit('bo-close');
+  if (onNow.name !== 'Di') assert.equal(authorNow(P), onNow, 'the same poem');
+  assert.ok(!P[0].state.blackout.judging.poets.includes('Di'));
+  void first;
+  // The game master moves on through the rest; then back to the lobby, where someone new can join.
+  while (P[0].state.phase === 'bo-vote') {
+    const was = P[0].state.blackout.judging.at;
+    P[0].s.emit('bo-close');
+    await P[0].until((s) => s.phase !== 'bo-vote' || s.blackout.judging.at !== was, 'on');
+  }
   await phase(P.slice(0, 3), 'bo-reveal');
+  assert.ok(P[0].state.players.every((x) => x.name !== 'Di' || x.score === 0));
   P[0].s.emit('playAgain');
   await phase(P.slice(0, 3), 'lobby');
   assert.ok((await (await phone('Hal')).call('join', { code: P[0].code })).ok);
@@ -189,6 +240,6 @@ const poemOf = (viewer, author) => viewer.state.blackout.poems.find((x) => x.kep
   P[1].s.emit('leave'); P[2].s.emit('leave');
   await P[0].until((s) => s.phase === 'bo-reveal', 'finishing alone');
 
-  console.log(`blackout works: ${Blackout.pages.length} pages from ${new Set(Blackout.pages.map((p) => p.title)).size} books, 1 to 6 players, votes, dropouts and restarts.`);
+  console.log(`blackout works: ${Blackout.pages.length} pages from ${new Set(Blackout.pages.map((p) => p.title)).size} books, 1 to 6 players, guesses and chilis, dropouts and restarts.`);
   finish(0);
 })().catch((e) => { console.error(e); finish(1); });

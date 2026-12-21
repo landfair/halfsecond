@@ -1011,6 +1011,54 @@
   }
   let boStale = false; // news came in mid-stroke: draw it when the stroke ends
 
+  // ----- judging: who wrote each poem, and how hot is it (1 to 5 chilis) -----
+  const HEAT_WORDS = ['mild', 'warm', 'hot', 'fiery', 'blazin’ hot'];
+  let boPick = { key: null, guess: null, heat: null }; // this player's picks on the poem everyone's on
+  const boJudged = (bo) => bo.poems.some((p) => p.heat !== null);
+  /** Chilis for a heat: whole ones filled, the rest outlined. */
+  const chiliRow = (h) => `<span class="chili-row" role="img" aria-label="${h == null ? 'not rated' : `${h} out of 5 chilis`}">${Array.from({ length: 5 }, (_, i) => `<span class="chili ${h != null && i < Math.round(h) ? 'on' : ''}">${I.chili}</span>`).join('')}</span>`;
+  const heatText = (h) => (h == null ? 'nobody rated it' : `${h} ${h === 1 ? 'chili' : 'chilis'}: ${HEAT_WORDS[Math.min(4, Math.max(0, Math.round(h) - 1))]}`);
+  const boGuessed = (p) => `${p.right.length ? `Guessed by ${p.right.map(esc).join(', ')}` : 'Nobody guessed it'}${p.my && !p.mine ? ` · you said ${esc(p.my.guess)}` : ''}`;
+  function boHeadline(bo) {
+    const won = bo.poems.filter((p) => p.won).map((p) => esc(p.by));
+    return won.length ? `${won.join(' and ')} ${won.length > 1 ? 'tie for the hottest poem!' : 'wrote the hottest poem!'}` : 'The poems';
+  }
+  const boSharpest = (bo) => `Sharpest guess${bo.sharpest.length > 1 ? 'ers' : 'er'}: <b>${bo.sharpest.map(esc).join(' and ')}</b>`;
+
+  /** One poem at a time: guess the poet, rate the heat. The poet sees the same buttons, so nobody can tell. */
+  function boJudgeStage(bo, me) {
+    const j = bo.judging, poem = bo.poems.find((p) => p.id === j.id), left = boWaiting(bo.voted);
+    const key = `${state.code} ${bo.roundNo} ${j.id}`;
+    if (boPick.key !== key) boPick = { key, guess: j.my?.guess ?? null, heat: j.my?.heat ?? null };
+    return `<p class="sub">Poem ${j.at + 1} of ${j.of}</p>
+      <p class="bo-read-big">${boLines(poem.page, poem.kept).map(esc).join('<br>')}</p>
+      ${poem.mine ? '<p class="bo-yours">This one’s yours! Keep a straight face and pick anyone. Your picks don’t count.</p>' : ''}
+      <p class="bo-ask">Who wrote it?</p>
+      <div class="bo-who">${j.poets.map((n) => `<button type="button" class="${boPick.guess === n ? '' : 'secondary'}" data-bo-guess="${esc(n)}" aria-pressed="${boPick.guess === n}">${avatar(n)}<span>${esc(n)}</span></button>`).join('')}</div>
+      <p class="bo-ask">How hot is it?</p>
+      <div class="chilis">${HEAT_WORDS.map((w, i) => `<button type="button" class="chili ${i < (boPick.heat ?? 0) ? 'on' : ''}" data-bo-heat="${i + 1}" aria-label="${i + 1}: ${w}" aria-pressed="${boPick.heat === i + 1}">${I.chili}</button>`).join('')}</div>
+      <p class="chili-word">${boPick.heat ? HEAT_WORDS[boPick.heat - 1] : 'mild … blazin’ hot'}</p>
+      <p class="sub">${j.my ? `You’re in, and can change it until everyone is. ${boWaitText(left)}` : boPick.guess || boPick.heat ? 'Pick both, and you’re in.' : boWaitText(left)}</p>
+      ${me.isGM && left.length && Object.values(bo.voted).some(Boolean) ? '<button class="link" id="bo-close">Move on without them</button>' : ''}
+      <p class="sub">On the page, from <em>${esc(poem.page.title)}</em>:</p>${boPage(poem.page, poem.kept)}`;
+  }
+
+  /** The reveal: each poem in the order it was judged, its poet after a drum roll; then the hottest. */
+  const boPlan = (bo) => stagePlan(bo.poems.map((p) => ({ id: `p${p.id}`, drum: 1500, gap: 3800 })), { finale: true });
+  /** The poem being turned over: the last whose drum roll has started. */
+  function boRevealing(bo) {
+    let at = bo.poems[0];
+    for (const p of bo.poems) if ((simShow?.plan.at?.[`p${p.id}`]?.drum ?? Infinity) <= simT()) at = p;
+    return at;
+  }
+  /** Who wrote it (hidden until its drum roll ends), its heat, and who guessed it. */
+  function boCredit(p, big = false) {
+    const id = `p${p.id}`;
+    if (!stShown(id)) return `<p class="bo-reveal-by ${big ? 'big' : ''}">by ${stHidden(id)}</p>`;
+    return `<div class="bo-reveal-by sim-flip" ${stAt(id)}><p class="${big ? 'big' : ''}">by <b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}</p>
+      <p>${chiliRow(p.heat)} ${heatText(p.heat)}</p><p class="sub">${boGuessed(p)}</p></div>`;
+  }
+
   function renderBlackout() {
     if (boDrag && state.phase === 'bo-write' && !state.blackout.mine?.done) { boStale = true; return; }
     boDrag = null;
@@ -1039,24 +1087,24 @@
       stage += boInvitation();
     } else if (state.phase === 'bo-write') {
       stage = '<p class="big">Everyone is writing…</p><p class="sub">You\'ll get a page next round.</p>';
-    } else if (state.phase === 'bo-vote') {
-      stage = `<p class="big">${bo.canVote ? (bo.myVote === null ? 'Which is your favorite?' : 'Vote in!') : 'Everyone is voting…'}</p>
-        <p class="sub">${bo.myVote === null ? `${bo.poems.length} poems. Scroll to read them all.` : `You can still change it. ${boWaitText(boWaiting(bo.voted))}`}</p>
-        ${bo.poems.map((p) => `<div class="bo-entry ${bo.myVote === p.id ? 'picked' : ''}">${boPage(p.page, p.kept)}
-          ${p.mine ? '<p class="sub">This one is yours.</p>' : bo.canVote ? `<button type="button" class="${bo.myVote === p.id ? '' : 'secondary'}" data-bo-vote="${p.id}">${bo.myVote === p.id ? `${I.check} My favorite` : 'Vote for this one'}</button>` : ''}</div>`).join('')}
-        ${me.isGM && boWaiting(bo.voted).length ? '<button class="link" id="bo-close">Close the vote</button>' : ''}`;
+    } else if (state.phase === 'bo-vote' && bo.judging) {
+      stage = boJudgeStage(bo, me);
+    } else if (state.phase === 'bo-reveal' && boJudged(bo) && !simShowDone()) { // each poem's poet, one at a time
+      const p = boRevealing(bo);
+      stage = `<p class="sub">Poem ${bo.poems.indexOf(p) + 1} of ${bo.poems.length}</p>${boPage(p.page, p.kept)}${boCredit(p)}${stSkip()}`;
     } else if (state.phase === 'bo-reveal' && !simFinaleDone()) {
-      stage = stSuspense(false, 'And the favorite is…');
+      stage = stSuspense(false, 'And the hottest poem is…');
     } else if (state.phase === 'bo-reveal') {
-      const poems = [...bo.poems].sort((a, b) => b.votes - a.votes);
-      const voted = poems.some((p) => p.votes);
-      const won = poems.filter((p) => p.won);
-      stage = `${stConfetti()}<p class="big sim-flip" ${stWinner()}>${voted ? `${won.map((p) => esc(p.by)).join(' and ')} ${won.length > 1 ? 'tie' : 'wins'} the vote!` : solo ? 'Your poem' : 'The poems'}</p>
+      const judged = boJudged(bo);
+      const poems = judged ? [...bo.poems].sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0)) : bo.poems;
+      stage = `${stConfetti()}<p class="big sim-flip" ${stWinner()}>${judged ? boHeadline(bo) : solo ? 'Your poem' : 'The poems'}</p>
+        ${judged && bo.sharpest.length ? `<p class="sub">${boSharpest(bo)}</p>` : ''}
         ${boInvitation()}
         ${poems.map((p) => `<div class="bo-entry ${p.won ? 'won' : ''}">${boPage(p.page, p.kept)}
-          <div class="bo-by"><span>${p.won ? `${I.trophy} ` : ''}${solo ? '' : `<b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}`}${voted ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}</span>
-            <button type="button" class="link" data-bo-save="${p.id}">Save as a picture</button></div></div>`).join('')}
-        ${me.isGM ? `<button id="bo-next">${solo ? 'Another page' : 'New pages, same players'}</button><button class="link" id="again">Back to the lobby${solo ? '' : ' (lets more people join, and resets votes)'}</button>`
+          <div class="bo-by"><span>${p.won ? `${I.trophy} ` : ''}${solo ? '' : `<b>${esc(p.by)}</b>${p.mine ? ' (you)' : ''}`}${judged ? ` · ${chiliRow(p.heat)} ${p.heat ?? ''}` : ''}</span>
+            <button type="button" class="link" data-bo-save="${p.id}">Save as a picture</button></div>
+          ${judged ? `<p class="sub bo-guessed">${boGuessed(p)}</p>` : ''}</div>`).join('')}
+        ${me.isGM ? `<button id="bo-next">${solo ? 'Another page' : 'New pages, same players'}</button><button class="link" id="again">Back to the lobby${solo ? '' : ' (lets more people join, and resets points)'}</button>`
           : `<p class="sub">${host} can hand out new pages.</p>`}`;
     }
     app.innerHTML = `
@@ -1074,10 +1122,13 @@
     click('bo-done', () => { clearTimeout(boSaveTimer); socket.emit('bo-done', { done: true, page: boWork.page, kept: [...boWork.kept] }); window.scrollTo(0, 0); });
     click('bo-undo', () => socket.emit('bo-done', { done: false }));
     click('bo-swap', () => { if (boWork.kept.size === boWork.total || confirm('Swap this page for another? What you have done here will be lost.')) { clearTimeout(boSaveTimer); socket.emit('bo-swap'); } });
-    click('bo-close', () => { if (confirm(state.phase === 'bo-vote' ? 'Close the vote now?' : 'Call time? Anyone still working hands in their page as it is.')) socket.emit('bo-close'); });
+    click('bo-close', () => { if (confirm(state.phase === 'bo-vote' ? 'On to the next poem, without whoever hasn’t picked?' : 'Call time? Anyone still working hands in their page as it is.')) socket.emit('bo-close'); });
     click('bo-next', () => { socket.emit('bo-next'); window.scrollTo(0, 0); });
     click('again', () => socket.emit('playAgain'));
-    app.querySelectorAll('[data-bo-vote]').forEach((b) => (b.onclick = () => socket.emit('bo-vote', { id: Number(b.dataset.boVote) })));
+    // A pick goes in once there's both a guess and a heat; either can change until everyone's in.
+    const pick = () => { if (bo.judging && boPick.guess && boPick.heat) socket.emit('bo-judge', { id: bo.judging.id, guess: boPick.guess, heat: boPick.heat }); render(); };
+    app.querySelectorAll('[data-bo-guess]').forEach((b) => (b.onclick = () => { boPick.guess = b.dataset.boGuess; pick(); }));
+    app.querySelectorAll('[data-bo-heat]').forEach((b) => (b.onclick = () => { boPick.heat = Number(b.dataset.boHeat); pick(); }));
     app.querySelectorAll('[data-bo-save]').forEach((b) => (b.onclick = () => boSavePicture(bo.poems.find((p) => p.id === Number(b.dataset.boSave)))));
   }
 
@@ -1139,22 +1190,33 @@
 
   // On the big screen the poems take turns, each page beside its poem in large type.
   let boTurn = 0;
-  setInterval(() => { if (displayCode && state?.game === 'blackout' && state.blackout?.poems.length > 1 && ['bo-vote', 'bo-reveal'].includes(state.phase)) { boTurn++; render(); } }, Number(new URLSearchParams(location.search).get('turn')) || 9000);
+  setInterval(() => { if (displayCode && state?.game === 'blackout' && state.blackout?.poems.length > 1 && state.phase === 'bo-reveal' && simFinaleDone()) { boTurn++; render(); } }, Number(new URLSearchParams(location.search).get('turn')) || 9000);
+  /** A poem as big as the screen allows, with a line under it. */
+  const boShow = (p, credit) => `<div class="bo-show" style="--lines:${p.page.lines.length};--poem:${boLines(p.page, p.kept).length || 1}">${boPage(p.page, p.kept)}
+      <div class="bo-read"><p class="bo-poem">${boLines(p.page, p.kept).map(esc).join('<br>')}</p><div class="bo-credit">${credit}</div></div></div>`;
   function screenBlackout() {
     const bo = state.blackout;
     if (state.phase === 'bo-write') {
       const left = boWaiting(bo.done);
       return `<p class="screen-big">Black out a page.<br>Leave a poem.</p><p class="screen-say">${left.length === state.players.length ? 'Touch a word on your phone, or swipe along a line.' : boWaitText(left)}</p>`;
     }
-    if (state.phase === 'bo-reveal' && !simFinaleDone()) return stSuspense(true, 'And the favorite is…');
-    const poems = state.phase === 'bo-reveal' ? [...bo.poems].sort((a, b) => b.votes - a.votes) : bo.poems;
+    const from = (p) => `<p>from <em>${esc(p.page.title)}</em></p>`;
+    if (state.phase === 'bo-vote' && bo.judging) {
+      const j = bo.judging, p = bo.poems.find((x) => x.id === j.id);
+      return `${boShow(p, from(p))}<p class="screen-say">Poem ${j.at + 1} of ${j.of}. Who wrote it? How hot is it? Pick on your phone. ${boWaitText(boWaiting(bo.voted))}</p>`;
+    }
+    const judged = boJudged(bo);
+    if (state.phase === 'bo-reveal' && judged && !simShowDone()) {
+      const p = boRevealing(bo);
+      return `${boShow(p, `${boCredit(p, true)}${from(p)}`)}<p class="screen-say">Poem ${bo.poems.indexOf(p) + 1} of ${bo.poems.length}</p>`;
+    }
+    if (state.phase === 'bo-reveal' && !simFinaleDone()) return stSuspense(true, 'And the hottest poem is…');
+    const poems = state.phase === 'bo-reveal' && judged ? [...bo.poems].sort((a, b) => (b.heat ?? 0) - (a.heat ?? 0)) : bo.poems;
     if (!poems.length) return '<p class="screen-say">No poems this time.</p>';
     const at = boTurn % poems.length, p = poems[at];
-    const left = state.phase === 'bo-vote' ? boWaiting(bo.voted) : [];
-    return `${state.phase === 'bo-reveal' ? stConfetti() : ''}<div class="bo-show" style="--lines:${p.page.lines.length};--poem:${boLines(p.page, p.kept).length || 1}">${boPage(p.page, p.kept)}
-      <div class="bo-read"><p class="bo-poem">${boLines(p.page, p.kept).map(esc).join('<br>')}</p>
-        <p class="bo-credit">${p.by ? `${p.won ? `${I.trophy} ` : ''}<b>${esc(p.by)}</b>${poems.some((x) => x.votes) ? ` · ${p.votes === 1 ? '1 vote' : `${p.votes} votes`}` : ''}<br>` : ''}from <em>${esc(p.page.title)}</em></p></div></div>
-      <p class="screen-say">${poems.length > 1 ? `Poem ${at + 1} of ${poems.length}. ` : ''}${state.phase === 'bo-vote' ? `Vote on your phone! ${boWaitText(left)}` : 'You can put yours in the anthology from your phone.'}</p>`;
+    const credit = p.by ? `<p>${p.won ? `${I.trophy} ` : ''}<b>${esc(p.by)}</b>${judged ? ` · ${chiliRow(p.heat)} ${p.heat ?? ''}` : ''}</p>` : '';
+    return `${judged ? stConfetti() : ''}${boShow(p, `${credit}${from(p)}`)}
+      <p class="screen-say">${judged ? `${boHeadline(bo)} ${bo.sharpest.length ? `${boSharpest(bo)}. ` : ''}` : ''}${poems.length > 1 ? `Poem ${at + 1} of ${poems.length}. ` : ''}You can put yours in the anthology from your phone.</p>`;
   }
 
   // ---------- the anthology: shared blackout poems anyone can read and heart ----------
@@ -2034,7 +2096,7 @@
 
   function stageShowFor(s) {
     if (s.game === 'dilemma' && s.phase === 'result' && s.dil.history.length) return { key: `dil-${s.dil.history.length}`, plan: () => dilPlan(s.dil.history.at(-1)) };
-    if (s.game === 'blackout' && s.phase === 'bo-reveal' && s.players.length > 1 && s.blackout.poems.some((p) => p.votes)) return { key: `bo-${s.blackout.roundNo}`, plan: () => { boTurn = 0; return stagePlan([], { finale: true }); } };
+    if (s.game === 'blackout' && s.phase === 'bo-reveal' && boJudged(s.blackout)) return { key: `bo-${s.blackout.roundNo}`, plan: () => { boTurn = 0; return boPlan(s.blackout); } };
     if (s.game === 'library' && s.phase === 'reveal') return { key: `lib-${s.lib.roundNo}`, plan: () => libPlan(s.lib) };
     if (s.game === 'plume' && ['plume-reveal', 'over'].includes(s.phase)) return { key: `plume-${s.plume.roundNo}-${s.phase}`, plan: () => plumePlan(s.plume, s.phase === 'over') };
     if (s.game === 'sure' && s.phase === 'sure-reveal' && s.sure.last) return { key: `sure-${s.sure.last.no}`, plan: () => surePlan(s.sure.last) };
@@ -2991,7 +3053,7 @@
     const before = {};
     app.querySelectorAll('.screen-board li[data-name]').forEach((li) => (before[li.dataset.name] = li.getBoundingClientRect().top));
     const st = GAMES[state.game]?.passes ? GAMES[state.game] : state.game === 'blackout' ? { icon: I.page, name: 'blackout' } : state.game === 'sure' ? { icon: I.half, name: "half right" } : state.game === 'plume' ? { icon: I.feather, name: 'nom de plume' } : state.game === 'simpatico' ? { icon: I.fists, name: 'simpatico' } : state.game === 'four' ? { icon: I.four, name: 'any four' } : state.game === 'dilemma' ? { icon: I.chain, name: "prisoner's dilemma" } : state.game === 'library' ? { icon: I.books, name: 'library' } : state.game === 'anthill' ? { icon: I.ant, name: 'anthill' } : STYLES[state.style];
-    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? "Everyone's tokens" : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Votes' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
+    const board = ['lobby', 'over'].includes(state.phase) ? '' : `<aside class="screen-board card"><label>${fourTogether() || antTeam() ? 'The team' : state.game === 'simpatico' ? "Everyone's tokens" : state.game === 'plume' ? `Paperclips · first to ${state.plume?.target}` : state.pass ? 'Players' : state.game === 'blackout' ? 'Points' : state.game === 'sure' ? 'Points' : 'Leaderboard'}</label>${playerList({ showProgress: true })}</aside>`;
     app.innerHTML = `
       <div class="screen-top">
         <div class="screen-logo">Xandy<span>land</span></div>
@@ -3423,7 +3485,7 @@
         }
         if (state.game === 'blackout' && state.blackout) {
           const flags = { 'bo-write': state.blackout.done, 'bo-vote': state.blackout.voted }[state.phase];
-          tag = flags ? (flags[p.name] ? `<span class="tag done">${state.phase === 'bo-vote' ? 'voted' : 'handed in'}</span>` : `<span class="tag">${state.phase === 'bo-vote' ? 'reading…' : 'writing…'}</span>`) : '';
+          tag = flags ? (flags[p.name] ? `<span class="tag done">${state.phase === 'bo-vote' ? 'picked' : 'handed in'}</span>` : `<span class="tag">${state.phase === 'bo-vote' ? 'deciding…' : 'writing…'}</span>`) : '';
         }
         if (state.pass) tag = !(p.name in state.pass.done) || state.phase !== 'pass-make' ? '' : state.pass.done[p.name] ? '<span class="tag done">passed on</span>' : `<span class="tag">${state.pass.kind === 'draw' ? 'drawing…' : 'writing…'}</span>`;
         if (state.game === 'plume' && state.plume) {

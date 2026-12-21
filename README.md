@@ -127,7 +127,7 @@ Without a big screen, a game can still be started from a phone with *Start a new
 
 ## blackout
 
-Erasure poems for 1–6 players. Everyone gets a page of about 200 words from a public-domain classic and blacks out words until a poem is left: touch a word to flip it, or swipe along a line. With three or more poems, everyone then votes for a favorite (not their own, and without names), and each vote is a point. With one or two there's no vote. Any finished page can be saved as a picture.
+Erasure poems for 1–6 players. Everyone gets a page of about 200 words from a public-domain classic and blacks out words until a poem is left: touch a word to flip it, or swipe along a line. With three or more poems, they're shown one at a time, without names, and everyone guesses who wrote each one and rates its heat from one chili (mild) to five (blazin' hot). The poet picks too, so nobody can tell whose it is; their own picks don't count. Each chili is a point for the poet, and each right guess is 2 points for the guesser. The game moves on when everyone's in, and the game master can move on without someone. Then the poets are revealed one by one with a drum roll, and the poem with the most chilis on average is the hottest. With one or two poems there's no judging. Any finished page can be saved as a picture.
 
 The 105 pages, from 32 books published before 1930, are in `classics.json`, taken from [Standard Ebooks](https://standardebooks.org)' editions. `blackout.js` sets their line breaks, so a poem keeps its shape on every screen.
 
