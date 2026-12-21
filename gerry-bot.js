@@ -1,5 +1,5 @@
 // The gerryxander bot: no AI service, just a search. It knows only what both players can see.
-// What a district is worth to it once frozen: a seat if it's winning there (minus one if it's losing), and the voters
+// What a district is worth to it once frozen: a seat if it's winning there (or a loss, if a rival is), and the voters
 // that takes out of play. Winning by a little is good; so is losing one packed with the other side's voters.
 // On its turn it freezes the district worth most to it, then redraws the rest so that whichever one its opponent
 // freezes next, it does well: the worst of them counts as much as the average. When its map is the one that gets
@@ -13,15 +13,21 @@ const AVERAGE = 1; // how much the average open district counts, next to the wor
 
 /** gx: { cells, map, order (frozen districts), freezable, known, atLarge, step }. Returns { freeze, map }. */
 function plan(gx, color, { maxMoves = 16, steps = 25000, rand = Math.random, packing = PACKING, average = AVERAGE } = {}) {
-  const { cells, atLarge } = gx, sign = color === 'red' ? 1 : -1;
-  const lead = cells.map((c) => sign * (c.red - c.blue)), weight = cells.map((c) => c.red + c.blue);
-  const worth = (diff) => Math.sign(diff) - packing * diff;
-  const leadOf = (map, d) => map.reduce((t, x, i) => t + (x === d ? lead[i] : 0), 0);
+  const { cells, atLarge } = gx, colors = Gerry.colorsOf(cells), N = colors.length, me = colors.indexOf(color), rivals = N - 1;
+  const votes = cells.map((c) => colors.map((x) => c[x])), weight = cells.map(Gerry.dots);
+  /** The seat (1 for it, 0 for a tie, and a rival's seat shared out as a loss), and its lead over the best rival. */
+  const result = (v) => {
+    let top = 0, tied = false;
+    for (let p = 0; p < N; p++) if (p !== me) { if (v[p] > top) { top = v[p]; tied = false; } else if (v[p] === top) tied = true; }
+    return { seat: v[me] > top ? 1 : v[me] === top || tied ? 0 : -1 / rivals, lead: v[me] - top };
+  };
+  const worth = (v) => { let others = 0; for (let p = 0; p < N; p++) if (p !== me) others += v[p]; return result(v).seat - packing * (v[me] - others / rivals); };
+  const votesIn = (map, d) => colors.map((_, p) => map.reduce((t, x, i) => t + (x === d ? votes[i][p] : 0), 0));
   const last = gx.step + 1 >= maxMoves;
 
   let freeze = null;
   if (gx.step > 0 && gx.freezable.length) {
-    const value = (d) => worth(leadOf(gx.map, d)) + rand() * 0.01;
+    const value = (d) => worth(votesIn(gx.map, d)) + rand() * 0.01;
     freeze = gx.freezable.map((d) => [value(d), d]).sort((a, b) => b[0] - a[0])[0][1];
   }
   const frozen = [...gx.order, ...(freeze != null ? [freeze] : [])], open = [...Array(SEATS).keys()].filter((d) => !frozen.includes(d));
@@ -32,7 +38,7 @@ function plan(gx, color, { maxMoves = 16, steps = 25000, rand = Math.random, pac
 
   // Search: change a square or two at a time, always staying legal, and slowly stop accepting changes for the worse.
   const [lo, hi] = Gerry.band(cells), m = [...start];
-  const pop = new Int32Array(SEATS), diff = new Int32Array(SEATS), size = new Int32Array(SEATS), apart = new Uint8Array(SEATS);
+  const pop = new Int32Array(SEATS), held = Array.from({ length: SEATS }, () => Array(N).fill(0)), size = new Int32Array(SEATS), apart = new Uint8Array(SEATS);
   const seen = new Int32Array(SQUARES), todo = new Int32Array(SQUARES);
   let mark = 0;
   const scattered = (d) => {
@@ -43,17 +49,21 @@ function plan(gx, color, { maxMoves = 16, steps = 25000, rand = Math.random, pac
     while (n) for (const j of NEAR[todo[--n]]) if (m[j] === d && seen[j] !== mark) { seen[j] = mark; reached++; todo[n++] = j; }
     return reached < size[d] ? 1 : 0;
   };
-  m.forEach((d, i) => { if (d !== OUT) { pop[d] += weight[i]; diff[d] += lead[i]; size[d]++; } });
+  const count = (i, d, by) => { pop[d] += by * weight[i]; size[d] += by; for (let p = 0; p < N; p++) held[d][p] += by * votes[i][p]; };
+  m.forEach((d, i) => { if (d !== OUT) count(i, d, 1); });
   for (let d = 0; d < SEATS; d++) apart[d] = scattered(d);
   const put = (i, d) => {
-    const was = m[i];
-    if (was !== OUT) { pop[was] -= weight[i]; diff[was] -= lead[i]; size[was]--; }
-    if (d !== OUT) { pop[d] += weight[i]; diff[d] += lead[i]; size[d]++; }
+    if (m[i] !== OUT) count(i, m[i], -1);
+    if (d !== OUT) count(i, d, 1);
     m[i] = d;
   };
   const score = () => {
     let worst = Infinity, sum = 0, seats = 0;
-    for (const d of open) { const v = worth(diff[d]); if (v < worst) worst = v; sum += v; seats += Math.sign(diff[d]) + 0.1 * Math.max(-2, Math.min(2, diff[d])); }
+    for (const d of open) {
+      const v = worth(held[d]), r = result(held[d]);
+      if (v < worst) worst = v;
+      sum += v; seats += r.seat + 0.1 * Math.max(-2, Math.min(2, r.lead));
+    }
     return last || open.length === 2 ? seats : worst + average * (sum / open.length);
   };
   const isOpen = (d) => d === OUT || !frozen.includes(d);

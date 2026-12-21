@@ -1,5 +1,5 @@
-// gerryxander: a two-player districting game on an 8×8 map of red and blue voters, played by cut and freeze.
-// Each square (a town) holds up to 4 dots, each dot 100 voters. There are exactly 90 dots, 45 of each color, so
+// gerryxander: a districting game for two or three on an 8×8 map of red, blue (and green) voters, played by cut and
+// freeze. Each square (a town) holds up to 4 dots, each dot 100 voters. There are exactly 90 dots, shared equally, so
 // the map splits into 9 districts of 900–1,100 voters (9–11 dots), each made of orthogonally connected squares.
 // Districts are numbered 0–8 for good: a redrawn district takes one of the numbers that aren't frozen.
 // As the game goes on, a census adds voters and moves some (see grow), so a district's legal size is measured
@@ -15,7 +15,10 @@ const MAX_DOTS = 11;
 const TOTAL = 90;
 const PER_SQUARE = 4;
 const TOLERANCE = 0.15;
-const total = (cells) => cells.reduce((s, c) => s + c.red + c.blue, 0);
+const PARTIES = ['red', 'blue', 'green']; // the first two, with two players
+const colorsOf = (cells) => Object.keys(cells[0]); // a square is { red: 2, blue: 1 }, or with three, { red, blue, green }
+const dots = (cell) => { let n = 0; for (const color in cell) n += cell[color]; return n; };
+const total = (cells) => cells.reduce((s, c) => s + dots(c), 0);
 /** The smallest and largest legal district, in dots, for a map with these voters. */
 const band = (cells) => { const avg = total(cells) / SEATS; return [Math.ceil(avg * (1 - TOLERANCE) - 1e-9), Math.floor(avg * (1 + TOLERANCE) + 1e-9)]; };
 const people = (n) => (n * 100).toLocaleString('en-US');
@@ -27,7 +30,7 @@ function strays(map, d, squares) {
 }
 const squaresOf = (map, d) => map.map((x, i) => (x === d ? i : -1)).filter((i) => i >= 0);
 /** How many dots a district holds. */
-const population = (map, cells, d) => map.reduce((s, x, i) => s + (x === d ? cells[i].red + cells[i].blue : 0), 0);
+const population = (map, cells, d) => map.reduce((s, x, i) => s + (x === d ? dots(cells[i]) : 0), 0);
 
 const neighbors = (i) => {
   const r = Math.floor(i / SIZE), c = i % SIZE, out = [];
@@ -37,7 +40,6 @@ const neighbors = (i) => {
   if (c < SIZE - 1) out.push(i + 1);
   return out;
 };
-const dots = (cell) => cell.red + cell.blue;
 
 /** Grow 9 districts from random seeds, always adding to the smallest one that can still grow. */
 function plainMap(rand) {
@@ -61,7 +63,7 @@ function plainMap(rand) {
 }
 
 /** A new map: a plain legal districting, voters scattered over it, and the colors clustered into towns of each party. */
-function generate(rand = Math.random) {
+function generate(rand = Math.random, parties = 2) {
   const plain = plainMap(rand);
   // Each district gets 9–11 dots, 90 in all.
   const want = Array(SEATS).fill(TOTAL / SEATS);
@@ -77,19 +79,21 @@ function generate(rand = Math.random) {
       count[open[Math.floor(rand() * open.length)]]++;
     }
   });
-  // Color: three centers for each party; a dot leans toward the nearer party, with some mixing.
-  const centers = Array.from({ length: 6 }, (_, k) => ({ party: k % 2 ? 'blue' : 'red', r: rand() * (SIZE - 1), c: rand() * (SIZE - 1) }));
-  const lean = (i) => {
-    const r = Math.floor(i / SIZE), c = i % SIZE;
-    let red = 0, blue = 0;
-    for (const p of centers) { const w = Math.exp(-((p.r - r) ** 2 + (p.c - c) ** 2) / 6); if (p.party === 'red') red += w; else blue += w; }
-    return red / (red + blue + 1e-9);
-  };
-  const all = [];
-  count.forEach((n, i) => { for (let k = 0; k < n; k++) all.push({ i, key: lean(i) + (rand() - 0.5) * 0.5 }); });
-  all.sort((a, b) => b.key - a.key);
-  const cells = Array.from({ length: SQUARES }, () => ({ red: 0, blue: 0 }));
-  all.forEach((d, k) => { cells[d.i][k < TOTAL / 2 ? 'red' : 'blue']++; });
+  // Color: three centers for each party; a dot leans toward the parties near it, with some mixing, and each party
+  // gets the same number of dots.
+  const colors = PARTIES.slice(0, parties);
+  const centers = Array.from({ length: 3 * parties }, (_, k) => ({ color: colors[k % parties], r: rand() * (SIZE - 1), c: rand() * (SIZE - 1) }));
+  const pull = (i, color) => centers.reduce((t, p) => t + (p.color === color ? Math.exp(-((p.r - Math.floor(i / SIZE)) ** 2 + (p.c - (i % SIZE)) ** 2) / 6) : 0), 0);
+  const wishes = [];
+  let dot = 0;
+  count.forEach((n, i) => {
+    const pulls = colors.map((color) => pull(i, color)), all = pulls.reduce((a, b) => a + b, 1e-9);
+    for (let k = 0; k < n; k++, dot++) colors.forEach((color, p) => wishes.push({ dot, i, color, key: pulls[p] / all + (rand() - 0.5) * 0.35 }));
+  });
+  wishes.sort((a, b) => b.key - a.key);
+  const cells = Array.from({ length: SQUARES }, () => Object.fromEntries(colors.map((color) => [color, 0])));
+  const left = Object.fromEntries(colors.map((color) => [color, TOTAL / parties])), placed = new Set();
+  for (const w of wishes) if (!placed.has(w.dot) && left[w.color]) { placed.add(w.dot); left[w.color]--; cells[w.i][w.color]++; }
   return { cells, map: plain };
 }
 
@@ -118,27 +122,31 @@ function check(map, old, cells, frozen, atLarge = false) {
   return { ok: !errors.length, map: out, errors };
 }
 
-/** Each district's voters and who carries it ('red', 'blue' or 'tie'). */
+/** Each district's voters by color, and who carries it: the color with the most there, or 'tie'. */
 function tally(map, cells) {
+  const colors = colorsOf(cells);
   return [...Array(SEATS).keys()].map((d) => {
-    let red = 0, blue = 0;
-    map.forEach((x, i) => { if (x === d) { red += cells[i].red; blue += cells[i].blue; } });
-    return { d, red, blue, winner: red > blue ? 'red' : blue > red ? 'blue' : 'tie' };
+    const votes = Object.fromEntries(colors.map((color) => [color, map.reduce((t, x, i) => t + (x === d ? cells[i][color] : 0), 0)]));
+    const most = Math.max(...Object.values(votes)), first = colors.filter((color) => votes[color] === most);
+    return { d, ...votes, winner: first.length === 1 ? first[0] : 'tie' };
   });
 }
 
 /**
  * The census, played with two eight-sided dice as it would be on a table. One die gives the column (a–h, left to
  * right), the other the row (1–8, top to bottom).
- * - Two new voters move in, one red and one blue: roll for a square, rerolling while it's full.
+ * - One new voter of each color moves in: roll for a square, rerolling while it's full.
  * - Then two voters move next door: roll for a square, rerolling until it has a voter with an open square beside it;
  *   then roll one die for who goes where: 1 red north, 2 blue north, 3 red east, 4 blue east, 5 red south,
  *   6 blue south, 7 red west, 8 blue west. Reroll if that way is off the board or full; if there's no voter of
  *   that color in the square, the other color goes.
+ *   With three colors, roll both dice for that: one for the way (1–2 north, 3–4 east, 5–6 south, 7–8 west), the other
+ *   for the color (1–2 red, 3–4 blue, 5–6 green, 7–8 roll again). If that color isn't there, the next one goes.
  * Changes `cells`, and returns every roll, so the screens can play them back: { events: [...] }.
  */
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // north, east, south, west, as [column, row] steps
 function grow(cells, rand = Math.random) {
+  const colors = colorsOf(cells);
   const d8 = () => 1 + Math.floor(rand() * 8), room = (i) => dots(cells[i]) < PER_SQUARE;
   const step = (i, dir) => { const c = (i % SIZE) + DIRS[dir][0], r = Math.floor(i / SIZE) + DIRS[dir][1]; return c >= 0 && c < SIZE && r >= 0 && r < SIZE ? r * SIZE + c : -1; };
   const square = (ok) => {
@@ -147,7 +155,7 @@ function grow(cells, rand = Math.random) {
     return null; // can't happen with fewer than about 250 voters
   };
   const events = [];
-  for (const color of ['red', 'blue']) {
+  for (const color of colors) {
     const at = square(room);
     if (!at) continue;
     cells[at.i][color]++;
@@ -157,10 +165,16 @@ function grow(cells, rand = Math.random) {
     const at = square((i) => dots(cells[i]) > 0 && DIRS.some((_, k) => step(i, k) >= 0 && room(step(i, k))));
     if (!at) continue;
     const turns = [];
-    let to = -1, face;
-    while (to < 0) { face = d8(); turns.push(face); const j = step(at.i, Math.floor((face - 1) / 2)); if (j >= 0 && room(j)) to = j; }
-    let color = face % 2 ? 'red' : 'blue';
-    if (!cells[at.i][color]) color = color === 'red' ? 'blue' : 'red';
+    let to = -1, pick;
+    while (to < 0) {
+      const way = d8(), who = colors.length > 2 ? d8() : null;
+      turns.push(who ? [way, who] : way);
+      pick = who ? Math.floor((who - 1) / 2) : (way + 1) % 2; // which color: with two, odd is red and even is blue
+      const j = step(at.i, Math.floor((way - 1) / 2));
+      if (pick < colors.length && j >= 0 && room(j)) to = j;
+    }
+    while (!cells[at.i][colors[pick]]) pick = (pick + 1) % colors.length;
+    const color = colors[pick];
     cells[at.i][color]--; cells[to][color]++;
     events.push({ kind: 'move', color, rolls: at.rolls, turns, from: at.i, to });
   }
@@ -225,4 +239,4 @@ function repair(map, cells, frozen, { atLarge = false, rand = Math.random, tries
   return null;
 }
 
-module.exports = { OUT, repair, squareName, SIZE, SQUARES, SEATS, MIN_DOTS, MAX_DOTS, TOTAL, PER_SQUARE, TOLERANCE, neighbors, generate, check, tally, band, total, population, grow };
+module.exports = { OUT, PARTIES, colorsOf, dots, repair, squareName, SIZE, SQUARES, SEATS, MIN_DOTS, MAX_DOTS, TOTAL, PER_SQUARE, TOLERANCE, neighbors, generate, check, tally, band, total, population, grow };

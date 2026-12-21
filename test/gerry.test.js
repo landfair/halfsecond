@@ -108,11 +108,11 @@ function nudge(gx, frozen) {
   const A = await phone('Ann'), B = await phone('Bo'), C = await phone('Cy');
   const { code } = await A.call('create', { game: 'gerry' });
   assert.ok((await B.call('join', { code })).ok);
-  assert.equal((await C.call('join', { code })).ok, false, 'two players only');
   await A.until((s) => s.players.length === 2, 'both in');
   A.s.emit('start', { atLarge: LARGE });
   await A.until((s) => s.phase === 'gx-turn', 'started');
   await B.until((s) => s.phase === 'gx-turn', 'started');
+  assert.equal((await C.call('join', { code })).ok, false, 'no joining halfway through');
   let g = A.state.gx;
   assert.equal(g.step, 0);
   assert.equal(g.atLarge, LARGE);

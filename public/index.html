@@ -1156,16 +1156,16 @@
   .gx-cell.frz::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, rgba(31,42,68,.28) 0 2px, transparent 2px 7px); pointer-events: none; }
   .gx-board.live .gx-cell { cursor: pointer; } .gx-board.live .gx-cell.pick:hover { filter: brightness(.92); }
   .gx-dot { display: inline-block; width: 30%; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(0,0,0,.35); }
-  .gx-dot.red { background: #d1343b; } .gx-dot.blue { background: #2459b3; } .gx-dot.tie { background: #aaa; }
+  .gx-dot.red { background: #d1343b; } .gx-dot.blue { background: #2459b3; } .gx-dot.green { background: radial-gradient(circle, #fff 26%, #1b7a3e 32%); } .gx-dot.tie { background: #aaa; }
   .gx-palette .gx-dot, .gx-results .gx-dot { width: 12px; }
   .gx-palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; max-width: 380px; margin: 6px auto; }
   body .gx-palette button.gx-swatch { display: flex; align-items: center; gap: 5px; margin: 0; padding: 6px 8px; background: var(--paper); color: var(--ink); border: 2px solid var(--line); font-size: 14px; }
   body .gx-palette button.gx-swatch.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--accent); }
   .gx-swatch small { font-variant-numeric: tabular-nums; opacity: .75; } .gx-swatch .ic { width: 14px; height: 14px; color: #c0392b; }
   .gx-chip { display: inline-block; width: 16px; height: 16px; border-radius: 3px; background: var(--sw); border: 1px solid rgba(0,0,0,.3); vertical-align: middle; }
-  .gx-proj { text-align: center; margin: 6px 0; } .gx-red { color: #c0272f; } .gx-blue { color: #1f4f9f; }
-  .gx-badge { display: inline-block; padding: 1px 8px; border-radius: 99px; color: #fff; font-weight: 600; font-size: 13px; } .gx-badge.red { background: #d1343b; } .gx-badge.blue { background: #2459b3; }
-  .chips.gx-party.red { background: #d1343b; color: #fff; } .chips.gx-party.blue { background: #2459b3; color: #fff; }
+  .gx-proj { text-align: center; margin: 6px 0; } .gx-red { color: #c0272f; } .gx-blue { color: #1f4f9f; } .gx-green { color: #14612f; }
+  .gx-badge { display: inline-block; padding: 1px 8px; border-radius: 99px; color: #fff; font-weight: 600; font-size: 13px; } .gx-badge.red { background: #d1343b; } .gx-badge.blue { background: #2459b3; } .gx-badge.green { background: #1b7a3e; }
+  .chips.gx-party.red { background: #d1343b; color: #fff; } .chips.gx-party.blue { background: #2459b3; color: #fff; } .chips.gx-party.green { background: #1b7a3e; color: #fff; }
   .gx-errors { color: #b3261e; margin: 6px auto; max-width: 380px; padding-left: 18px; font-size: 15px; }
   .gx-screen { display: flex; gap: 24px; align-items: flex-start; justify-content: center; width: 100%; }
   .gx-screen .gx-wrap { margin: 0; flex: none; width: 470px; max-width: none; }
@@ -1193,7 +1193,7 @@
   .gx-census { font-size: 14px; background: rgba(90,63,160,.08); border-left: 3px solid #5a3fa0; padding: 6px 10px; margin: 6px auto; max-width: 380px; text-align: left; }
   .gx-side { flex: 1; max-width: 360px; text-align: left; } .gx-side .screen-say { margin: 6px 0; text-align: left; }
   body.screen .gx-title { font-size: 60px; margin: 0 0 8px; text-align: left; } body.screen .gx-proj { font-size: 22px; text-align: left; }
-  .gx-results td { font-variant-numeric: tabular-nums; }
+  .gx-results td { font-variant-numeric: tabular-nums; } .gx-results td small { color: var(--ink); font-weight: 400; font-size: 13px; opacity: .7; }
 
   /* diner's dilemma: the menu card in a cruise ship's dining room. Cream card, navy ink, gold rules, a deco serif. */
   body.diner {

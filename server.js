@@ -786,28 +786,31 @@ function dilView(room, token) {
   };
 }
 
-// ---------- gerryxander (2 players) ----------
-// Cut and freeze on a map of red and blue voters (see gerry.js). The cutter, picked at random, turns the plain map
+// ---------- gerryxander (2 or 3 players) ----------
+// Cut and freeze on a map of red and blue voters, and green ones with three players (see gerry.js). The cutter, picked at random, turns the plain map
 // into any 9 legal districts. Then the players take turns: freeze one district that isn't frozen (it can never change
 // again, unless it falls out of bounds), and redraw everything else that isn't frozen. Every 3 moves comes a census:
-// a new red voter and a new blue voter move in, and two voters move next door, so a district's legal size (within
+// a new voter of each color moves in, and two voters move next door, so a district's legal size (within
 // 15% of the average) shifts, and a frozen district that's now out of bounds unfreezes. Only a district within
 // bounds can be frozen; if none can, the mover just redraws. Any square may be left out of every district (its voters
 // don't vote), as long as each district is big enough. With the at-large option, one district at a time may be in
 // more than one piece. If the census leaves no legal map at all, the most
 // recently frozen districts unfreeze, one at a time, until there is one. When every district is frozen (freezing the second-last
-// freezes the last), or after 16 moves, the vote is counted: each district goes to the color with more voters in it
-// (a tie goes to neither), and whoever carries more districts wins.
+// freezes the last), or after 16 moves (18 with three), the vote is counted: each district goes to the color with the
+// most voters in it (a tie goes to nobody), and whoever carries the most districts wins. Three players often tie for
+// that, so then it's whoever has more of their own voters in the districts they carried.
 const GX_CENSUS_EVERY = 3;
-const GX_MAX_MOVES = 16;
+const GX_MAX_PLAYERS = 3;
+const gxMaxMoves = (gx) => (gxSeats(gx).length > 2 ? 18 : 16); // the same number of turns each
+const gxSeats = (gx) => gx.seating ?? Object.keys(gx.colors); // the players' tokens, in turn order
 function gxStart(room, { atLarge = false } = {}) {
-  const { cells, map } = Gerry.generate();
-  const order = Math.random() < 0.5 ? [0, 1] : [1, 0];
+  const { cells, map } = Gerry.generate(Math.random, room.players.length);
+  const seating = shuffle(room.players.map((p) => p.token));
   room.gx = {
     id: crypto.randomUUID(), // tells a rematch from the game before it, which had the same code
     cells, map, atLarge, frozen: {}, order: [], // district -> the name of who froze it; the districts in the order they froze
-    colors: { [room.players[0].token]: 'red', [room.players[1].token]: 'blue' },
-    cutter: room.players[order[0]].token, turn: room.players[order[0]].token, step: 0, last: null, census: null, result: null,
+    colors: Object.fromEntries(room.players.map((p, k) => [p.token, Gerry.PARTIES[k]])),
+    seating, cutter: seating[0], turn: seating[0], step: 0, last: null, census: null, result: null,
   };
   room.gx.freezable = gxFreezable(room.gx);
   for (const p of room.players) p.score = 0;
@@ -834,9 +837,13 @@ function gxVote(room) {
   const gx = room.gx;
   for (const d of [...Array(Gerry.SEATS).keys()]) if (!(d in gx.frozen)) gx.frozen[d] = null;
   const districts = Gerry.tally(gx.map, gx.cells);
-  const seats = { red: districts.filter((d) => d.winner === 'red').length, blue: districts.filter((d) => d.winner === 'blue').length };
+  const colors = Gerry.colorsOf(gx.cells), won = (c) => districts.filter((d) => d.winner === c);
+  const seats = Object.fromEntries(colors.map((c) => [c, won(c).length]));
+  const own = Object.fromEntries(colors.map((c) => [c, won(c).reduce((t, d) => t + d[c], 0)])); // their voters in the districts they carried
+  const best = (list, by) => list.filter((c) => by[c] === Math.max(...list.map((x) => by[x])));
+  const first = best(colors, seats), top = colors.length > 2 ? best(first, own) : first;
   for (const p of room.players) p.score = seats[gx.colors[p.token]] ?? 0;
-  gx.result = { districts, seats };
+  gx.result = { districts, seats, own, winner: top.length === 1 ? top[0] : null, tiebreak: first.length > 1 && top.length === 1 };
   room.phase = 'over';
 }
 
@@ -863,7 +870,7 @@ function gxMove(room, player, { freeze, map } = {}) {
   if (freeze != null) { gx.frozen[freeze] = player.name; gx.order.push(freeze); }
   gx.last = { by: player.name, freeze: freeze ?? null };
   gx.step++;
-  if (open === 1 || gx.step >= GX_MAX_MOVES) return gxVote(room);
+  if (open === 1 || gx.step >= gxMaxMoves(gx)) return gxVote(room);
   if (gx.step % GX_CENSUS_EVERY === 0) {
     // Roll the census (again, in the rare case that it leaves no legal map even with nothing frozen).
     const before = JSON.stringify(gx.cells);
@@ -879,7 +886,22 @@ function gxMove(room, player, { freeze, map } = {}) {
     gx.census = { step: gx.step, ...changes, unfrozen, stuck };
   }
   gx.freezable = gxFreezable(gx);
-  gx.turn = room.players.find((p) => p.token !== player.token).token;
+  gx.turn = gxNext(room);
+}
+
+/** Whose turn is next: with three, anyone who's gone is passed over; with two, the game waits for them. */
+function gxNext(room) {
+  const seats = gxSeats(room.gx), at = seats.indexOf(room.gx.turn);
+  const after = seats.map((_, k) => find(room, seats[(at + 1 + k) % seats.length])).filter((p) => p && !p.booted);
+  return ((after.length > 2 && after.find((p) => p.connected)) || after[0]).token;
+}
+/** After someone goes: the turn passes on, or if a removal leaves one player, the votes are counted as the map stands. */
+function gxCheck(room) {
+  const gx = room.gx;
+  if (room.phase !== 'gx-turn') return;
+  const seated = gxSeats(gx).map((t) => find(room, t)).filter((p) => p && !p.booted), mover = seated.find((p) => p.token === gx.turn);
+  if (seated.length < 2) return gxVote(room);
+  if (!mover || (!mover.connected && seated.length > 2)) gx.turn = gxNext(room);
 }
 
 function gxView(room, token) {
@@ -890,7 +912,7 @@ function gxView(room, token) {
     id: gx.id, size: Gerry.SIZE, seats: Gerry.SEATS, atLarge: gx.atLarge,
     cells: gx.cells, map: gx.map, frozen: gx.frozen, step: gx.step, last: gx.last,
     band: Gerry.band(gx.cells), freezable: room.phase === 'gx-turn' ? gx.freezable : [],
-    census: gx.census, censusEvery: GX_CENSUS_EVERY, maxMoves: GX_MAX_MOVES,
+    census: gx.census, censusEvery: GX_CENSUS_EVERY, maxMoves: gxMaxMoves(gx),
     cutter: name(gx.cutter), turn: room.phase === 'gx-turn' ? name(gx.turn) : null,
     colors: Object.fromEntries(Object.entries(gx.colors).map(([t, c]) => [name(t), c])),
     myColor: token ? gx.colors[token] ?? null : null,
@@ -899,8 +921,8 @@ function gxView(room, token) {
 }
 
 // ----- the gerryxander bot -----
-// In the lobby, the game master can add a bot (see gerry-bot.js) as the second player. It waits for the census dice
-// to finish on the other player's phone, which says when they have (gx-seen), so it never moves in the middle of them.
+// In the lobby, the game master can add one or two bots (see gerry-bot.js). A bot waits for the census dice to finish
+// on everyone's phone, which says when they have (gx-seen), so it never moves in the middle of them.
 const gxBotDue = new WeakMap(); // a game's state -> { step, timer }. Not saved: after a restart it's set again.
 /** About how long the screens take to play a census back, in ms (the frames are in gxFrames, in app.js). */
 const gxCensusMs = (events) => events.reduce((t, e) => t + (e.rolls.length + (e.turns?.length ?? 0)) * 1625 + 1400, 0);
@@ -913,7 +935,7 @@ function gerryBot(room, seen = false) {
   const dice = !seen && !process.env.BOT_MS && gx.census?.step === step ? gxCensusMs(gx.census.events) : 0;
   const timer = setTimeout(() => {
     if (rooms.get(room.code) !== room || room.gx !== gx || room.phase !== 'gx-turn' || gx.step !== step || !room.players.includes(bot)) return;
-    const color = gx.colors[bot.token], move = GerryBot.plan(gx, color, { maxMoves: GX_MAX_MOVES });
+    const color = gx.colors[bot.token], move = GerryBot.plan(gx, color, { maxMoves: gxMaxMoves(gx) });
     const error = move ? gxMove(room, bot, move) : 'no move';
     if (error) { // it should always have one; if not, make the plainest legal move
       console.error('gerryxander bot:', error);
@@ -2268,7 +2290,7 @@ function bootPlayer(room, player, by) {
     removeWords(room, player.token);
     let name = 'Removed player';
     for (let i = 2; room.players.some((p) => p.name === name); i++) name = `Removed player ${i}`;
-    for (const part of [room.lastResult, room.notes, room.reveal, room.buzzResults, room.sim?.last, room.sure?.last, room.lib?.results, room.ant?.events, room.ant?.lastMove, room.four?.lastMove]) renameIn(part, player.name, name);
+    for (const part of [room.lastResult, room.notes, room.reveal, room.buzzResults, room.sim?.last, room.sure?.last, room.lib?.results, room.ant?.events, room.ant?.lastMove, room.four?.lastMove, room.gx?.last, room.gx?.frozen]) renameIn(part, player.name, name);
     if (room.ant?.firstName === player.name) room.ant.firstName = name;
     Object.assign(player, { name, avatar: null, booted: true });
   }
@@ -2676,7 +2698,8 @@ io.on('connection', (socket) => {
     if (room.game === 'plume' && room.players.length >= 10) return ack?.({ ok: false, error: 'nom de plume is for up to 10 players, and that game is full.' });
     if (room.game === 'simpatico' && room.players.length >= 6) return ack?.({ ok: false, error: 'Simpatico is for up to 6 players, and that game is full.' });
     if (room.game === 'four' && room.players.length >= 10) return ack?.({ ok: false, error: 'Any Four is for up to 10 players, and that game is full.' });
-    if (room.game === 'gerry' && room.players.length >= 2) return ack?.({ ok: false, error: 'gerryxander is for 2 players, and that game is full.' });
+    if (room.game === 'gerry' && room.players.length >= GX_MAX_PLAYERS) return ack?.({ ok: false, error: 'gerryxander is for 2 or 3 players, and that game is full.' });
+    if (room.game === 'gerry' && room.phase === 'gx-turn') return ack?.({ ok: false, error: 'That game of gerryxander has already started.' });
     if (room.game === 'diner' && room.players.length >= DIN_MAX_PLAYERS) return ack?.({ ok: false, error: "diner's dilemma is for up to 8 players, and that game is full." });
     if (room.game === 'commons' && room.players.length >= COM_MAX_PLAYERS) return ack?.({ ok: false, error: 'strategy of the commons is for up to 8 players, and that game is full.' });
     if (room.game === 'dilemma' && room.players.length >= (room.open ? OPEN_SEATS.dilemma : DIL_MAX_PLAYERS)) return ack?.({ ok: false, error: room.open ? 'That game is full.' : "Prisoner's Dilemma is for up to 8 players, and that game is full." });
@@ -2702,7 +2725,7 @@ io.on('connection', (socket) => {
     }
     if (room.game === 'gerry') {
       const here = room.players.filter((p) => p.connected);
-      if (here.length !== 2) return;
+      if (here.length < 2 || here.length > GX_MAX_PLAYERS) return;
       room.players = here;
       gxStart(room, { atLarge: atLarge === true });
       return broadcast(room);
@@ -2954,7 +2977,7 @@ io.on('connection', (socket) => {
   });
 
   // ----- bots for the dilemma games -----
-  // In the lobby, the game master can add up to two bots, or take one out. (One is all that fits in gerryxander.)
+  // In the lobby, the game master can add up to two bots, or take one out.
   on('add-bot', ({ add } = {}) => {
     const { room, player } = ctx();
     if (!room || !(DILEMMA_GAMES[room.game] || room.game === 'gerry') || room.phase !== 'lobby' || room.open || room.gm !== player.token) return;
@@ -2963,7 +2986,7 @@ io.on('connection', (socket) => {
       if (!bots.length) return;
       room.players = room.players.filter((p) => p !== bots.at(-1));
     } else {
-      const most = { dilemma: DIL_MAX_PLAYERS, commons: COM_MAX_PLAYERS, diner: DIN_MAX_PLAYERS, gerry: 2 }[room.game];
+      const most = { dilemma: DIL_MAX_PLAYERS, commons: COM_MAX_PLAYERS, diner: DIN_MAX_PLAYERS, gerry: GX_MAX_PLAYERS }[room.game];
       const robot = ROBOTS.find((r) => !room.players.some((p) => p.name.toLowerCase() === r.name.toLowerCase()));
       if (bots.length >= MAX_BOTS || room.players.length >= most || !robot) return;
       room.players.push({ ...newPlayer(`bot-${crypto.randomUUID()}`, robot.name, null, robotAvatar(robot.color)), bot: true });
@@ -2986,12 +3009,14 @@ io.on('connection', (socket) => {
     const fixed = Gerry.repair(start, gx.cells, frozen, { atLarge: gx.atLarge }) ?? gx.known[freeze ?? 'none'] ?? Gerry.repair(gx.map, gx.cells, frozen, { atLarge: gx.atLarge });
     ack(fixed ? { ok: true, map: fixed } : { ok: false, error: 'No legal map found. Start over and try again.' });
   });
-  // The census dice have finished (or been skipped) on this player's phone: a waiting bot can go.
+  // The census dice have finished (or been skipped) on this player's phone. Once they have for everyone, a waiting bot can go.
   on('gx-seen', ({ step } = {}) => {
     const { room, player } = ctx(), gx = room?.gx;
-    if (!gx || player.bot || player.booted || gx.step !== step || gx.seen === step) return;
-    gx.seen = step;
-    gerryBot(room, true);
+    if (!gx || player.bot || player.booted || gx.step !== step) return;
+    if (gx.seen?.step !== step) gx.seen = { step, by: [] };
+    if (gx.seen.by.includes(player.token)) return;
+    gx.seen.by.push(player.token);
+    if (peopleHere(room).every((p) => gx.seen.by.includes(p.token))) gerryBot(room, true);
   });
   on('gx-move', ({ freeze, map } = {}, ack) => {
     const { room, player } = ctx();
@@ -3593,6 +3618,7 @@ function afterDeparture(room) {
   if (room.game === 'dilemma' && room.dil) dilCheck(room);
   if (room.game === 'commons' && room.com) comCheck(room);
   if (room.game === 'diner' && room.din) dinCheck(room);
+  if (room.game === 'gerry' && room.gx) gxCheck(room);
   // Pages can't go around one person: show what there is.
   if (room.pass && room.phase === 'pass-make') { if (connected.length < 2) passShow(room); else passCheck(room); }
   if (room.game === 'plume' && room.plume) {
